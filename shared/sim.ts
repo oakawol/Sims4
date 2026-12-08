@@ -1,3 +1,5 @@
+import {weatherForDay,townEventForDay,createAnimals,tickAnimals,townNews} from './town-life';
+import {createCommunityAid,paySalaryThroughAid,payUnemployedSupport,reviewCommunityAid} from './community-aid';
 import type { Actor, AIProposal, Appointment, Command, CrimeMemory, Gender, Incident, Message, Notice, Point, Prop, Relationship, Role, Vehicle, WorldState } from './types';
 import { building, CAREERS, createState, ensureUnderworldFixtures, freshNeeds, FURNITURE_PRICES, migrateLayouts, migrateResidents, SHOP_ITEMS, STREET_PROPS, TOWN } from './world';
 import { closestOnRoad, findPath, isOpen, isRoadPoint, lineOfSight, standAt } from './pathfinding';
@@ -238,7 +240,7 @@ export class Simulation {
     this.brainTime+=gm;if(this.brainTime>=2){this.brainTime=0;for(const n of Object.values(this.state.npcs))this.think(n as RichActor);this.appointments();}
     this.economyTime+=gm;if(this.economyTime>=15){this.economyTime=0;this.economy();}
     this.restaurant.tick(gm);
-    this.taxis.tick(gm);
+    this.taxis.tick(gm); if(!this.state.townLife)this.state.townLife={animals:createAnimals()}; const _d=Math.floor(this.state.minutes/1440); this.state.townLife.weather=weatherForDay(_d); this.state.townLife.event=townEventForDay(_d); tickAnimals(this.state.townLife.animals,1); this.state.townLife.news=townNews(_d,[]);
     this.drivingConsequences();
     this.underworld.tick(gm);
     this.gangs.tick(gm);this.gangCombat.tick(gm);
@@ -482,7 +484,7 @@ export class Simulation {
     if(a.gangResident)return;
     const day=Math.floor(this.state.minutes/1440);
     if(a.job==='Unemployed'){
-      if((a.lastSupportDay??-1)<day){this.transaction(a,200,'Daily unemployment support');a.lastSupportDay=day;}
+      if((a.lastSupportDay??-1)<day){(()=>{const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());payUnemployedSupport(aid,day,a);a.cash-=400;this.transaction(a,400,'Daily unemployment support')})();a.lastSupportDay=day;}
       return;
     }
     // Home days are recorded only after arriving at a real laptop on duty.
@@ -505,7 +507,7 @@ export class Simulation {
     if(a.npcWork.minutes<required)return;
     const salary=a.salary??430;
     if(!Number.isFinite(salary)||salary<=0)return;
-    this.transaction(a,salary,'Daily wages');a.lastPaidDay=shiftDay;
+    (()=>{const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());const gross=Math.round(salary*1.5);const net=paySalaryThroughAid(aid,day,a,gross);a.cash-=net;this.transaction(a,net,'Daily wages');reviewCommunityAid(aid,day,20000)})();a.lastPaidDay=shiftDay;
   }
   private anchor(a:Actor,kind:string,zone=a.zone):Point{
     if(kind==='bed'){
