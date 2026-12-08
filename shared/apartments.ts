@@ -1,0 +1,5 @@
+export function flatForHousehold(building:string,index:number){const floor=Math.floor(index/4);return{building,floor,door:building+'-'+(floor+1)+'0'+(index%4+1),beds:2,toilet:true,kitchen:true}}
+export function liftTravel(from:number,to:number,working:boolean,passengers:number){if(!working||passengers>=6)return{mode:'stairs',minutes:Math.abs(to-from)*2};return{mode:'lift',minutes:1+Math.abs(to-from)}}
+export const BUILDING_SPRITES:Record<string,string>={apartment:'apt-balcony',bijli:'bijli-office',venue:'venue-hall',mandir:'mandir-shikhara',masjid:'masjid-dome',community_aid:'aid-centre',dealership:'showroom-glass',hospital:'hospital-cross',shop:'shop-awning',restaurant:'restaurant-sign',police:'police-station',school:'school-gate',petrol:'petrol-canopy',garage:'patel-motors',bar:'bar-neon'};
+export function buildingSprite(kind:string,id:string){let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))%5;return (BUILDING_SPRITES[kind]||'building')+'-v'+(h+1)}
+export function deltaSnapshot(prev:any,next:any){const out:any={};for(const k of Object.keys(next)){if(JSON.stringify(prev?.[k])!==JSON.stringify(next[k]))out[k]=next[k]}return out}
