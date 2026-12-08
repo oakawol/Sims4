@@ -445,3 +445,5 @@
 .game-ui button:hover{transform:translateY(-1px)}
 .game-ui button:focus-visible{outline:2px solid var(--il-accent2);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.game-ui *{animation:none!important;transition:none!important}}
+
+.help-panel{z-index:90;max-height:82vh;overflow:auto}
