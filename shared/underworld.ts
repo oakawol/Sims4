@@ -1,3 +1,4 @@
+import { hasSocialHomeAccess } from './relationships';
 import type { Actor, BreakInAttempt, Command, Point, Prop, UnderworldDelivery, UnderworldState, WorldState } from './types';
 import { building, TOWN } from './world';
 import { findPath, isOpen, lineOfSight } from './pathfinding';
@@ -36,7 +37,8 @@ export function nightLockState(state: WorldState, buildingId: string, actor?: Ac
   const secured = !!building(buildingId) && (nightlifeVenue(buildingId) ? !venueOpen(buildingId, state.minutes) : buildingId === 'cafe' ? minute < 360 : isNight(state.minutes)), night = nightId(state.minutes);
   const broken = secured && state.underworld?.opened[buildingId]?.night === night;
   const hasKey = !!actor && hasBuildingKey(state, actor, buildingId);
-  return { locked: secured && !broken && !hasKey, secured, broken, hasKey, night };
+  const guestAccess=!!actor&&hasSocialHomeAccess(state,actor,buildingId);
+  return { locked: secured && !broken && !hasKey && !guestAccess, secured, broken, hasKey, guestAccess, night };
 }
 export function lootContainer(state: WorldState, buildingId: string): Prop | undefined {
   return (state.furniture[buildingId] || building(buildingId)?.interior.props || []).find(prop => prop.kind === 'loot');

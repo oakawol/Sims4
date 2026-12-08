@@ -108,3 +108,58 @@ test('walking responds before snapshots, stays continuous and respects stops, wa
   });
   expect(overviewEnd).toEqual(overviewStart);
 });
+
+test('jailed residents can move inside the holding cell but cannot leave it', async ({ page }) => {
+  await page.goto('/'); await openNewSave(page);
+  await page.getByLabel('Your name').fill('Cell movement tester');
+  await page.getByLabel('Town name').fill('Cell movement regression');
+  await page.getByRole('button', { name: 'Start a new life' }).click();
+  await page.waitForFunction(() => Boolean((window as any).__INDORE__?.api.getState()));
+  await page.evaluate(async () => {
+    const app = (window as any).__INDORE__, api = app.api;
+    const load = new Function('path', 'return import(path)');
+    const { Simulation } = await load('/shared/sim.ts');
+    const state = structuredClone(api.getState()), id = api.getPlayerId();
+    const player = state.players[id];
+    player.zone = 'police'; player.x = 20.5; player.y = 6.5; player.jailUntil = state.minutes + 100;
+    state.eventsEnabled = false; state.vehicles = [];
+    const sim = new Simulation(state), jailed = sim.state.players[id];
+    api.socket.onmessage = () => {};
+    const emit = () => {
+      sim.state.revision++; api.state = sim.state;
+      api.listeners.forEach((listener: Function) => listener({ state: sim.state, playerId: id }));
+    };
+    api.send = (command: any) => {
+      if (command.type === 'move') { sim.command(id, command); sim.tick(.25); emit(); }
+    };
+    (window as any).__CELL_MOVEMENT__ = { sim, player: jailed };
+    emit();
+  });
+  await page.waitForFunction(() => (window as any).__INDORE__.game.scene.getScene('town').zone === 'police');
+  const before = await page.evaluate(() => (window as any).__CELL_MOVEMENT__.player.y);
+  if (test.info().project.name === 'mobile') {
+    const box = (await page.locator('#touchpad').boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + box.width * .3, id: 1 }] });
+    await expect.poll(() => page.evaluate(() => (window as any).__CELL_MOVEMENT__.player.y)).toBeGreaterThan(before + .1);
+    await page.waitForTimeout(700);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  } else {
+    await page.keyboard.down('ArrowDown');
+    await expect.poll(() => page.evaluate(() => (window as any).__CELL_MOVEMENT__.player.y)).toBeGreaterThan(before + .1);
+    await page.waitForTimeout(700);
+    await page.keyboard.up('ArrowDown');
+  }
+  const final = await page.evaluate(async () => {
+    const { player, sim } = (window as any).__CELL_MOVEMENT__;
+    const load = new Function('path', 'return import(path)'), { isOpenHoldingCell } = await load('/shared/pathfinding.ts');
+    return { zone: player.zone, y: player.y, jailUntil: player.jailUntil, inside: isOpenHoldingCell(player.x, player.y, sim.state.furniture.police), cell: sim.state.furniture.police.find((prop: any) => prop.kind === 'cell') };
+  });
+  expect(final.zone).toBe('police');
+  expect(final.jailUntil).toBeGreaterThan(0);
+  expect(final.y).toBeGreaterThan(before + .1);
+  expect(final.inside).toBe(true);
+  expect(final.y).toBeLessThanOrEqual(final.cell.y + final.cell.h - .25);
+});

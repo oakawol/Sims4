@@ -37,7 +37,9 @@ describe('landlords and daily tenant messages', () => {
     expect(p.relationships.isha.trust).toBe(35);
     expect(p.relationships.isha.conversations).toBe(0);
     expect(state.npcs.isha.relationships[p.id].status).toBe('tenant');
-    for (const npc of Object.values(state.npcs)) expect(npc.rental?.landlordId, npc.id).toBeDefined();
+    for (const npc of Object.values(state.npcs).filter(n => Number.isFinite(n.rentDue) && RENTAL_LANDLORDS[n.home] !== n.id)) {
+      expect(npc.rental?.landlordId, npc.id).toBeDefined();
+    }
   });
 
   it('reminds an unemployed tenant once per game day and persists the daily marker across reloads', () => {

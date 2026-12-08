@@ -4,6 +4,7 @@ import { isOpen } from '../shared/pathfinding';
 import type { Actor, Role } from '../shared/types';
 import { isWorkstation } from '../shared/workplace';
 import { propDistance } from '../shared/work';
+import { ensureGangWorld, GANGS } from '../shared/gang-world';
 import { buildingWaypoint, navigationView, resolveWaypoint, townPoint, type Waypoint } from '../client/navigation';
 
 function town() {
@@ -184,6 +185,52 @@ describe('navigation coordinates, live targets and route legs', () => {
     expect(resolveWaypoint(petPin, state, player)).toMatchObject({ x: 10, y: 15, zone: 'playerhome' });
     state.vehicles = []; state.animals = [];
     expect(resolveWaypoint(carPin, state, player)).toBeUndefined(); expect(resolveWaypoint(petPin, state, player)).toBeUndefined();
+  });
+
+  it.each(Object.values(GANGS))('marks $name recruiter at the public meeting point before underground discovery and follows their live position afterwards', gang => {
+    const { state, player } = town(); ensureGangWorld(state);
+    Object.assign(player, { zone: 'town', x: 80, y: 27, discoveredGangs: [], gangCareer: undefined });
+    const recruiter = state.npcs[gang.recruiterId];
+    Object.assign(recruiter, { zone: gang.roomId, x: 16, y: 20 });
+    const pin: Waypoint = { x: recruiter.x, y: recruiter.y, zone: recruiter.zone, kind: 'resident', targetId: recruiter.id };
+    const before = structuredClone(pin), meeting = resolveWaypoint(pin, state, player)!;
+    expect(meeting).toMatchObject({ ...gang.entrance, zone: 'town', kind: 'resident', targetId: recruiter.id, meetingPoint: true });
+    expect(meeting.buildingId).toBeUndefined();
+    expect(meeting.label).toBe(`${recruiter.name} · street meeting point`);
+    const view = navigationView(state, player, meeting);
+    expect(view.hasWaypoint).toBe(true); expect(view.waypoint).toEqual(gang.entrance);
+    expect(view.route.length).toBeGreaterThan(1);
+    expect(view.instruction).toMatch(/meeting|20:00|recruit/i);
+    expect(player.discoveredGangs).toEqual([]); expect(pin).toEqual(before);
+
+    Object.assign(recruiter, { zone: 'town', x: 74, y: 58 });
+    const outside = resolveWaypoint(meeting, state, player)!;
+    expect(outside).toMatchObject({ x: 74, y: 58, zone: 'town', label: recruiter.name });
+    expect(outside.meetingPoint).toBeFalsy();
+    Object.assign(recruiter, { zone: gang.roomId, x: 16, y: 20 });
+    player.discoveredGangs = [gang.id];
+    const discovered = resolveWaypoint(outside, state, player)!;
+    expect(discovered).toMatchObject({ x: 16, y: 20, zone: gang.roomId, label: recruiter.name });
+    expect(discovered.meetingPoint).toBeFalsy();
+    expect(townPoint(discovered)).toEqual(gang.entrance);
+    Object.assign(player, { zone: gang.roomId, ...building(gang.roomId)!.interior.spawn });
+    expect(navigationView(state, player, discovered).waypoint).toEqual({ x: 16, y: 20 });
+  });
+
+  it('keeps other underground residents private until discovery while allowing public streets and current members', () => {
+    const { state, player } = town(); ensureGangWorld(state);
+    const gang = GANGS.malwa, crew = state.npcs.malwa_lab;
+    Object.assign(player, { discoveredGangs: [], gangCareer: undefined });
+    Object.assign(crew, { zone: gang.roomId, x: 16, y: 20 });
+    const pin: Waypoint = { x: crew.x, y: crew.y, zone: crew.zone, kind: 'resident', targetId: crew.id };
+    expect(resolveWaypoint(pin, state, player)).toBeUndefined();
+    expect(navigationView(state, player, pin).hasWaypoint).toBe(false);
+    expect(player.discoveredGangs).toEqual([]);
+    player.gangCareer = { gang: gang.id, joinedAt: state.minutes };
+    expect(resolveWaypoint(pin, state, player)).toMatchObject({ zone: gang.roomId, x: 16, y: 20 });
+    delete player.gangCareer;
+    Object.assign(crew, { zone: 'town', x: 74, y: 58 });
+    expect(resolveWaypoint(pin, state, player)).toMatchObject({ zone: 'town', x: 74, y: 58, label: crew.name });
   });
 
   it.each([

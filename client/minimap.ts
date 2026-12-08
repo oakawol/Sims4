@@ -3,10 +3,8 @@ import { TOWN } from '../shared/world';
 import type { NavigationView, Waypoint } from './navigation';
 import './minimap.css';
 import { SECRET_ENTRANCE } from '../shared/underworld';
-import { underworldWaypoint } from './navigation';
 
-const homeIcon = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m2 9 8-7 8 7M4 8v10h12V8M8 18v-6h4v6"/></svg>';
-const workIcon = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="6" width="16" height="12" rx="1"/><path d="M7 6V3h6v3M2 11h16M9 10v3h2v-3"/></svg>';
+const MINIMIZED_KEY = 'indore-hud-minimized';
 
 function text(node: HTMLElement, value: string) { if (node.textContent !== value) node.textContent = value; }
 function attribute(node: HTMLElement, name: string, value: string) { if (node.getAttribute(name) !== value) node.setAttribute(name, value); }
@@ -20,9 +18,7 @@ export class HudMinimap {
   private distance: HTMLElement;
   private instruction: HTMLElement;
   private expand: HTMLButtonElement;
-  private home: HTMLButtonElement;
-  private work: HTMLButtonElement;
-  private workLabel: HTMLElement;
+  private collapse: HTMLButtonElement;
   private clear: HTMLButtonElement;
   private view?: NavigationView;
   private resizeObserver: ResizeObserver;
@@ -36,29 +32,28 @@ export class HudMinimap {
     this.element.id = 'hud-minimap';
     this.element.className = 'hud-minimap';
     this.element.setAttribute('aria-label', 'Minimap and navigation');
-    this.element.innerHTML = `<button type="button" class="minimap-expand" aria-label="Expand minimap to town map" title="Open the town map · V">
-      <span class="minimap-heading"><span class="minimap-title">Neighbourhood</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></span>
-      <span class="minimap-stage"><canvas aria-hidden="true"></canvas><span class="minimap-north" aria-hidden="true">N ↑</span></span>
-    </button>
-    <div class="minimap-legend" aria-hidden="true"><span><i class="minimap-key-player"></i>You</span><span><i class="minimap-key-home"></i>Home</span><span><i class="minimap-key-work"></i>Work</span><span>💀 Dealer</span></div>
-    <div class="minimap-info"><div class="minimap-destination"><strong>Choose a destination</strong><span class="minimap-distance"></span></div><p class="minimap-instruction">Home, work or a pin on the town map.</p></div>
-    <div class="minimap-actions"><button type="button" class="minimap-home" aria-label="Navigate home">${homeIcon}<span>Home</span></button><button type="button" class="minimap-work" aria-label="Navigate to work">${workIcon}<span>Work</span></button><button type="button" class="minimap-underworld" aria-label="Navigate to underworld shop" title="Rang Tailors · secret side gate"><span aria-hidden="true">💀</span></button><button type="button" class="minimap-clear" aria-label="Clear navigation destination" title="Clear destination" hidden>×</button></div>`;
+    this.element.innerHTML = `<div class="minimap-heading-row">
+      <button type="button" class="minimap-expand" aria-label="Expand minimap to town map" title="Open the town map · V">
+        <span class="minimap-heading"><span class="minimap-title">Neighbourhood</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></span>
+      </button>
+      <button type="button" class="minimap-collapse" aria-label="Minimize HUD" title="Minimize HUD">−</button>
+    </div>
+    <span class="minimap-stage"><canvas aria-hidden="true"></canvas><span class="minimap-north" aria-hidden="true">N ↑</span></span>
+    <div class="minimap-info"><div class="minimap-destination"><strong>Choose a destination</strong><span class="minimap-distance"></span><button type="button" class="minimap-clear" aria-label="Clear navigation destination" title="Clear destination" hidden>×</button></div><p class="minimap-instruction">Open the map to choose a destination.</p></div>`;
     this.canvas = this.element.querySelector('canvas')!;
     this.title = this.element.querySelector('.minimap-title')!;
     this.destination = this.element.querySelector('.minimap-destination strong')!;
     this.distance = this.element.querySelector('.minimap-distance')!;
     this.instruction = this.element.querySelector('.minimap-instruction')!;
     this.expand = this.element.querySelector('.minimap-expand')!;
-    this.home = this.element.querySelector('.minimap-home')!;
-    this.work = this.element.querySelector('.minimap-work')!;
-    this.workLabel = this.work.querySelector('span')!;
     this.clear = this.element.querySelector('.minimap-clear')!;
+    this.collapse = this.element.querySelector('.minimap-collapse')!;
+    this.collapse.addEventListener('click', event => { event.stopPropagation(); this.setMinimized(!this.element.classList.contains('minimized')); });
     this.expand.addEventListener('click', event => { event.stopPropagation(); window.dispatchEvent(new Event('toggle-town-view')); });
-    this.home.addEventListener('click', event => { event.stopPropagation(); if (this.view?.homeWaypoint) this.onWaypoint(this.view.homeWaypoint); });
-    this.work.addEventListener('click', event => { event.stopPropagation(); if (this.view?.workWaypoint) this.onWaypoint(this.view.workWaypoint); });
-    this.element.querySelector('.minimap-underworld')!.addEventListener('click', event => { event.stopPropagation(); this.onWaypoint(underworldWaypoint()); });
     this.clear.addEventListener('click', event => { event.stopPropagation(); this.onWaypoint(undefined); });
-    (document.querySelector('#ui .game-ui') || document.getElementById('ui') || document.body).append(this.element);
+    (document.querySelector('.player-hud-map') || document.querySelector('#ui .game-ui') || document.getElementById('ui') || document.body).append(this.element);
+    const minimized = (() => { try { return localStorage.getItem(MINIMIZED_KEY) === '1'; } catch { return false; } })();
+    this.setMinimized(minimized, false);
     this.resizeObserver = new ResizeObserver(entries => {
       const bounds = entries[0]?.contentRect;
       if (bounds) this.bounds = { width: bounds.width, height: bounds.height };
@@ -80,13 +75,6 @@ export class HudMinimap {
     text(this.destination, destination); attribute(this.destination, 'title', destination);
     text(this.instruction, view.instruction);
     text(this.distance, view.distance === undefined || !view.hasWaypoint ? '' : `${Math.max(0, Math.ceil(view.distance))} steps`);
-    if (this.home.disabled !== !view.homeWaypoint) this.home.disabled = !view.homeWaypoint;
-    if (this.work.disabled !== !view.workWaypoint) this.work.disabled = !view.workWaypoint;
-    const delivering = view.workWaypoint?.kind === 'delivery';
-    text(this.workLabel, delivering ? 'Delivery' : 'Work');
-    attribute(this.work, 'aria-label', delivering ? 'Navigate to delivery destination' : 'Navigate to work');
-    attribute(this.work, 'title', view.workWaypoint?.label || 'Get a job to mark your workplace');
-    attribute(this.home, 'title', view.homeWaypoint?.label || 'Home is unavailable');
     if (this.clear.hidden !== !view.hasWaypoint) this.clear.hidden = !view.hasWaypoint;
     attribute(this.expand, 'aria-description', `${view.title}. ${view.instruction}${view.hasWaypoint ? `. ${view.waypointLabel || 'Marked pin'}` : ''}`);
     this.draw();
@@ -102,8 +90,12 @@ export class HudMinimap {
     if (this.canvas.width !== pixelWidth || this.canvas.height !== pixelHeight) { this.canvas.width = pixelWidth; this.canvas.height = pixelHeight; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const scale = Math.min((width - 16) / view.width, (height - 12) / view.height);
-    const ox = (width - view.width * scale) / 2, oy = (height - view.height * scale) / 2;
+    const centeredTown = view.zone === 'town' && window.matchMedia('(pointer: coarse) and (max-width: 1000px)').matches;
+    const scale = centeredTown
+      ? Math.min((width - 16) / 26, (height - 12) / 13)
+      : Math.min((width - 16) / view.width, (height - 12) / view.height);
+    const ox = centeredTown ? width / 2 - view.player.x * scale : (width - view.width * scale) / 2;
+    const oy = centeredTown ? height / 2 - view.player.y * scale : (height - view.height * scale) / 2;
     const point = (p: Point): Point => ({ x: ox + p.x * scale, y: oy + p.y * scale });
     const box = (p: Point, w: number, h: number, color: string) => { const at = point(p); ctx.fillStyle = color; ctx.fillRect(at.x, at.y, Math.max(1, w * scale), Math.max(1, h * scale)); };
     const line = (points: Point[], color: string, thickness: number) => {
@@ -111,7 +103,7 @@ export class HudMinimap {
       ctx.beginPath(); points.forEach((p, i) => { const at = point(p); i ? ctx.lineTo(at.x, at.y) : ctx.moveTo(at.x, at.y); });
       ctx.strokeStyle = color; ctx.lineWidth = thickness; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
     };
-    const backgroundKey = `${this.geometryKey}:${width}:${height}:${dpr}`;
+    const backgroundKey = `${this.geometryKey}:${width}:${height}:${dpr}:${centeredTown ? `${Math.floor(view.player.x)}:${Math.floor(view.player.y)}` : ''}`;
     if (backgroundKey !== this.backgroundKey) {
       this.background.width = pixelWidth; this.background.height = pixelHeight;
       const base = this.background.getContext('2d')!;
@@ -187,4 +179,13 @@ export class HudMinimap {
   }
 
   destroy() { this.resizeObserver.disconnect(); this.background.width = this.background.height = 0; this.element.remove(); }
+
+  private setMinimized(value: boolean, persist = true) {
+    this.element.classList.toggle('minimized', value);
+    this.element.closest('.player-hud')?.classList.toggle('minimized', value);
+    this.collapse.textContent = value ? '+' : '−';
+    this.collapse.setAttribute('aria-label', value ? 'Expand HUD' : 'Minimize HUD');
+    this.collapse.title = value ? 'Expand HUD' : 'Minimize HUD';
+    if (persist) { try { localStorage.setItem(MINIMIZED_KEY, value ? '1' : '0'); } catch { /* storage unavailable */ } }
+  }
 }

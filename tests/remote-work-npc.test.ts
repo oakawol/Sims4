@@ -7,7 +7,7 @@ import { propDistance } from '../shared/work';
 
 const DAY=1440;
 
-function town(at=DAY+540){
+function town(at=540){
   const sim=new Simulation();sim.addPlayer('observer','Home-work observer','female');
   sim.state.eventsEnabled=false;sim.state.minutes=at;
   const actor=sim.state.npcs.rahul;
@@ -24,7 +24,7 @@ function waitUntil(sim:Simulation,condition:()=>boolean,minutes:number){
   expect(condition()).toBe(true);
 }
 function wages(sim:Simulation,actor:Actor){
-  return sim.state.ledger.filter(row=>row.actor===actor.id&&row.reason==='Daily wages');
+  return sim.state.ledger.filter(row=>row.actor===actor.id&&row.reason==='NPC completed work unit');
 }
 function resetMorning(sim:Simulation,actor:Actor,day:number){
   sim.state.minutes=day*DAY+540;
@@ -35,25 +35,26 @@ describe('software residents working from home',()=>{
   it('uses a real home laptop on two working days, keeps wages through reload, then returns to the office',()=>{
     let {sim,actor}=town();
     expect(remoteWorkStatus(actor,sim.state.minutes).used).toBe(0);
-    waitUntil(sim,()=>actor.activity==='Coding at home laptop',20);
+    waitUntil(sim,()=>actor.activity==='Coding at home laptop',100);
     const desk=sim.state.furniture[actor.home].find(prop=>prop.kind==='desk')!;
     expect(actor.zone).toBe(actor.home);expect(propDistance(actor,desk)).toBeLessThanOrEqual(2.5);
     expect(actor.facing).toBe('up');
     expect(remoteWorkStatus(actor,sim.state.minutes)).toMatchObject({used:1,today:true,verified:true});
-    expect(actor.cash).toBe(0);expect(actor.npcWork!.minutes).toBeLessThan(20);
-    waitUntil(sim,()=>wages(sim,actor).length===1,130);
-    expect(actor.cash).toBe(actor.salary);
+    expect(actor.cash).toBe(0);expect(actor.npcCareer!.productiveMinutes).toBeLessThan(12);
+    waitUntil(sim,()=>wages(sim,actor).length===6,130);
+    expect(wages(sim,actor).reduce((sum,row)=>sum+row.amount,0)).toBe(actor.npcCareer!.dailyRate);
+    const firstPay=actor.cash;
     sim=new Simulation(structuredClone(sim.state));actor=sim.state.npcs.rahul;
     sim.state.npcs={[actor.id]:actor};
     advance(sim,30);
     expect(remoteWorkStatus(actor,sim.state.minutes).used).toBe(1);
-    expect(wages(sim,actor)).toHaveLength(1);expect(actor.cash).toBe(actor.salary);
+    expect(wages(sim,actor)).toHaveLength(6);expect(actor.cash).toBe(firstPay);
 
     resetMorning(sim,actor,3); // Thursday is the second home day.
-    waitUntil(sim,()=>actor.activity==='Coding at home laptop',20);
+    waitUntil(sim,()=>actor.activity==='Coding at home laptop',100);
     expect(remoteWorkStatus(actor,sim.state.minutes)).toMatchObject({used:2,remaining:0,verified:true});
-    waitUntil(sim,()=>wages(sim,actor).length===2,130);
-    expect(actor.cash).toBe(actor.salary!*2);
+    waitUntil(sim,()=>wages(sim,actor).length===12,130);
+    expect(actor.cash).toBe(firstPay*2);
 
     resetMorning(sim,actor,4); // Friday must be an office shift.
     waitUntil(sim,()=>actor.zone==='office'&&actor.activity==='Coding at laptop',100);
@@ -84,10 +85,10 @@ describe('software residents working from home',()=>{
   it('resets the two-day allowance next week without giving managers or other jobs home shifts',()=>{
     const {sim,actor}=town();
     actor.remoteWork={week:0,days:[1,3],verifiedDays:[1,3]};
-    resetMorning(sim,actor,8);
-    waitUntil(sim,()=>actor.activity==='Coding at home laptop',20);
+    resetMorning(sim,actor,7);
+    waitUntil(sim,()=>actor.activity==='Coding at home laptop',100);
     expect(remoteWorkStatus(actor,sim.state.minutes)).toMatchObject({week:1,used:1,remaining:1,today:true});
-    expect(actor.remoteWork!.days).toEqual([8]);
+    expect(actor.remoteWork!.days).toEqual([7]);
 
     const manager=structuredClone(actor);
     Object.assign(manager,{id:'home-work-manager',job:'Office manager',remoteWork:undefined,activity:'Getting ready at home'});

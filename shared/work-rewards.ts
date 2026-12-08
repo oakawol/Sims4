@@ -23,6 +23,19 @@ const TITLES: Record<Role,readonly string[]> = {
   bartender:['Bartender','Senior bartender','Bar shift lead','Bar manager'],
 };
 const round = (n:number) => Math.round(n*100)/100;
+/** Cumulative rounding preserves the contracted daily total across six receipts. */
+export function workUnitPay(dailyRate:number,completed:number):number {
+  const count=Math.floor(completed);
+  return count<1||count>6||!Number.isFinite(dailyRate)?0:Math.floor(count*dailyRate/6)-Math.floor((count-1)*dailyRate/6);
+}
+export function workPerformance(input:{length:number;scheduledMinutes:number;attendanceMinutes:number;tasks:number;uniformMinutes:number;failedTasks:number;uniformFined:boolean;reviewEligible:boolean;excusedMinutes?:number}) {
+  const length=Math.max(1,input.length),attendance=Math.max(0,Math.min(1,input.attendanceMinutes/length));
+  const uniform=input.attendanceMinutes>0?Math.min(1,input.uniformMinutes/input.attendanceMinutes):0;
+  const qualifies=input.reviewEligible&&input.scheduledMinutes>=length*.95&&attendance>=.8&&input.tasks>=4;
+  const perfect=qualifies&&!input.excusedMinutes&&attendance>=.95&&input.tasks>=6&&uniform>=.95&&!input.failedTasks&&!input.uniformFined;
+  const points=qualifies?round(attendance*2+Math.min(6,input.tasks)/6*3+(uniform>=.95?.5:0)+(perfect?.5:0)):0;
+  return {attendance:round(attendance*100),qualifies,perfect,points};
+}
 export function careerTitle(role:Role,level=0):string { return TITLES[role][Math.max(0,Math.min(3,level))]; }
 export function careerDailyPay(role:Role,level=0):number { return Math.floor(Math.floor(CAREERS[role].salary*.65)*(1+.12*Math.max(0,Math.min(3,level)))); }
 export function contractShiftLength(e:EmploymentState):number { const start=CAREERS[e.role].shift[0];return Math.min(1440,start+(e.role==='bartender'?480:600)+(e.role==='bartender'?0:e.extraShift))-start; }
@@ -39,14 +52,7 @@ export function ensureWorkRewards(p:Actor,e:EmploymentState):EmploymentRewards {
   return rewards;
 }
 export function shiftPerformance(e:EmploymentState) {
-  const rewards=e.rewards, length=contractShiftLength(e);
-  const attendance=Math.max(0,Math.min(1,e.attendanceMinutes/length));
-  const uniform=e.attendanceMinutes>0 ? Math.min(1,(rewards?.day.uniformMinutes || 0)/e.attendanceMinutes) : 0;
-  const fullCoverage=e.reviewEligible && e.scheduledMinutes>=length*.95;
-  const qualifies=fullCoverage && attendance>=.8 && e.tasks>=4;
-  const perfect=qualifies && attendance>=.95 && e.tasks>=6 && uniform>=.95 && !rewards?.day.failedTasks && !(e.uniformCheck?.day===e.day&&e.uniformCheck.fined);
-  const points=qualifies ? round(attendance*2+Math.min(6,e.tasks)/6*3+(uniform>=.95?.5:0)+(perfect?.5:0)) : 0;
-  return {attendance:round(attendance*100),qualifies,perfect,points};
+  return workPerformance({length:contractShiftLength(e),scheduledMinutes:e.scheduledMinutes,attendanceMinutes:e.attendanceMinutes,tasks:e.tasks,uniformMinutes:e.rewards?.day.uniformMinutes||0,failedTasks:e.rewards?.day.failedTasks||0,uniformFined:!!(e.uniformCheck?.day===e.day&&e.uniformCheck.fined),reviewEligible:e.reviewEligible});
 }
 /** Committed career points plus the current shift's earned preview; promotions settle at review. */
 export function promotionStatus(actor:Actor) {

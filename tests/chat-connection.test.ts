@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHAT_REPLY_TIMEOUT_MS, Connection } from '../client/connection';
-import type { Actor, Message, WorldState } from '../shared/types';
+import { CHAT_REPLY_TIMEOUT_MS, COMMAND_REPLY_TIMEOUT_MS, Connection } from '../client/connection';
+import type { AcknowledgedCommand, Actor, Message, WorldState } from '../shared/types';
 
 class Socket {
   static OPEN=1;
@@ -21,6 +21,41 @@ const transcript=(messages:Message[]=[],players:string[]=[]):WorldState=>({
   roomId:'TOWN22',name:'Town',hostId:'player',minutes:500,speed:0,revision:0,
   messages,players:Object.fromEntries(['player',...players].map(id=>[id,{id} as Actor])),npcs:{rahul:{id:'rahul'} as Actor},
   vehicles:[],animals:[],appointments:[],news:[],incidents:[],furniture:{},stock:{},ledger:[],eventsEnabled:false,lastEventDay:0,pvp:false,
+});
+
+describe('acknowledged gameplay commands through the browser connection',()=>{
+  it('resends unfinished food and email requests with their original IDs and resolves each acknowledgment once',async()=>{
+    const commands:AcknowledgedCommand[]=[{type:'foodOrder',item:'pizza',quantity:1},{type:'workEmailReply',emailId:'contract',text:'I will report for duty.'}];
+    for(const command of commands){
+      const {connection,socket}=fixture(),result=connection.request(command),original=socket.sent.at(-1);
+      await expect(connection.request(command)).rejects.toThrow('still waiting');
+      socket.close();await vi.advanceTimersByTimeAsync(1800);
+      const replacement=Socket.instances.at(-1)!;replacement.connect();
+      expect(replacement.sent).toHaveLength(0);
+      replacement.receive({type:'snapshot',state:transcript(),playerId:'player'});
+      expect(replacement.sent).toEqual([original]);
+      socket.receive({type:'commandResult',requestId:original.requestId,ok:false,text:'Old socket'});
+      expect(connection.pendingCommands.size).toBe(1);
+      const acknowledgment={type:'commandResult',requestId:original.requestId,ok:true,text:'Confirmed'};
+      replacement.receive(acknowledgment);await expect(result).resolves.toEqual(acknowledgment);
+      replacement.receive({...acknowledgment,ok:false});
+      expect(connection.pendingCommands.size).toBe(0);expect(vi.getTimerCount()).toBe(0);connection.destroy();
+    }
+  });
+  it('reuses timed-out request IDs for manual retry and rejects pending work on terminal close or destruction',async()=>{
+    const {connection,socket}=fixture(),command:AcknowledgedCommand={type:'foodOrder',item:'pizza',quantity:1};
+    const waiting=connection.request(command),timedOut=expect(waiting).rejects.toThrow('not confirmed'),original=socket.sent.at(-1);
+    await vi.advanceTimersByTimeAsync(COMMAND_REPLY_TIMEOUT_MS);await timedOut;
+    const retry=connection.request(command);expect(socket.sent.at(-1)).toEqual(original);
+    const declined=expect(retry).rejects.toThrow('Connection interrupted');socket.close(4002);await declined;
+    await expect(connection.request(command)).rejects.toThrow('Reconnect');
+    const sent=socket.sent.length;connection.send({type:'work'});expect(socket.sent).toHaveLength(sent);
+    expect(connection.pendingCommands.size).toBe(0);expect(vi.getTimerCount()).toBe(0);
+    const fresh=fixture(),pending=fresh.connection.request({type:'workEmailReply',emailId:'contract',text:'Draft'});
+    const cancelled=expect(pending).rejects.toThrow('Connection closed');fresh.connection.destroy();await cancelled;
+    expect(fresh.connection.pendingCommands.size).toBe(0);expect(vi.getTimerCount()).toBe(0);
+    fresh.connection.open();expect(Socket.instances).toHaveLength(2);
+  });
 });
 const entry=(requestId:string,changes:Partial<Message>={}):Message=>({id:'reply-'+requestId,requestId,from:'rahul',to:'player',text:'Hello!',at:500,channel:'nearby',source:'ai',...changes});
 function fixture(){

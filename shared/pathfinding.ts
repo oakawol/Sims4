@@ -30,11 +30,26 @@ class Heap{
   pop():Node|undefined{const a=this.values;if(!a.length)return;const first=a[0],last=a.pop()!;if(a.length){let i=0;while(i*2+1<a.length){let c=i*2+1;if(c+1<a.length&&a[c+1].f<a[c].f)c++;if(a[c].f>=last.f)break;a[i]=a[c];i=c;}a[i]=last;}return first;}
 }
 const townRoutes=new Map<string,Point[]>();
+/** Street props occupy their footprint when a caller supplies the town prop layer.
+ *  Callers that omit props (for example the free player movement plane) keep the
+ *  existing grass collision contract. */
+const solidTownProp=(prop:Prop)=>!['chair','plant','cell','loot','secretGate','gangStairs','dancefloor'].includes(prop.kind);
 export function isOpen(zone:string,x:number,y:number,props?:Prop[]):boolean {
   if (!Number.isFinite(x)||!Number.isFinite(y)) return false;
-  if (zone==='town') return x>.5&&y>.5&&x<TOWN.width-.5&&y<TOWN.height-.5&&!TOWN.buildings.some(b=>x>b.x-.25&&x<b.x+b.w+.25&&y>b.y-.25&&y<b.y+b.h+.25);
+  if (zone==='town') return x>.5&&y>.5&&x<TOWN.width-.5&&y<TOWN.height-.5
+    &&!TOWN.buildings.some(b=>x>b.x-.25&&x<b.x+b.w+.25&&y>b.y-.25&&y<b.y+b.h+.25)
+    &&!(props||[]).some(p=>solidTownProp(p)&&x>=p.x-.3&&x<p.x+(p.w||1)-.1&&y>=p.y-.3&&y<p.y+(p.h||1)-.1);
   const b=building(zone); if(!b||x<1||y<1||x>b.interior.width-2||y>b.interior.height-1.1) return false;
   return !(props||b.interior.props).some(p=>!['door','chair','plant','cell','loot','secretGate','gangStairs','dancefloor'].includes(p.kind)&&x>=p.x-.3&&x<p.x+(p.w||1)-.1&&y>=p.y-.3&&y<p.y+(p.h||1)-.1);
+}
+/** A jailed resident may walk only within the open footprint of the police holding cell. */
+export function isOpenHoldingCell(x:number,y:number,props?:Prop[]):boolean {
+  const cell=(props||building('police')?.interior.props||[]).find(prop=>prop.kind==='cell');
+  if(!cell)return false;
+  const inset=.25;
+  return x>=cell.x+inset&&x<=cell.x+(cell.w||1)-inset
+    &&y>=cell.y+inset&&y<=cell.y+(cell.h||1)-inset
+    &&isOpen('police',x,y,props);
 }
 export function standAt(zone:string,target:Point,props?:Prop[]):Point {
   if(isOpen(zone,target.x,target.y,props))return target;
@@ -49,7 +64,11 @@ export function findPath(zone:string,from:Point,to:Point,props?:Prop[],driving=f
   if(Math.hypot(from.x-goal.x,from.y-goal.y)<.8&&lineOfSight(zone,from,goal,props))return[{...goal}];
   const gridAnchor=(p:Point):Point|undefined=>{const candidates:Point[]=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const q={x:Math.round(p.x)+dx,y:Math.round(p.y)+dy};if(openAt(q.x,q.y)&&lineOfSight(zone,p,q,props))candidates.push(q);}return candidates.sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0];};
   const start=gridAnchor(from),end=gridAnchor(goal);if(!start||!end)return[];
-  const sx=start.x,sy=start.y,tx=end.x,ty=end.y,routeKey=`${drive?'drive':'walk'}:${sx},${sy}:${tx},${ty}`;
+  const sx=start.x,sy=start.y,tx=end.x,ty=end.y;
+  // Street furniture is optional for callers. A path computed on the free
+  // movement plane cannot be reused for a pet walking around solid street props.
+  const terrain=zone==='town'&&props?.length?JSON.stringify(props.filter(solidTownProp).map(p=>[p.kind,p.x,p.y,p.w,p.h])):'';
+  const routeKey=`${drive?'drive':'walk'}:${sx},${sy}:${tx},${ty}:${terrain}`;
   const cached=zone==='town'?townRoutes.get(routeKey):undefined;
   if(cached)return[{...start},...cached.map(p=>({...p})),{...goal}];
   const open=new Heap();open.push({x:sx,y:sy,g:0,f:Math.abs(sx-tx)+Math.abs(sy-ty)});

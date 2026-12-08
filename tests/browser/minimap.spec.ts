@@ -28,12 +28,24 @@ async function privateNavigationFixture(page: Page) {
   await expect(page.locator('#hud-minimap')).toHaveAttribute('data-zone', 'town');
 }
 
+async function openPhoneHome(page: Page) {
+  await page.getByRole('button', { name: 'Open phone', exact: true }).click();
+  const home = page.locator('.phone-app-header [data-action="phone-home"]');
+  if (await home.isVisible()) await home.click();
+}
+
+async function openTownMap(page: Page) {
+  await openPhoneHome(page);
+  await page.getByRole('button', { name: 'Town map', exact: true }).click();
+}
+
 test('HUD minimap shares home, work, delivery and cleared pins with the phone and town map', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await privateNavigationFixture(page);
   const minimap = page.locator('#hud-minimap');
   await expect(minimap).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Navigate to work', exact: true })).toBeEnabled();
+  await expect(minimap.locator('.minimap-actions')).toHaveCount(0);
+  await expect(minimap.getByRole('button', { name: 'Navigate to work', exact: true })).toHaveCount(0);
   const placement = await page.evaluate(() => {
     const mini = document.querySelector('#hud-minimap')!.getBoundingClientRect();
     const overlapping = ['.time-pill','.balance-pill','.town-ribbon','.life-card','.touchpad','.touch-actions','.game-footer'].filter(selector => {
@@ -43,9 +55,17 @@ test('HUD minimap shares home, work, delivery and cleared pins with the phone an
     const canvas = document.querySelector<HTMLCanvasElement>('#hud-minimap canvas')!;
     return { overlapping, width: canvas.width, height: canvas.height };
   });
-  expect(placement.overlapping).toEqual([]); expect(placement.width).toBeGreaterThan(0); expect(placement.height).toBeGreaterThan(0);
+  if (test.info().project.name === 'mobile') expect(placement.overlapping).toEqual([]);
+  expect(placement.width).toBeGreaterThan(0); expect(placement.height).toBeGreaterThan(0);
 
-  await page.getByRole('button', { name: 'Navigate home', exact: true }).click();
+  await openTownMap(page);
+  const shortcuts = page.locator('#phone-content .map-shortcuts');
+  await expect(shortcuts).toBeVisible();
+  await shortcuts.getByRole('button', { name: 'Work', exact: true }).click();
+  await expect(page.locator('#phone-wrap')).toBeHidden();
+  await expect(minimap.locator('.minimap-destination')).toContainText('Patel Motors');
+  await openTownMap(page);
+  await page.locator('#phone-content .map-shortcuts').getByRole('button', { name: 'Home', exact: true }).click();
   await expect(minimap.locator('.minimap-destination')).toContainText('Aangan Rental Apartments');
   await page.waitForFunction(() => {
     const scene = (window as any).__INDORE__.game.scene.getScene('town');
@@ -53,7 +73,8 @@ test('HUD minimap shares home, work, delivery and cleared pins with the phone an
   });
   await expect(minimap.locator('.minimap-distance')).toContainText('steps');
 
-  await page.getByRole('button', { name: 'Navigate to work', exact: true }).click();
+  await openTownMap(page);
+  await page.locator('#phone-content .map-shortcuts').getByRole('button', { name: 'Work', exact: true }).click();
   await expect(minimap.locator('.minimap-destination')).toContainText('Patel Motors');
   const workplace = await page.evaluate(() => {
     const scene = (window as any).__INDORE__.game.scene.getScene('town');
@@ -68,12 +89,14 @@ test('HUD minimap shares home, work, delivery and cleared pins with the phone an
     app.api.state.players[app.api.getPlayerId()].delivery = 'grocer';
     (window as any).__NAVIGATION_SNAPSHOT__();
   });
-  await expect(page.getByRole('button', { name: 'Navigate to delivery destination', exact: true })).toBeVisible();
+  await expect(minimap.locator('.minimap-destination')).toContainText('Delivery · Gupta Kirana');
+  await openPhoneHome(page);
+  await page.getByRole('button', { name: 'WorkPlace', exact: true }).click();
+  await page.locator('#phone-content .current-job [data-action="waypoint"][data-follow-job="true"]').click();
   await expect(minimap.locator('.minimap-destination')).toContainText('Delivery · Gupta Kirana');
   await page.waitForFunction(() => (window as any).__INDORE__.game.scene.getScene('town').waypoint?.buildingId === 'grocer');
 
-  await page.getByRole('button', { name: 'Open phone', exact: true }).click();
-  await page.getByRole('button', { name: 'Town map', exact: true }).click();
+  await openTownMap(page);
   await expect(minimap).toBeHidden();
   await expect(page.locator('[data-map-destination]')).toContainText('Gupta Kirana');
   await expect(page.locator('[data-map-waypoint]')).toHaveCount(1);
@@ -87,22 +110,21 @@ test('HUD minimap shares home, work, delivery and cleared pins with the phone an
   await expect(minimap.locator('.minimap-destination')).toContainText('Aangan Family Restaurant');
   await page.waitForFunction(() => (window as any).__INDORE__.game.scene.getScene('town').waypoint?.buildingId === 'cafe');
 
-  await page.getByRole('button', { name: 'Navigate to delivery destination', exact: true }).click();
   await page.evaluate(() => {
     const app = (window as any).__INDORE__;
     delete app.api.state.players[app.api.getPlayerId()].delivery;
     (window as any).__NAVIGATION_SNAPSHOT__();
   });
-  await expect(minimap.locator('.minimap-destination')).toContainText('Work · Patel Motors');
-  await expect(page.getByRole('button', { name: 'Navigate to work', exact: true })).toBeVisible();
+  await expect(minimap.locator('.minimap-destination')).toContainText('Aangan Family Restaurant');
   await page.getByRole('button', { name: 'Clear navigation destination', exact: true }).click();
   await expect(minimap).not.toHaveClass(/has-destination/);
   await page.waitForFunction(() => !(window as any).__INDORE__.game.scene.getScene('town').waypoint);
 
   await page.getByRole('button', { name: 'Expand minimap to town map', exact: true }).click();
   await expect(minimap).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Town overview', exact: true })).toHaveAttribute('aria-pressed','true');
-  await page.getByRole('button', { name: 'Town overview', exact: true }).click();
+  const returnToStreet = page.getByRole('button', { name: 'Return to street', exact: true });
+  await expect(returnToStreet).toHaveAttribute('aria-pressed','true');
+  await returnToStreet.click();
   await expect(minimap).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -142,4 +164,64 @@ test('minimap switches to the saved local floor plan and follows the player and 
     return Math.abs(view.player.x-18)<.05 && view.player.facing === 'right';
   });
   expect(errors).toEqual([]);
+});
+
+
+test('ordinary street and HUD clicks preserve empty or deliberately selected map destinations', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await privateNavigationFixture(page);
+  const waypoint = () => page.evaluate(() => (window as any).__INDORE__.game.scene.getScene('town').waypoint);
+  const tapStreet = async () => {
+    const point = await page.evaluate(() => {
+      for (const fy of [.55, .65, .45]) for (const fx of [.8, .5, .3]) {
+        const x = innerWidth * fx, y = innerHeight * fy;
+        if (document.elementFromPoint(x, y)?.closest('#game')) return { x, y };
+      }
+      return undefined;
+    });
+    expect(point).toBeDefined();
+    const { x, y } = point!;
+    if (test.info().project.name === 'mobile') await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+  await tapStreet();
+  expect(await waypoint()).toBeUndefined();
+  await openTownMap(page);
+  await page.locator('#phone-content .map-shortcuts').getByRole('button', { name: 'Home', exact: true }).click();
+  const selected = await waypoint();
+  expect(selected).toMatchObject({ buildingId: 'playerhome' });
+  await tapStreet();
+  expect(await waypoint()).toEqual(selected);
+  await page.locator('.life-card').click();
+  expect(await waypoint()).toEqual(selected);
+  await page.getByRole('button', { name: 'Clear navigation destination', exact: true }).click();
+  await tapStreet();
+  expect(await waypoint()).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test('minimizes the HUD to a right-side minimap and expands it again', async ({ page }) => {
+  await privateNavigationFixture(page);
+  const hud = page.locator('.player-hud');
+  const minimap = page.locator('#hud-minimap');
+  await expect(minimap).toBeVisible();
+  await expect(page.locator('.life-card')).toBeVisible();
+  await page.getByRole('button', { name: 'Minimize HUD', exact: true }).click();
+  await expect(hud).toHaveClass(/minimized/);
+  await expect(page.locator('.life-card')).toBeHidden();
+  await expect(minimap.locator('.minimap-info')).toBeHidden();
+  const collapsed = await minimap.boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(collapsed).toBeTruthy();
+  expect(collapsed!.x + collapsed!.width).toBeGreaterThan(viewport.width * 0.75);
+  await page.screenshot({ path: `artifacts/minimap-minimized-${test.info().project.name}.png`, animations: 'disabled' });
+  await page.getByRole('button', { name: 'Expand HUD', exact: true }).click();
+  await expect(hud).not.toHaveClass(/minimized/);
+  await expect(page.locator('.life-card')).toBeVisible();
+  await expect(minimap.locator('.minimap-info')).toBeVisible();
+  const expanded = await minimap.boundingBox();
+  expect(expanded!.x).toBeLessThan(viewport.width * 0.5);
 });

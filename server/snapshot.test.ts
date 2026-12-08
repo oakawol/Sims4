@@ -5,7 +5,7 @@ import * as delivery from '../shared/delivery-status';
 import type { FoodOrder, WorldSnapshot, WorldState } from '../shared/types';
 import { canSendSnapshot, createSnapshot, sendSnapshot } from './snapshot';
 
-const ai: WorldSnapshot['ai'] = { enabled: true, queued: 1, models: ['gemma-4-31b-it', 'gemini-3.5-flash-lite'], status: 'connected' };
+const ai: WorldSnapshot['ai'] = { enabled: true, queued: 1, models: ['gemini-3.1-flash-lite'], status: 'connected' };
 
 function fixture() {
   const sim = new Simulation();
@@ -37,15 +37,28 @@ function fixture() {
   return { state, resident };
 }
 
-/** Freeze the previous wire behavior as a compatibility oracle. */
+/** Preserve the wire format with the intended private case-history redaction. */
 function previousSnapshot(source: WorldState, playerId: string) {
   const state = JSON.parse(JSON.stringify(source)) as WorldState;
+  state.invitations=state.invitations?.filter(v=>v.fromId===playerId||v.toId===playerId);
+  state.dates=state.dates?.filter(v=>v.participantIds.includes(playerId));
+  state.households=Object.fromEntries(Object.entries(state.households||{}).filter(([,v])=>v.memberIds.includes(playerId)));
+  state.jointAccounts=Object.fromEntries(Object.entries(state.jointAccounts||{}).filter(([,v])=>v.memberIds.includes(playerId)));
+  state.socialCommandReceipts=state.socialCommandReceipts?.filter(v=>v.actorId===playerId);
+  state.appointments=state.appointments.filter(v=>v.playerId===playerId);
+  state.ledger=state.ledger.filter(v=>v.actor===playerId);
+  for(const npc of Object.values(state.npcs))if(npc.npcCareer)npc.careerSummary={title:npc.npcCareer.title,dailyRate:npc.npcCareer.dailyRate,recentPay:npc.npcCareer.recentPay};
+  for(const player of Object.values(state.players))if(player.id!==playerId)delete player.careerSummary;
+  for(const actor of [...Object.values(state.npcs),...Object.values(state.players).filter(v=>v.id!==playerId)]) {
+    for(const key of ['crimeMemory','approachNights','jointAccountId','householdId','rental','rentDue','ownedHomes','bills','employment','previousEmployment','careerProgress','npcCareer','workplaceMessages']) delete (actor as unknown as Record<string,unknown>)[key];
+    Object.assign(actor,{cash:0,bank:0,debt:0,earnedIncome:0,contacts:[],inventory:{}});
+  }
   state.messages = state.messages.filter(message => message.from === playerId || message.to === playerId || message.to === '*').slice(-180);
   state.workEmails = state.workEmails?.filter(email => email.playerId === playerId);
   state.restaurantDeliverySummary = delivery.npcDeliverySummary(state);
   state.foodOrders = state.foodOrders?.filter(order => order.customerId === playerId);
-  for (const npc of Object.values(state.npcs)) npc.relationships = npc.relationships[playerId] ? { [playerId]: npc.relationships[playerId] } : {};
-  for (const player of Object.values(state.players)) if (player.id !== playerId) player.relationships = {};
+  for (const npc of Object.values(state.npcs)) { npc.relationships = npc.relationships[playerId] ? { [playerId]: npc.relationships[playerId] } : {}; delete npc.crimeMemory; }
+  for (const player of Object.values(state.players)) if (player.id !== playerId) { player.relationships = {}; delete player.crimeMemory; }
   for (const incident of state.incidents) if (!incident.identified) delete incident.suspectId;
   return { type: 'snapshot', state, playerId, ai };
 }
@@ -62,7 +75,7 @@ describe('player snapshot projection', () => {
   it('preserves the complete wire JSON for each of four players, including legacy extension fields', () => {
     const { state } = fixture();
     for (const playerId of Object.keys(state.players)) {
-      expect(JSON.stringify(createSnapshot(state, playerId, ai))).toBe(JSON.stringify(previousSnapshot(state, playerId)));
+      expect(JSON.parse(JSON.stringify(createSnapshot(state, playerId, ai)))).toEqual(JSON.parse(JSON.stringify(previousSnapshot(state, playerId))));
     }
   });
 
@@ -93,10 +106,28 @@ describe('player snapshot projection', () => {
     expect(state.incidents[0].suspectId).toBe('p2');
   });
 
+  it('keeps the viewer’s saved cases private while retaining public wanted levels and identified reports', () => {
+    const { state, resident } = fixture();
+    state.players.p1.crimeMemory = [{ id:'own-case', kind:'robbery', at:2100, identified:true, witnessIds:[resident.id], wantedPoints:1, resolvedAt:2200 }];
+    state.players.p2.crimeMemory = [{ id:'hidden-player-case', kind:'drug sale', at:2110, identified:false, witnessIds:[resident.id], wantedPoints:1 }];
+    resident.crimeMemory = [{ id:'hidden-resident-case', kind:'robbery', at:2115, identified:false, witnessIds:[], wantedPoints:1 }];
+    state.players.p2.wanted = 2;
+    const before = JSON.stringify(state); freeze(state);
+    const view = createSnapshot(state,'p1',ai).state;
+    expect(view.players.p1.crimeMemory).toEqual(state.players.p1.crimeMemory);
+    expect(view.players.p2).not.toHaveProperty('crimeMemory');
+    expect(view.npcs[resident.id]).not.toHaveProperty('crimeMemory');
+    expect(view.players.p2.wanted).toBe(2);
+    expect(view.incidents[1].suspectId).toBe('p3');
+    expect(JSON.stringify(view)).not.toContain('hidden-player-case');
+    expect(JSON.stringify(view)).not.toContain('hidden-resident-case');
+    expect(JSON.stringify(state)).toBe(before);
+  });
+
   it('keeps old saves with missing optional inbox/order fields wire-compatible', () => {
     const { state } = fixture();
     delete state.workEmails; delete state.foodOrders; delete state.restaurantDeliverySummary;
-    expect(JSON.stringify(createSnapshot(state, 'p1', ai))).toBe(JSON.stringify(previousSnapshot(state, 'p1')));
+    expect(JSON.parse(JSON.stringify(createSnapshot(state, 'p1', ai)))).toEqual(JSON.parse(JSON.stringify(previousSnapshot(state, 'p1'))));
   });
 
   it('reuses the room’s precomputed delivery summary when sending multiple player views', () => {
@@ -125,4 +156,34 @@ describe('player snapshot projection', () => {
     expect(sendSnapshot(socket, state, 'p1', ai)).toBe(false);
     expect(socket.send).not.toHaveBeenCalled();
   });
+});
+
+it('isolates relationship milestones and shared money to their participants',()=>{
+ const {state,resident}=fixture();
+ state.invitations=[{id:'secret',fromId:resident.id,toId:'p2',kind:'dating',createdAt:1,expiresAt:31,night:0,status:'pending'}];
+ state.jointAccounts={secret:{id:'secret',memberIds:['p2',resident.id],balance:1234,active:true,createdAt:1,transactions:[]}};
+ state.households={secret:{id:'secret',homeId:'home_elite',memberIds:['p2',resident.id],previousHousing:{}}};
+ state.dates=[{id:'secret',participantIds:['p2',resident.id],buildingId:'cafe',phase:'travel',startedAt:1,updatedAt:1,endsAt:100}];
+ state.socialCommandReceipts=[{actorId:'p2',requestId:'secret',text:'Accepted'}];
+ const view=createSnapshot(state,'p1',ai).state;
+ expect(JSON.stringify({invitations:view.invitations,accounts:view.jointAccounts,households:view.households,dates:view.dates,receipts:view.socialCommandReceipts})).not.toContain('secret');
+ expect(createSnapshot(state,'p2',ai).state.jointAccounts?.secret.balance).toBe(1234);
+ expect(view.npcs[resident.id].bank).toBe(0);
+ expect(state.jointAccounts.secret.balance).toBe(1234);
+});
+
+it('publishes the NPC career display summary while keeping detailed history and other player finances private',()=>{
+ const {state,resident}=fixture();
+ const career={level:1,points:10,qualifyingShifts:2,perfectShifts:1,title:'Senior',dailyRate:9876,recentPay:5432,day:1,tasks:6,productiveMinutes:100,attendance:120,uniformMinutes:100,missingUniform:0,uniformFined:false,misses:0,perfectDays:[1]};
+ resident.npcCareer={...career};state.players.p2.npcCareer={...career};state.players.p2.careerSummary={title:'Hidden player',dailyRate:4567,recentPay:7654};state.players.p1.npcCareer={...career,dailyRate:100,recentPay:50};
+ const before=JSON.stringify(state);freeze(state);
+ const view=createSnapshot(state,'p1',ai).state;
+ expect(view.npcs[resident.id]).not.toHaveProperty('npcCareer');
+ expect(view.npcs[resident.id].careerSummary).toEqual({title:'Senior',dailyRate:9876,recentPay:5432});
+ expect(view.players.p2).not.toHaveProperty('npcCareer');
+ expect(view.players.p2).not.toHaveProperty('careerSummary');
+ expect(view.players.p1.npcCareer).toEqual(state.players.p1.npcCareer);
+ expect(view.npcs[resident.id].careerSummary).not.toHaveProperty('perfectDays');
+ expect(JSON.stringify(view)).not.toContain('7654');
+ expect(JSON.stringify(state)).toBe(before);
 });

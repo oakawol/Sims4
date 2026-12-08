@@ -54,7 +54,7 @@ export function taxiQuote(state: WorldState, actor: Actor, destinationId: string
   const origin = actor.zone === 'town' ? actor : TOWN.buildings.find(place => place.id === actor.zone)?.door;
   if (!destination || !origin || actor.underworldAccess) return no('Choose a street address for pickup and drop-off.');
   if (actor.vehicle || actor.ridingVehicleId || actor.taskUntil || actor.deliveryTrip) return no('Park and finish your current task before booking a taxi.');
-  if (actor.jailUntil > state.minutes || actor.hospitalUntil > state.minutes || actor.needs.health < 6) return no('You are unavailable to take a taxi.');
+  if (actor.jailUntil > state.minutes || actor.hospitalUntil > state.minutes || actor.needs.health < 30) return no('Recover before booking a taxi.');
   if (state.taxiRides?.some(ride => ride.passengerId === actor.id && activeTaxiRide(ride))) return no('You already have an active taxi booking.');
   const pickup = freeBay(state, origin, `taxi-quote-${actor.id}`);
   const dropoff = freeBay(state, destination.id, `taxi-quote-${actor.id}`);
@@ -179,6 +179,12 @@ export class TaxiService {
   private ledger(actor: Actor, amount: number, reason: string): void {
     this.state.ledger.push({ at: this.state.minutes, actor: actor.id, amount, reason });
     this.state.ledger = this.state.ledger.slice(-500);
+  }
+
+  /** A medic takes custody only after releasing the cab and reserved fare. */
+  handoverToMedic(actor: Actor): void {
+    const ride=this.state.taxiRides!.find(ride=>ride.passengerId===actor.id&&activeTaxiRide(ride));
+    if(ride)this.finish(ride,'failed','Taxi ended for ambulance care. Your fare was refunded.',true);
   }
 
   private finish(ride: TaxiRide, stage: 'completed' | 'cancelled' | 'failed', message: string, refund: boolean): void {

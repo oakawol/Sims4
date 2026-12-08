@@ -55,7 +55,7 @@ describe('resident conversations over the real server connection', () => {
     port = (probe.address() as { port: number }).port;
     await new Promise<void>((accept, reject) => probe.close(error => error ? reject(error) : accept()));
     server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
-      cwd: process.cwd(), env: { ...process.env, DATA_FILE: filename, PORT: String(port), GEMINI_API_KEY: '', GOOGLE_API_KEY: '' },
+      cwd: process.cwd(), env: { ...process.env, DATA_FILE: filename, PORT: String(port), ZAI_API_KEY: '', KILO_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '', GOOGLE_API_KEY: '' },
       stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
     let logs = '';
@@ -134,6 +134,37 @@ describe('resident conversations over the real server connection', () => {
     const count = latest().state.messages.length;
     expect((await chat('Keep talking to me.', 'nearby', 'busy-3', 'ananya')).error).toMatch(/get back|later/i);
     expect(latest().state.messages).toHaveLength(count);
+  });
+
+  it('rejects commands and chats from a replaced socket during its close handshake', async () => {
+    const previous = socket;
+    const transport = (previous as unknown as {_socket:{pause():void;resume():void}})._socket;
+    previous.pause();
+    const received: any[] = [];
+    socket = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}`);
+    socket.on('message', data => {
+      const packet = JSON.parse(data.toString()); received.push(packet); packets.push(packet);
+    });
+    await new Promise<void>((accept,reject) => { socket.once('open',accept); socket.once('error',reject); });
+    await waitFor(() => received.find(packet => packet.type==='snapshot'));
+    const before = received.filter(packet => packet.type==='snapshot').at(-1);
+    expect(before.state.speed).toBe(0);
+    try {
+      // Holding reads leaves this client OPEN after the server starts closing it.
+      expect(previous.readyState).toBe(WebSocket.OPEN);
+      previous.send(JSON.stringify({type:'command',command:{type:'time',speed:5},requestId:'stale-socket-command'}));
+      previous.send(JSON.stringify({type:'chat',npcId:'yash',text:'An obsolete tab must not send this.',channel:'nearby',requestId:'stale-socket-chat'}));
+      const snapshots = received.filter(packet=>packet.type==='snapshot').length;
+      await waitFor(() => received.filter(packet=>packet.type==='snapshot').length>=snapshots+2 ? true : undefined);
+      const after = received.filter(packet => packet.type==='snapshot').at(-1);
+      expect(after.state.speed).toBe(0);
+      expect(after.state.players.p1.online).toBe(true);
+      expect(after.state.messages.some((entry:any)=>entry.requestId==='stale-socket-chat')).toBe(false);
+    } finally {
+      previous.resume(); previous.terminate();
+    }
+    socket.send(JSON.stringify({type:'ping'}));
+    await waitFor(() => received.find(packet=>packet.type==='pong'));
   });
 
   it('completes a rate-limited chat with its request ID instead of leaving it pending',async()=>{

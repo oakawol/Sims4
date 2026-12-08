@@ -31,6 +31,10 @@ async function mountUI(page: Page, history = false) {
     const api = {
       getState: () => state, getPlayerId: () => player.id, getConnection: () => control.connection,
       onSnapshot: (fn: Function) => listeners.push(fn), onNotice: () => {}, send: (command: unknown) => commands.push(command),
+      request: async (command: unknown) => {
+        commands.push(command);
+        return { type: 'commandResult', requestId: 'fixture-command', ok: true, text: 'confirmed' };
+      },
       chat: (id: string, text: string, channel: string) => {
         state.messages.push({ id: 'new-outgoing', from: player.id, to: id, text, channel, at: state.minutes }); control.emit();
         return new Promise<void>((resolve, reject) => { pending = { resolve, reject }; });
@@ -137,7 +141,8 @@ test('manager mail retains an open draft and selection when new mail arrives', a
   });
   await page.getByRole('button', { name: 'Open phone', exact: true }).click();
   await page.getByRole('button', { name: 'Work email', exact: true }).click();
-  await page.locator('details.work-email summary').click();
+  const email = page.locator('details.work-email');
+  if (await email.getAttribute('open') === null) await email.locator('summary').click();
   const draft = page.getByRole('textbox', { name: 'Reply to Daily briefing' });
   await draft.fill('I will finish the work and send a clear update.');
   await draft.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(7, 20));

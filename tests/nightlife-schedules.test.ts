@@ -4,14 +4,16 @@ import { ensureGangWorld } from '../shared/gang-world';
 import { findPath, isOpen } from '../shared/pathfinding';
 import { applyNpcRosters } from '../shared/rosters';
 import { Simulation } from '../shared/sim';
+import { canServeDrinks } from '../shared/nightlife';
 import { npcSleepPeriod } from '../shared/sleep-schedule';
 import { nextShift, onShift, shiftAt } from '../shared/work';
-import { building, createState, migrateLayouts, migrateResidents, NPC_POPULATION_COUNT } from '../shared/world';
+import { building, createState, freshNeeds, migrateLayouts, migrateResidents, NPC_POPULATION_COUNT } from '../shared/world';
 
 it('gives every resident five short workdays, keeps staffed venues and services, and migrates occupied homes once', () => {
   const state=createState();ensureGangWorld(state);applyNpcRosters(state);
   const residents=Object.values(state.npcs);
-  expect(residents).toHaveLength(101);expect(NPC_POPULATION_COUNT).toBe(101);
+  // This fixture covers the base roster; Simulation also installs the life expansion.
+  expect(residents).toHaveLength(101);expect(Object.keys(new Simulation().state.npcs)).toHaveLength(NPC_POPULATION_COUNT);
   const counts:Record<string,number>={};
   const assignments=new Set<string>();
   for(const actor of residents) {
@@ -87,6 +89,14 @@ it('gives every resident five short workdays, keeps staffed venues and services,
   const furniture=structuredClone(household.state.furniture.playerhome),cash=owner.cash;
   expect(household.command(owner.id,{type:'furniture',action:'remove',propId:roommateBed.id})).toContain('available bed for every household member');
   expect(household.state.furniture.playerhome).toEqual(furniture);expect(owner.cash).toBe(cash);
+  const guestBed=household.state.furniture.playerhome.find(prop=>prop.id==='playerhome:guest-bed1')!;
+  expect(household.command(owner.id,{type:'furniture',action:'move',propId:guestBed.id,x:guestBed.x,y:guestBed.y})).toBe('bed moved.');
+  expect(household.command(owner.id,{type:'furniture',action:'buy',kind:'plant',x:35,y:12})).toContain('purchased');
+  expect(household.state.furniture.playerhome.some(prop=>prop.kind==='plant'&&prop.x===35&&prop.y===12)).toBe(true);
+  const afterPurchase=owner.cash;
+  expect(household.command(owner.id,{type:'furniture',action:'move',propId:guestBed.id,x:37,y:3})).toMatch(/within|beyond/);
+  expect(household.state.furniture.playerhome.find(prop=>prop.id===guestBed.id)).toMatchObject({x:guestBed.x,y:guestBed.y,bedReservedFor:'players'});
+  expect(owner.cash).toBe(afterPurchase);
   household=new Simulation(JSON.parse(JSON.stringify(household.state)));
   expect(household.state.furniture.playerhome.find(prop=>prop.id===roommateBed.id)).toMatchObject({x:6,y:3,bedReservedFor:'aangan_grocer'});
   for(let i=2;i<=4;i++)household.addPlayer(`co-op${i}`,`Resident ${i}`,'male');
@@ -102,4 +112,37 @@ it('gives every resident five short workdays, keeps staffed venues and services,
     const actor=household.state.npcs[id],bed=assignedBed(actor,household.state.furniture.playerhome,householdResidents)!;
     expect(bed.bedReservedFor,id).toBe(id);expect(playerBeds).not.toContain(bed.id);
   }
+
+  // Equal hygiene needs must lead to staggered breaks before the whole office leaves.
+  const office=new Simulation();office.addPlayer('office-observer','Observer','male');
+  office.state.eventsEnabled=false;office.state.minutes=2250;
+  const colleagues=Object.values(office.state.npcs).filter(actor=>actor.workplace==='office'&&onShift(actor,office.state.minutes));
+  for(const actor of colleagues)Object.assign(actor,{zone:'office',x:12,y:13,activity:'Coding at laptop',needs:{...freshNeeds(),hygiene:39}});
+  office.tick(2);
+  const hygieneBreaks=colleagues.filter(actor=>actor.urgentNeed?.kind==='hygiene');
+  expect(hygieneBreaks.length).toBeGreaterThan(0);expect(hygieneBreaks.length).toBeLessThan(colleagues.length);
+  expect(colleagues.some(actor=>actor.zone==='office'&&!actor.urgentNeed)).toBe(true);
+
+  // Floor staff keep the bar serving while its bartender takes a packed meal break.
+  const bar=new Simulation(),customer=bar.addPlayer('bar-observer','Customer','female');
+  bar.state.eventsEnabled=false;bar.state.minutes=1158;
+  const counter=bar.state.furniture.bar.find(prop=>prop.kind==='counter')!;
+  Object.assign(customer,{zone:'bar',x:counter.x+3,y:counter.y+(counter.h||1)+.8});
+  const barStaff=Object.values(bar.state.npcs).filter(actor=>actor.workplace==='bar'&&onShift(actor,bar.state.minutes));
+  for(const actor of barStaff)Object.assign(actor,{zone:'bar',x:counter.x+2,y:counter.y-.8,activity:'Serving customers',needs:freshNeeds()});
+  bar.tick(2);
+  expect(barStaff.some(actor=>actor.activity==='Eating a packed lunch')).toBe(true);
+  expect(barStaff.some(actor=>actor.job!=='Bartender'&&canServeDrinks(actor,'bar',bar.state.minutes))).toBe(true);
+  expect(bar.command(customer.id,{type:'buyDrink',item:'beer'})).toContain('Bought');
+
+  const club=new Simulation(),clubCustomer=club.addPlayer('club-observer','Late customer','male');
+  club.state.eventsEnabled=false;club.state.minutes=4440;
+  const clubCounter=club.state.furniture.nightclub.find(prop=>prop.kind==='counter')!;
+  Object.assign(clubCustomer,{zone:'nightclub',x:clubCounter.x+3,y:clubCounter.y+(clubCounter.h||1)+.8});
+  const clubStaff=Object.values(club.state.npcs).filter(actor=>actor.workplace==='nightclub'&&onShift(actor,club.state.minutes));
+  for(const actor of clubStaff)Object.assign(actor,{zone:'nightclub',x:clubCounter.x+2,y:clubCounter.y-.8,activity:'Serving customers',needs:{...freshNeeds(),hygiene:39}});
+  club.tick(2);
+  expect(clubStaff.some(actor=>actor.urgentNeed?.kind==='hygiene')).toBe(true);
+  expect(clubStaff.some(actor=>canServeDrinks(actor,'nightclub',club.state.minutes))).toBe(true);
+  expect(club.command(clubCustomer.id,{type:'buyDrink',item:'water'})).toContain('Bought');
 });

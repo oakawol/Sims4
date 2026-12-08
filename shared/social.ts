@@ -1,6 +1,7 @@
 import type { Relationship } from './types';
 
 export const CONTACT_TRUST = 50;
+export const CONTACT_DISTANCE = 4;
 export const CONTACT_CONVERSATIONS = 4;
 export const CONVERSATION_INTERVAL = 15;
 

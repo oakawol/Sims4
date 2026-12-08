@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { building as resolveBuilding, STREET_PROPS, TOWN } from '../shared/world';
 import { GANGS } from '../shared/gang-world';
-import type { Actor, Building, ClientApi, Point, Prop, WorldState } from '../shared/types';
+import type { Actor, Building, ClientApi, Point, Prop, WorldSnapshot, WorldState } from '../shared/types';
 import { makeActor, makeLimeActor, makeObjects } from './sprites';
 import { NPC_SPRITE_SOURCES, npcStyle } from './npc-art';
 import { LocalMovement, RemoteMovement } from './movement';
@@ -30,6 +30,10 @@ import { daylightAt } from './daylight';
 import { NightLighting, type TownLamp, type AccentLight } from './night-lighting';
 import { alcoholLevel, nightlifeVenue, venueHours } from '../shared/nightlife';
 import { activeTaxiRide } from '../shared/taxis';
+import { wantedLevel } from './police-ui';
+import { petAction, petInteractionProblem } from './pet-ui';
+import { canDriveVehicle } from '../shared/vehicle-economy';
+import { medicalJourney, medicalJourneyStatus } from './emergency-ui';
 
 const TILE = 16;
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -75,6 +79,7 @@ export class TownScene extends Phaser.Scene {
   doorLocks = new Map<string, Phaser.GameObjects.Container>();
   underworldMapMarker?: Phaser.GameObjects.Text;
   staticObjects: Phaser.GameObjects.GameObject[] = [];
+  televisionScreens = new Map<string, Phaser.GameObjects.Graphics>();
   night!: Phaser.GameObjects.RenderTexture;
   nightLighting!: NightLighting;
   weather!: Phaser.GameObjects.Graphics;
@@ -144,20 +149,25 @@ export class TownScene extends Phaser.Scene {
     // Phaser's default key capture prevents characters from reaching DOM text
     // fields before the scene's isTyping guards can protect them.
     this.keys = keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,E,F,V,SHIFT,ESC,SPACE', false) as Record<string, Phaser.Input.Keyboard.Key>;
-    const syncKeyboardFocus = () => { keyboard.resetKeys(); keyboard.enabled = !this.isTyping(); };
+    let disposed = false;
+    // Keep the plugin enabled: removing a focused DOM control need not emit a
+    // blur event. The action and movement guards below read current focus.
+    const syncKeyboardFocus = () => { if (!disposed) keyboard.resetKeys(); };
     this.listen('focusin', syncKeyboardFocus);
     this.listen('focusout', () => { keyboard.resetKeys(); queueMicrotask(syncKeyboardFocus); });
     syncKeyboardFocus();
     keyboard.on('keydown', (event: KeyboardEvent) => {
-      if (!this.isTyping() && !event.altKey && !event.ctrlKey && !event.metaKey && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(event.key)) event.preventDefault();
+      if (!this.keyboardCaptured() && !event.altKey && !event.ctrlKey && !event.metaKey && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(event.key)) event.preventDefault();
     });
-    this.input.keyboard!.on('keydown-E', () => { if (!this.isTyping()) this.act(); });
-    this.input.keyboard!.on('keydown-F', () => { if (!this.isTyping()) this.vehicleAction(); });
-    this.input.keyboard!.on('keydown-V', () => { if (!this.isTyping()) this.toggleTownView(); });
+    this.input.keyboard!.on('keydown-E', () => { if (!this.keyboardCaptured()) this.act(); });
+    this.input.keyboard!.on('keydown-F', () => { if (!this.keyboardCaptured()) this.vehicleAction(); });
+    this.input.keyboard!.on('keydown-V', () => { if (!this.keyboardCaptured()) this.toggleTownView(); });
     this.input.keyboard!.on('keydown-ESC', () => { if (this.isTyping()) return; if (this.overview) this.toggleTownView(false); this.furnitureKind = undefined; this.furniturePlacement = undefined; this.ghost?.destroy(); this.ghost = undefined; window.dispatchEvent(new Event('furniture-placed')); });
-    this.input.keyboard!.on('keydown-SPACE', (e: KeyboardEvent) => { if (!this.isTyping()) { e.preventDefault(); this.api.send({ type: 'work' }); } });
+    this.input.keyboard!.on('keydown-SPACE', (e: KeyboardEvent) => { if (!this.keyboardCaptured()) { e.preventDefault(); this.api.send({ type: 'work' }); } });
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (this.overview) this.mapDrag = { id: pointer.id, x: pointer.x, y: pointer.y, scrollX: this.cameras.main.scrollX, scrollY: this.cameras.main.scrollY, moved: false };
+      if (this.overview) {
+        if (this.inMapViewport(pointer)) this.mapDrag = { id: pointer.id, x: pointer.x, y: pointer.y, scrollX: this.cameras.main.scrollX, scrollY: this.cameras.main.scrollY, moved: false };
+      }
       else this.clickWorld(pointer);
     });
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
@@ -179,11 +189,14 @@ export class TownScene extends Phaser.Scene {
     this.listen('game-move', (e: Event) => { this.touchVector = (e as CustomEvent).detail; });
     this.listen('game-action', () => this.act());
     this.listen('game-vehicle', () => this.vehicleAction());
+    this.listen('selected-resident', (e: Event) => { this.selected = String((e as CustomEvent).detail || ''); });
     this.listen('toggle-town-view', () => this.toggleTownView());
     this.listen('furniture-mode', (e: Event) => {
-      this.furnitureKind = (e as CustomEvent).detail.kind;
-      this.furniturePlacement = (e as CustomEvent).detail;
-      this.ghost?.destroy(); this.ghost = this.add.rectangle(0, 0, 28, 24, 0x78cfb3, .5).setStrokeStyle(1, 0xf5edcf).setDepth(10000);
+      const detail=(e as CustomEvent).detail;
+      this.ghost?.destroy();this.ghost=undefined;
+      this.furnitureKind = detail?.kind || undefined;
+      this.furniturePlacement = this.furnitureKind ? detail : undefined;
+      if(this.furnitureKind)this.ghost = this.add.rectangle(0, 0, 28, 24, 0x78cfb3, .5).setStrokeStyle(1, 0xf5edcf).setDepth(10000);
     });
     this.listen('waypoint', (e: Event) => {
       const player = this.state?.players[this.api.getPlayerId()];
@@ -191,7 +204,8 @@ export class TownScene extends Phaser.Scene {
       this.drawWaypoint(); this.minimapAt = -Infinity;
     });
     this.listen('blur', () => { this.touchVector = { dx: 0, dy: 0 }; if (!this.movementLocked()) this.api.send({ type: 'move', dx: 0, dy: 0 }); this.previousInput = ''; });
-    this.api.onSnapshot(snapshot => {
+    const receiveSnapshot = (snapshot: WorldSnapshot) => {
+      if (disposed) return;
       this.state = snapshot.state;
       this.renderState = new RenderState(this.state);
       const player = this.state.players[this.api.getPlayerId()];
@@ -204,22 +218,44 @@ export class TownScene extends Phaser.Scene {
       const zone = this.overview ? 'town' : player?.zone;
       if (zone && zone !== this.zone) this.setZone(zone);
       if (player && !this.overview && this.zone !== 'town') { const version = JSON.stringify(this.state.furniture[this.zone]); if (version !== this.furnitureVersion) { this.furnitureVersion = version; this.setZone(this.zone); } }
-    });
-    this.events.on('shutdown', () => { this.disposers.forEach(dispose => dispose()); this.staticLayers.destroy(); this.mapControls?.remove(); this.minimap?.destroy(); });
+    };
+    this.api.onSnapshot(receiveSnapshot);
+    this.disposers.push(() => (this.api as ClientApi & {offSnapshot?(listener:(snapshot:WorldSnapshot)=>void):void}).offSnapshot?.(receiveSnapshot));
+    const cleanup = () => {
+      if (disposed) return;
+      disposed = true;
+      this.disposers.splice(0).forEach(dispose => dispose());
+      this.staticLayers.destroy(); this.mapControls?.remove(); this.minimap?.destroy();
+      this.state = undefined;
+    };
+    this.events.once('shutdown', cleanup);
+    this.events.once('destroy', cleanup);
   }
   listen(name: string, callback: EventListener) { window.addEventListener(name, callback); this.disposers.push(() => window.removeEventListener(name, callback)); }
   isTyping() { const target = document.activeElement; return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target instanceof HTMLElement && target.isContentEditable; }
+  keyboardCaptured() {
+    const target=document.activeElement;
+    return this.isTyping() || target instanceof HTMLElement && !target.closest('[hidden]')
+      && !!target.closest('button,a[href],summary,[role="button"],[role="slider"],[role="tab"]');
+  }
   movementLocked() {
     const player = this.state?.players[this.api.getPlayerId()];
-    return !!player && (!!player.ridingVehicleId || (player.intoxication?.blackoutUntil || 0) > this.state!.minutes);
+    return !!player && (!!player.medicalIncidentId || !!player.ridingVehicleId || (player.intoxication?.blackoutUntil || 0) > this.state!.minutes);
   }
   vehicleAction() {
     const player = this.state?.players[this.api.getPlayerId()];
-    if (player?.ridingVehicleId) { window.dispatchEvent(new Event('open-travel')); return; }
+    if (player?.medicalIncidentId || player?.ridingVehicleId) { window.dispatchEvent(new Event('open-travel')); return; }
     const ride = this.state?.taxiRides?.find(ride => ride.passengerId === player?.id && activeTaxiRide(ride));
     const taxi = this.state?.vehicles.find(vehicle => vehicle.id === ride?.vehicleId);
     if (player && ride?.stage === 'waiting_pickup' && taxi && player.zone === 'town' && dist(player,taxi) <= 2.5) this.api.send({type:'taxiBoard'});
-    else this.api.send({ type: 'vehicle' });
+    else if(player&&this.state){
+      if(player.vehicle){this.api.send({type:'vehicle'});return;}
+      const nearby=this.state.vehicles.filter(vehicle=>dist(player,vehicle)<2.5&&!vehicle.driver).sort((a,b)=>dist(player,a)-dist(player,b));
+      const usable=nearby.find(vehicle=>canDriveVehicle(this.state!,player,vehicle));
+      if(usable)this.api.send({type:'vehicle',vehicleId:usable.id});
+      else if(nearby.some(vehicle=>vehicle.companyId==='taxi'))window.dispatchEvent(new Event('open-travel'));
+      else this.api.send({type:'vehicle'});
+    }
   }
   addStatic<T extends Phaser.GameObjects.GameObject>(obj: T): T { this.staticObjects.push(obj); return obj; }
   text(x: number, y: number, text: string, color = '#f8eacb', size = 7) { return this.addStatic(worldText(this, x, y, text, { fontSize: `${size}px`, color, stroke: '#293a34', strokeThickness: .6, align: 'center' }).setOrigin(.5).setDepth(8400 + y / 10000)); }
@@ -252,11 +288,7 @@ export class TownScene extends Phaser.Scene {
       this.layoutMap();
     } else {
       camera.setViewport(0, 0, this.scale.width, this.scale.height);
-      const room = resolveBuilding(this.zone);
-      const zoom = this.zone === RESTAURANT_ID && window.innerWidth >= 700 && room
-        ? Math.min(2.25, (this.scale.width - 100) / (room.interior.width * TILE), (this.scale.height - 110) / (room.interior.height * TILE))
-        : window.innerWidth < 700 ? 1.85 : 2.25;
-      camera.setZoom(Math.max(.75, zoom));
+      camera.setZoom(window.innerWidth < 700 ? 1.85 : 2.25);
       if (this.zone === 'town') camera.setBounds(0, 0, TOWN.width * TILE, TOWN.height * TILE);
       else {
         const building = resolveBuilding(this.zone);
@@ -293,6 +325,7 @@ export class TownScene extends Phaser.Scene {
     if (this.state) this.renderState = new RenderState(this.state);
     this.staticLayers.clear();
     this.staticObjects.forEach(obj => obj.destroy()); this.staticObjects = [];
+    this.televisionScreens.clear();
     this.ground.clear(); this.detail.clear(); this.ambience.clear(); this.lighting.clear();
     this.lamps = []; this.windowLights = []; this.accentLights = []; this.steam = []; this.stations = []; this.foliage = []; this.overviewLabels = []; this.bathroomView = undefined;
     this.doorLocks.clear(); this.underworldMapMarker = undefined;
@@ -490,6 +523,17 @@ export class TownScene extends Phaser.Scene {
   }
   drawProp(p: Prop) {
     if (isBathroomArchitecture(p)) return;
+    if (p.kind === 'television') {
+      const x=p.x*TILE,y=p.y*TILE,w=(p.w||2)*TILE,h=(p.h||1)*TILE;
+      const casing=this.addStatic(this.add.graphics().setDepth(y+h));
+      casing.fillStyle(0x29343b);casing.fillRect(x,y-12,w,h+8);
+      casing.fillStyle(0x506069);casing.fillRect(x+1,y-11,w-2,2);
+      casing.fillStyle(0x785a42);casing.fillRect(x+2,y+h-3,w-4,5);
+      casing.fillStyle(0x11191e);casing.fillRect(x+w/2-2,y+h-6,4,4);
+      const screen=this.addStatic(this.add.graphics().setDepth(y+h+.1));
+      screen.setData('rectangle',{x:x+3,y:y-8,w:w-6,h:h});
+      this.televisionScreens.set(p.id,screen);return;
+    }
     const g = this.detail, x = p.x * TILE, y = p.y * TILE, w = (p.w || 1.5) * TILE, h = (p.h || 1) * TILE;
     if (nightlifeVenue(this.zone) && p.kind === 'dancefloor') {
       const floor = this.addStatic(this.add.graphics().setDepth(-.5).setName(p.id));
@@ -599,7 +643,14 @@ export class TownScene extends Phaser.Scene {
       case 'sofa': r(-2, -4, 36, 20, 0x4e7567); r(0, -7, 32, 11, 0x769984); r(3, 4, 12, 9, 0x8eaa8e); r(17, 4, 12, 9, 0x8eaa8e); break;
       case 'chair': r(0, -5, 13, 16, 0x7e6347); r(1, 0, 11, 8, 0xb39468); r(1, -7, 11, 6, 0x98724e); break;
       case 'table': r(-3, -4, 32, 20, 0x765c42); r(-4, -6, 34, 17, 0xc6a475); r(6, -3, 8, 7, 0xeee1c1); r(8, -2, 4, 4, 0xbd9865); break;
-      case 'cell': r(-3, -18, 42, 36, 0x6c7970); for (let a = 0; a < 40; a += 6) r(a, -17, 2, 34, 0xc0c4b2); break;
+      case 'cell': {
+        const cageW = Math.max(1,w), cageH = Math.max(1,h);
+        r(0, 0, cageW, cageH, 0x6c7970);
+        r(0, 0, cageW, 3, 0xc0c4b2); r(0, cageH - 3, cageW, 3, 0xc0c4b2);
+        r(0, 0, 3, cageH, 0xc0c4b2); r(cageW - 3, 0, 3, cageH, 0xc0c4b2);
+        for (let a = 8; a < cageW - 4; a += 8) r(a, 2, 2, cageH - 4, 0xc0c4b2);
+        break;
+      }
       case 'workbench': case 'equipment': r(-2, -5, 34, 19, 0x687e70); r(-3, -8, 36, 8, 0xa3aa8d); r(3, -14, 13, 6, 0x3c5557); r(23, -15, 3, 13, 0xc9bd8a); break;
       case 'plant': r(3, 3, 12, 12, 0xb47b55); r(0, -11, 18, 17, 0x598159); r(5, -17, 9, 17, 0x789662); break;
       case 'atm': r(0, -23, 20, 40, 0x4b716b); r(3, -18, 14, 11, 0x99c4ae); r(4, -3, 12, 2, 0x243e3d); r(5, 3, 10, 6, 0xb1b49b); break;
@@ -625,6 +676,9 @@ export class TownScene extends Phaser.Scene {
   context() {
     if (this.overview) return { text: 'Tap anywhere to place a pin · Drag to pan · V / Esc to return' };
     const player = this.state?.players[this.api.getPlayerId()]; if (!player) return { text: 'Connecting to your neighbourhood…' };
+    const medical = medicalJourney(this.state!, player);
+    if (player.medicalIncidentId) return {text:`E · ${medical ? medicalJourneyStatus(medical) : 'Medical assistance in progress'} · Travel for details`,taxiMenu:true};
+    if ((player.intoxication?.blackoutUntil || 0) > this.state!.minutes) return {text:'Recovering from an alcohol blackout · Medical care is on the way'};
     if (player.ridingVehicleId) return {text:'E · Your taxi journey · Request a safe stop in Travel',taxiMenu:true};
     const ride = this.state!.taxiRides?.find(ride => ride.passengerId === player.id && activeTaxiRide(ride));
     const taxi = this.state!.vehicles.find(vehicle => vehicle.id === ride?.vehicleId);
@@ -635,6 +689,15 @@ export class TownScene extends Phaser.Scene {
       return { text:`Picking lock · ${percent}% · stay at the door · E to cancel`,cancelBreakIn:true };
     }
     const near = Object.values(this.state!.npcs).filter(n => n.zone === player.zone && dist(n, player) < 2.5).sort((a, b) => dist(a, player) - dist(b, player))[0];
+    const introduction=Object.entries(player.gangRecruitment||{}).find(([,record])=>record?.status==='accepted'&&record.expiresAt>this.state!.minutes&&player.inventory.gang_intro>0);
+    if(introduction){
+      const [gangId,record]=introduction,target=this.state!.npcs[record!.targetId];
+      if(target&&target.zone===player.zone&&dist(target,player)<=3&&target.needs.health>=30&&target.jailUntil<=this.state!.minutes&&target.hospitalUntil<=this.state!.minutes)
+        return{text:`E · Hand over introductory package to ${target.name}`,gangRecruit:{gangId,action:'deliver'}};
+    }
+    const animal=this.state!.animals.filter(animal=>!petInteractionProblem(this.state!,player,animal,this.api.getConnection()==='connected'))
+      .sort((left,right)=>dist(left,player)-dist(right,player))[0];
+    const petContext=animal?{text:`E · ${petAction(player,animal)} ${animal.name}`,animalId:animal.id}:undefined;
     if (this.zone !== 'town') {
       const building = resolveBuilding(this.zone);
       const gang=Object.values(GANGS).find(gang=>gang.roomId===this.zone);
@@ -642,13 +705,13 @@ export class TownScene extends Phaser.Scene {
         if(dist(player,building!.interior.spawn)<2.7)return{text:'E · Climb to the concealed street hatch',gangAction:'gate',gangId:gang.id,gangGateAction:'leave'};
         const props=this.state!.furniture[this.zone]||building!.interior.props;
         const lab=props.find(prop=>prop.id===`${this.zone}:lab`);
-        if(lab&&propDistance(player,lab)<=2.5){
+        if(lab&&propDistance(player,lab)<=1.5){
           const mission=player.gangMission;
           if(mission)return{text:mission.kind==='lab'?`Lab shift · ${Math.min(20,Math.floor(mission.progress))}/20 min · E · View assignment`:'E · View your current gang assignment',gangAction:'contact',gangId:gang.id};
           return{text:'E · Start a paid lab shift',gangAction:'lab',gangId:gang.id};
         }
         const counter=props.find(prop=>prop.id===`${this.zone}:stash`);
-        if(counter&&propDistance(player,counter)<=2.5)return{text:'E · Gang jobs and supplies',gangAction:'contact',gangId:gang.id};
+        if(counter&&propDistance(player,counter)<=1.5)return{text:'E · Gang jobs and supplies',gangAction:'contact',gangId:gang.id};
       }
       if (building && player.y > building.interior.height - 3 && Math.abs(player.x - building.interior.spawn.x) < 3) return { text: 'E · Leave building', exit: true };
       const props = this.state!.furniture[this.zone] || building?.interior.props || [];
@@ -666,7 +729,7 @@ export class TownScene extends Phaser.Scene {
         return {text:remaining===0?'Search complete · nothing else here tonight':'E · Search the small stash for loot',searchLoot:remaining!==0,lootPropId:cache.id};
       }
       if (this.zone === RESTAURANT_ID && this.state!.dineInOrders?.some(order => order.customerId === player.id && ['choosing','seated','ordered','preparing','ready','serving','served','eating'].includes(order.status))) return { text: 'E - Restaurant menu / table order', restaurantMenu: true };
-      const candidates = props.filter(prop => !['wall','plant','door','loot','fence','secretGate'].includes(prop.kind) && propDistance(player, prop) < 2.5);
+      const candidates = props.filter(prop => !['wall','plant','door','loot','fence','secretGate'].includes(prop.kind) && propDistance(player, prop) < 1.5);
       const prop = candidates.filter(prop => isWorkstation(player, prop, player.zone)).sort((a,b) => propDistance(player,a)-propDistance(player,b))[0]
         || (this.zone === RESTAURANT_ID ? candidates.filter(p => p.kind === 'chair').sort((a,b) => dist(a,player)-dist(b,player))[0] : undefined)
         || candidates.sort((a,b) => Number(a.kind === 'chair')-Number(b.kind === 'chair') || propDistance(player,a)-propDistance(player,b))[0];
@@ -675,6 +738,7 @@ export class TownScene extends Phaser.Scene {
       if (prop && nightlifeVenue(this.zone) && prop.kind === 'dancefloor') return {text:'E · Dance at Pulse Nightclub',nightlifeDance:true};
       if (prop && nightlifeVenue(this.zone) && ['counter','table','chair'].includes(prop.kind) && !isWorkstation(player,prop,player.zone)) return {text:'E · Drinks, soft drinks & a ride home',nightlifeMenu:true};
       if (prop && this.zone === RESTAURANT_ID && prop.kind === 'chair') return { text: 'E - Sit and view restaurant menu', restaurantMenu: true, seatId: prop.id };
+      if(petContext&&(!prop||!isWorkstation(player,prop,player.zone)&&dist(animal!,player)<propDistance(player,prop)))return{text:petContext.text,animalId:petContext.animalId};
       if (prop) {
         const action = isWorkstation(player, prop, player.zone) ? player.role === 'courier'
           ? player.delivery ? 'Hand over parcel' : 'Collect parcel' : 'Work' : '';
@@ -695,11 +759,11 @@ export class TownScene extends Phaser.Scene {
         }
         return { text: `E · ${status.broken?'Enter through broken lock · ':''}${building.name}`, buildingId: building.id };
       }
-      const animal = this.state!.animals.find(a => a.zone === player.zone && dist(a, player) < 2.2);
-      if (animal) return { text: `E · Pet ${animal.name}`, animalId: animal.id };
-      const vehicle = this.state!.vehicles.find(v => dist(v, player) < 2.5);
+      const vehicle = this.state!.vehicles.filter(v => dist(v, player) < 2.5 && (v.driver===player.id || !v.driver&&canDriveVehicle(this.state!,player,v))).sort((a,b)=>dist(a,player)-dist(b,player))[0];
       if (vehicle) return { text: `F · ${player.vehicle ? 'Leave vehicle' : 'Drive ' + vehicle.name}`, vehicleId: vehicle.id };
+      if(this.state!.vehicles.some(v=>dist(v,player)<2.5&&v.companyId==='taxi'))return{text:'F · Book a passenger ride in Travel',taxiMenu:true};
     }
+    if(petContext)return{text:petContext.text,animalId:petContext.animalId};
     if (near) return { text: `E · Talk to ${near.name}`, npcId: near.id };
     return { text: player.vehicle ? 'WASD / joystick · Drive  •  F · Get out' : 'WASD / joystick · Walk · Shift · Run  •  E · Interact  •  P · Phone' };
   }
@@ -709,11 +773,16 @@ export class TownScene extends Phaser.Scene {
     if (context.taxiMenu) {window.dispatchEvent(new Event('open-travel'));return;}
     if (context.taxiBoard) {this.api.send({type:'taxiBoard'});return;}
     if(context.gangAction){
-      if(context.gangAction==='gate')this.api.send({type:'gangGate',gangId:context.gangId,action:context.gangGateAction});
+      const player=this.state?.players[this.api.getPlayerId()];
+      if(context.gangAction==='gate'&&context.gangGateAction==='enter'
+        &&player?.gangCareer?.gang!==context.gangId)
+        window.dispatchEvent(new CustomEvent('open-gang',{detail:{gangId:context.gangId}}));
+      else if(context.gangAction==='gate')this.api.send({type:'gangGate',gangId:context.gangId,action:context.gangGateAction});
       else if(context.gangAction==='lab')this.api.send({type:'gangJob',action:'accept',kind:'lab',gangId:context.gangId});
       else window.dispatchEvent(new CustomEvent('open-gang',{detail:{gangId:context.gangId}}));
       return;
     }
+    if(context.gangRecruit){this.api.send({type:'gangRecruit',...context.gangRecruit});return;}
     if (context.cancelBreakIn) {this.api.send({type:'cancelBreakIn'});return;}
     if (context.secretEntrance || context.secretExit) {this.api.send({type:'underworldGate',action:context.secretExit?'leave':'enter'});return;}
     if (context.underworldShop) {window.dispatchEvent(new Event('open-underworld'));return;}
@@ -739,11 +808,16 @@ export class TownScene extends Phaser.Scene {
     else if (context.animalId) this.api.send({ type: 'pet', animalId: context.animalId });
     else if (context.vehicleId) this.api.send({ type: 'vehicle', vehicleId: context.vehicleId });
   }
+  inMapViewport(pointer: Phaser.Input.Pointer) {
+    const camera = this.cameras.main;
+    return pointer.x >= camera.x && pointer.x < camera.x + camera.width
+      && pointer.y >= camera.y && pointer.y < camera.y + camera.height;
+  }
   clickWorld(pointer: Phaser.Input.Pointer) {
     if (!this.state || this.isTyping()) return;
     const pos = this.cameras.main.getWorldPoint(pointer.x, pointer.y), p = { x: pos.x / TILE, y: pos.y / TILE };
     if (this.overview) {
-      this.markPoint(p);
+      if (this.inMapViewport(pointer)) this.markPoint(p);
       return;
     }
     if (this.furnitureKind) { this.api.send({ type: 'furniture', action: this.furniturePlacement?.action || 'buy', kind: this.furnitureKind, propId: this.furniturePlacement?.propId, rotation: this.furniturePlacement?.rotation || 0, x: Math.floor(p.x), y: Math.floor(p.y) }); this.furnitureKind = undefined; this.furniturePlacement = undefined; this.ghost?.destroy(); this.ghost = undefined; window.dispatchEvent(new Event('furniture-placed')); return; }
@@ -751,7 +825,11 @@ export class TownScene extends Phaser.Scene {
     if (npc) { this.selected = npc.id; window.dispatchEvent(new CustomEvent('select-npc', { detail: { id: npc.id } })); return; }
     const player = this.state.players[this.api.getPlayerId()];
     const clickedGang=this.zone==='town'&&Object.values(GANGS).find(gang=>dist(p,gang.entrance)<1.5&&player&&dist(player,gang.entrance)<2.5);
-    if(clickedGang){this.api.send({type:'gangGate',gangId:clickedGang.id,action:'enter'});return;}
+    if(clickedGang){
+      if(player.gangCareer?.gang!==clickedGang.id)window.dispatchEvent(new CustomEvent('open-gang',{detail:{gangId:clickedGang.id}}));
+      else this.api.send({type:'gangGate',gangId:clickedGang.id,action:'enter'});
+      return;
+    }
     const roomGang=Object.values(GANGS).find(gang=>gang.roomId===this.zone);
     if(roomGang&&player){
       const stairs=this.state.furniture[this.zone]?.find(prop=>prop.kind==='gangStairs');
@@ -766,7 +844,6 @@ export class TownScene extends Phaser.Scene {
       } else this.api.send({ type: 'enter', buildingId: building.id });
       return;
     }
-    this.markPoint(p);
   }
   markPoint(point: Point) {
     const room = resolveBuilding(this.zone);
@@ -784,6 +861,8 @@ export class TownScene extends Phaser.Scene {
     if (!this.state) return;
     const player = this.state.players[this.api.getPlayerId()]; if (!player) return;
     let dx = 0, dy = 0;
+    // Buttons keep their native activation keys; deliberate walking still works
+    // with the phone open. Text fields retain all movement keys while editing.
     if (!this.isTyping() && !this.overview) { dx = (this.keys.D.isDown || this.keys.RIGHT.isDown ? 1 : 0) - (this.keys.A.isDown || this.keys.LEFT.isDown ? 1 : 0) + this.touchVector.dx; dy = (this.keys.S.isDown || this.keys.DOWN.isDown ? 1 : 0) - (this.keys.W.isDown || this.keys.UP.isDown ? 1 : 0) + this.touchVector.dy; }
     const length = Math.hypot(dx, dy); if (length > 1) { dx /= length; dy /= length; }
     const run = !!(dx || dy) && !player.vehicle && this.keys.SHIFT.isDown;
@@ -826,6 +905,16 @@ export class TownScene extends Phaser.Scene {
       lock.setAlpha(status.hasKey ? .72 : 1);
       if(lock.getData('open')!==status.broken){lock.setData('open',status.broken);drawDoorLock(lock.getAt(0) as Phaser.GameObjects.Graphics,status.broken);}
     }
+    for(const [id,screen] of this.televisionScreens){
+      const active=(this.renderState?.byZone.get(this.zone)||[]).some(a=>a.homeActivity?.televisionId===id&&(a.homeActivity.until||0)>this.state!.minutes);
+      const r=screen.getData('rectangle') as {x:number;y:number;w:number;h:number};
+      screen.clear().fillStyle(active?0x7cc9d9:0x14242d).fillRect(r.x,r.y,r.w,r.h);
+      if(active){
+        screen.fillStyle(0xb8e1bd).fillRect(r.x+2,r.y+2,r.w-4,Math.max(2,r.h/2-1));
+        screen.fillStyle(0x4d759b).fillRect(r.x+2,r.y+r.h/2,r.w-4,r.h/2-2);
+        screen.fillStyle(0xf3d998).fillRect(r.x+Math.floor(time/600)%Math.max(1,r.w-7)+2,r.y+4,3,4);
+      }
+    }
     drawDiningService(this, this.state, this.zone, this.actors, this.diningPlates, this.renderState);
     for (const vehicle of this.state.vehicles) {
       let sprite = this.vehicles.get(vehicle.id);
@@ -838,11 +927,20 @@ export class TownScene extends Phaser.Scene {
       sprite.setVisible(true); sprite.x = local ? local.x * TILE : Phaser.Math.Linear(sprite.x, vehicle.x * TILE, blend); sprite.y = local ? local.y * TILE : Phaser.Math.Linear(sprite.y, vehicle.y * TILE, blend); sprite.setDepth(sprite.y + 10); const facing = local?.facing || vehicle.facing; sprite.setAngle(facing === 'left' ? -90 : facing === 'right' ? 90 : facing === 'down' ? 180 : 0);
       if (vehicle.driver && /police|fire|ambulance/.test(vehicle.kind)) sprite.setTint(Math.sin(time / 140) > 0 ? 0xffe3dd : 0xe2efff); else sprite.clearTint();
     }
+    const presentAnimals=new Set(this.state.animals.map(animal=>animal.id));
+    for(const [id,sprite]of this.animals)if(!presentAnimals.has(id)){sprite.destroy();this.animals.delete(id);}
     for (const animal of this.state.animals) {
       let sprite = this.animals.get(animal.id);
+      if(animal.zone!==this.zone){sprite?.setVisible(false);continue;}
       if (!sprite) { sprite = this.add.sprite(animal.x * TILE, animal.y * TILE, animal.kind, 0).setScale(.7); this.animals.set(animal.id, sprite); }
+      else if(sprite.texture.key!==animal.kind)sprite.setTexture(animal.kind,0);
+      const snap=sprite.getData('zone')!==animal.zone||!sprite.visible||Math.hypot(sprite.x-animal.x*TILE,sprite.y-animal.y*TILE)>8*TILE;
+      if(snap)sprite.setPosition(animal.x*TILE,animal.y*TILE);
       const blend = 1 - Math.exp(-delta / 80);
-      sprite.setVisible(animal.zone === this.zone); sprite.x = Phaser.Math.Linear(sprite.x, animal.x * TILE, blend); sprite.y = Phaser.Math.Linear(sprite.y, animal.y * TILE, blend); sprite.setDepth(sprite.y + 1); sprite.setFrame(Math.floor(time / 140) % 4); sprite.setFlipX(animal.facing === 'left');
+      const moving=!snap&&Math.hypot(sprite.x-animal.x*TILE,sprite.y-animal.y*TILE)>.25;
+      sprite.setData('zone',animal.zone).setVisible(true);
+      sprite.x=Phaser.Math.Linear(sprite.x,animal.x*TILE,blend);sprite.y=Phaser.Math.Linear(sprite.y,animal.y*TILE,blend);
+      sprite.setDepth(sprite.y+1).setFrame(moving&&this.state.speed>0?Math.floor(time/140)%4:0).setFlipX(animal.facing==='left');
     }
     const activeFires = new Set<string>();
     for (const incident of this.state.incidents) if (incident.kind === 'fire' && incident.zone === this.zone && !['resolved', 'complete'].includes(incident.status)) { activeFires.add(incident.id); let fire = this.fires.get(incident.id); if (!fire) { fire = this.add.sprite(incident.x * TILE, incident.y * TILE, 'fire', 0).setScale(1.5).setOrigin(.5, 1); this.fires.set(incident.id, fire); } fire.setFrame(Math.floor(time / 130) % 4); fire.setDepth(incident.y * TILE + 30); }
@@ -973,7 +1071,7 @@ export class TownScene extends Phaser.Scene {
       sprite = this.add.sprite(actor.x * TILE, actor.y * TILE, key, 'down-0').setScale(.75).setOrigin(.5, .87);
       this.actors.set(actor.id, sprite);
       this.labels.set(actor.id, worldText(this, sprite.x, sprite.y - 24, '', { fontSize: '8px', backgroundColor: '#233d36e6', padding: { x: 3, y: 2 } }).setOrigin(.5));
-      this.thoughts.set(actor.id, worldText(this, sprite.x, sprite.y - 36, '', { fontSize: '7px', color: '#304344', backgroundColor: '#fff0d8', padding: { x: 4, y: 3 } }).setOrigin(.5));
+      this.thoughts.set(actor.id, worldText(this, sprite.x, sprite.y - 36, '', { fontSize: '7px', color: '#304344', backgroundColor: '#fff0d8', padding: { x: 4, y: 3 }, wordWrap: { width: 160, useAdvancedWrap: true }, align: 'center' }).setOrigin(.5, 1));
       this.speeches.set(actor.id, worldText(this, sprite.x, sprite.y - 36, '', { fontSize: '8px', color: '#39453c', backgroundColor: '#fff0d8', padding: { x: 5, y: 4 }, wordWrap: { width: 116 }, align: 'center' }).setOrigin(.5, 1).setVisible(false));
     }
     const isLocal = actor.id === this.api.getPlayerId();
@@ -999,9 +1097,15 @@ export class TownScene extends Phaser.Scene {
     const facing = ['down','left','right','up'].includes(direction) ? direction : 'down';
     const emote = actor.activity.startsWith('emote:') ? actor.activity.slice(6) : '';
     const diningOrder = actor.zone === RESTAURANT_ID ? this.renderState?.dining.get(actor.id) : undefined;
-    const seated = (!!diningOrder || !!actor.leisure?.seatId && actor.zone===actor.leisure.venueId && !/^Dancing at/.test(actor.activity) || /coding|reviewing project|consulting|accounts|emote:sit/.test(actor.activity.toLowerCase())) && !moving;
+    const seated = (!!actor.homeActivity?.televisionId && (actor.homeActivity.until||0)>this.state!.minutes || !!diningOrder || !!actor.leisure?.seatId && actor.zone===actor.leisure.venueId && !/^Dancing at/.test(actor.activity) || /coding|reviewing project|consulting|accounts|freelanc|emote:sit/.test(actor.activity.toLowerCase())) && !moving;
+    const deskSeat = seated && !diningOrder && !actor.leisure?.seatId && /coding|reviewing project|consulting|accounts/.test(actor.activity.toLowerCase())
+      && this.state!.furniture[actor.zone]?.some(prop => prop.kind === 'chair'
+        && Math.hypot(pose.x - prop.x - (prop.w || 1) / 2, pose.y - prop.y - (prop.h || 1) / 2) < .85);
+    // Desk chairs rise above their floor footprint. Lift only the artwork so
+    // the head clears the backrest without changing movement or depth sorting.
+    if (deskSeat) sprite.setOrigin(.5, 1.3);
     if (frame < 4 || seated || npcStyle(actor)) {
-      const frontSeat = !!diningOrder && (facing === 'up' || facing === 'down');
+      const frontSeat = facing === 'up' || facing === 'down';
       const texture = makeLimeActor(this, actor, seated ? frontSeat ? 'sit-front' : 'sit' : 'run');
       const base = seated ? (frontSeat ? facing === 'up' ? 6 : 0 : facing === 'left' ? 6 : 0) : { right: 0, up: 6, left: 12, down: 18 }[facing as 'right' | 'up' | 'left' | 'down'];
       sprite.setTexture(texture, base + (moving || seated ? Math.floor(time / 160) % 6 : 0)); sprite.setScale(.9);
@@ -1040,16 +1144,20 @@ export class TownScene extends Phaser.Scene {
       if (fire) { fx.lineStyle(2, 0x9cd5db, .65); fx.lineBetween(sprite.x, sprite.y - 8, fire.x * TILE + Math.sin(time / 100) * 5, fire.y * TILE - 7); }
     }
     if (actor.needs.health < 90) { fx.fillStyle(0x304c43); fx.fillRect(sprite.x - 8, sprite.y - 29, 16, 2); fx.fillStyle(0xd47f6d); fx.fillRect(sprite.x - 8, sprite.y - 29, 16 * actor.needs.health / 100, 2); }
-    const isSelf = actor.id === this.api.getPlayerId(), near = this.state && dist(actor, this.state.players[this.api.getPlayerId()]) < 5;
-    const labelY = bed ? bed.y * TILE - 15 : sprite.y - 27;
-    const restaurant = actor.zone === RESTAURANT_ID;
-    const label = this.labels.get(actor.id)!; label.setText(`${isSelf ? '◆ ' : actor.gang ? '· ' : ''}${actor.name}${actor.wanted ? ' ★'.repeat(actor.wanted) : ''}`); label.setPosition(sprite.x, labelY); label.setDepth(8500 + sprite.y / 10000); label.setVisible(!this.overview && (isSelf || !restaurant && !!near || actor.id === this.selected)); const color = isSelf ? '#ffdf9e' : '#fff0cf'; if (label.style.color !== color) label.setColor(color);
+    const isSelf = actor.id === this.api.getPlayerId();
+    const labelY = bed ? bed.y * TILE - 15 : sprite.y - (deskSeat ? 43 : 27);
+    const wanted=wantedLevel(actor.wanted);
+    const selected = actor.id === this.selected;
+    const label = this.labels.get(actor.id)!; label.setText(`${isSelf ? '◆ ' : actor.gang ? '· ' : ''}${actor.name}${wanted ? ' ★'.repeat(wanted) : ''}`); label.setPosition(sprite.x, labelY); label.setDepth(8500 + sprite.y / 10000); label.setVisible(!this.overview && (isSelf || selected)); const color = isSelf ? '#ffdf9e' : '#fff0cf'; if (label.style.color !== color) label.setColor(color);
     const thought = this.thoughts.get(actor.id)!;
     const display = emote ? ({ wave: 'Hey!', dance: '♪ ♫', cheer: 'Woo!', sit: 'Taking a break' }[emote] || actor.activity) : actor.activity;
-    const showThought = !restaurant && !this.overview && !actor.vehicle && !!near && !isSelf && (!moving || /heading|walking|commut|going/i.test(actor.activity)) && (actor.id === this.selected || time - action.since < 5000);
-    thought.setVisible(showThought).setText(display.length > 30 ? display.slice(0, 28) + '…' : display).setPosition(sprite.x, labelY - 16).setDepth(8501 + sprite.y / 10000);
+    const showThought = !this.overview && !actor.vehicle && !isSelf && selected;
+    const camera = this.cameras.main, wrapWidth = Math.max(32, Math.min(160, Math.floor(camera.width / camera.zoom - 24)));
+    if (thought.style.wordWrapWidth !== wrapWidth) thought.setWordWrapWidth(wrapWidth, true);
+    const bubbleBottom = labelY - label.displayHeight / 2 - 3;
+    thought.setVisible(showThought).setText(display).setPosition(Phaser.Math.Clamp(sprite.x, camera.worldView.left + thought.displayWidth / 2 + 4, camera.worldView.right - thought.displayWidth / 2 - 4), bubbleBottom).setDepth(8501 + sprite.y / 10000);
     const speech = this.speeches.get(actor.id)!;
     speech.setVisible(!this.overview && !actor.vehicle && !!actor.speech && actor.speech.until > this.state!.minutes)
-      .setText(actor.speech?.text || '').setPosition(sprite.x, labelY - 10).setDepth(8600 + sprite.y / 10000);
+      .setText(actor.speech?.text || '').setPosition(sprite.x, showThought ? bubbleBottom - thought.displayHeight - 3 : bubbleBottom).setDepth(8600 + sprite.y / 10000);
   }
 }

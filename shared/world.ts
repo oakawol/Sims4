@@ -191,7 +191,7 @@ function furnishV4(id: string, kind: string): Prop[] {
     home_craft: { beds: [[2,3],[5,3],[2,8]], kitchen: [15,3], bath: [19,9], sofa: [10,12], table: [10,7], desk: [16,12], wardrobe: [5,8], walls: [[8,2,.35,10]], extras: [p('hobby','workbench','Repair hobby bench',10,3,4)] },
     home_river: { beds: [[16,3],[19,3],[16,7]], kitchen: [3,10], bath: [0,1], bathLeft: true, sofa: [10,4], table: [9,11], desk: [10,8], wardrobe: [19,8], walls: [[15,2,.35,8]], extras: [p('family-shelf','shelf','Family photographs and books',10,2,3)] },
     home_vendor: { beds: [[18,3],[18,8]], kitchen: [2,3], bath: [0,9], bathLeft: true, sofa: [8,10], table: [12,11], desk: [11,3], wardrobe: [18,12], walls: [[16,2,.35,10]], extras: [p('pantry','shelf','Spice and grain pantry',8,3,2)] },
-    home_elite: { beds: [[2,3],[5,3],[2,8]], kitchen: [15,10], bath: [19,1], sofa: [11,6], table: [10,11], desk: [12,3], wardrobe: [5,8], walls: [[8,2,.35,10]], extras: [p('books','shelf','Books and records',17,6,3),p('armchair','chair','Reading chair',16,8)] },
+    home_elite: { beds: [[2,3],[5,3],[2,8]], kitchen: [15,10], bath: [19,1], sofa: [11,6], table: [10,11], desk: [12,3], wardrobe: [5,8], walls: [[8,2,.35,10]], extras: [p('books','shelf','Books and records',15,6,3),p('armchair','chair','Reading chair',16,8)] },
     home_courier: { beds: [[2,3],[8,3],[14,3]], kitchen: [2,10], bath: [19,9], sofa: [10,9], table: [10,12], desk: [15,12], wardrobe: [18,3], walls: [[1,7,18,.35]], extras: [p('family-shelf','shelf','Route books and family photographs',15,9,3)] },
     home_market: { beds: [[2,3],[5,3],[8,3],[11,3]], kitchen: [16,2], bath: [19,9], sofa: [3,11], table: [8,11], desk: [12,9], wardrobe: [15,8], extras: [p('books','shelf','Neighbourhood library',2,8,3)] },
     home_garden: { beds: [[2,2],[5,2],[8,2],[11,2]], kitchen: [16,3], bath: [19,9], sofa: [3,10], table: [8,11], desk: [12,10], wardrobe: [15,8], extras: [p('garden','plant','Apartment garden',2,14,3)] },
@@ -208,7 +208,11 @@ function furnishV4(id: string, kind: string): Prop[] {
   a.push(p('fridge','fridge','Food storage',kx,ky,2,2),p('stove','stove','Cook a meal',kx+3,ky,2),p('kitchen-counter','counter','Kitchen preparation counter',kx,ky+3,5));
   a.push(p('toilet','toilet','Toilet',bx+1,by+1),p('sink','sink','Wash hands',bx+2.4,by+1),p('shower','shower','Shower',bx+1,by+4,2,2),p('bath-top','wall','Washroom partition',bx,by,4,.35),p('bath-side','wall','Washroom partition',plan.bathLeft ? bx+3.6 : bx,by,.35,4));
   a.push(p('sofa','sofa','Relax together',...plan.sofa,3,1),p('table','table','Dining table',...plan.table,2,2),p('desk','desk',['home_craft','home_courier'].includes(id) ? 'Household accounts' : 'Home laptop',...plan.desk,2),p('chair','chair','Desk chair',plan.desk[0]+.4,plan.desk[1]+1.4));
-  a.push(p('plant1','plant','Money plant',2,1.8),p('plant2','plant','Window plant',21,1.8),...(plan.extras || []));
+  const overlapsAny = (x: number, y: number, w = 1, h = 1) => a.some(prop =>
+    x < prop.x + (prop.w || 1) && x + w > prop.x && y < prop.y + (prop.h || 1) && y + h > prop.y);
+  const p1 = !overlapsAny(2, 1.8) && bx !== 0 ? [2, 1.8] : !overlapsAny(10, 15.5) ? [10, 15.5] : [4.5, 1.8];
+  const p2 = !overlapsAny(21, 1.8) && bx !== 19 ? [21, 1.8] : !overlapsAny(14, 15.5) ? [14, 15.5] : [18, 1.8];
+  a.push(p('plant1','plant','Money plant',p1[0],p1[1]),p('plant2','plant','Window plant',p2[0],p2[1]),...(plan.extras || []));
   return a.map(prop => ({...prop,id:`${id}:${prop.id}`}));
 }
 // Fully enclosed washrooms retain a generous doorway in the inward-facing side.
@@ -522,6 +526,8 @@ function roadDistance(point: { x: number; y: number }, a: { x: number; y: number
   const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy)));
   return Math.hypot(point.x - a.x - t * dx, point.y - a.y - t * dy);
 }
+// Fixed additive wings are shared by server collision and browser room rendering.
+for(const [id,height] of Object.entries({home_market:65,home_police:46,home_medical:41,home_craft:41})){const room=buildings.find(b=>b.id===id);if(room)room.interior.height=Math.max(room.interior.height,height);}
 export const TOWN: Town = {
   width: 128, height: 104, buildings, roads,
   trees: Array.from({length: 96}, (_, i) => ({ x: 2 + (i * 37.7 % 123), y: 2 + (i * 23.3 % 99) })).filter(t =>
@@ -628,7 +634,7 @@ const residents: Resident[] = [
   ['aangan_taxi','Sahil Qureshi','male','Taxi driver','garage','playerhome',undefined,1320,1800],
 ];
 /** Includes the twelve permanent residents of the two underground households. */
-export const NPC_POPULATION_COUNT = residents.length + 12;
+export const NPC_POPULATION_COUNT = residents.length + 56;
 export const freshNeeds = (): Actor['needs'] => ({ hunger: 85, water: 85, energy: 90, hygiene: 85, health: 100, social: 75 });
 export const building = (id: string) => TOWN.buildings.find(v => v.id === id) || UNDERGROUND_ROOMS.find(v=>v.id===id);
 function createResidents(): Record<string, Actor> {
@@ -717,6 +723,9 @@ export function migrateResidents(state: WorldState): boolean {
     if (!state.stock[room.id]) {state.stock[room.id] = initialStock(room.kind);changed = true;}
     if (!state.furniture[room.id]) {state.furniture[room.id]=structuredClone(room.interior.props);changed=true;}
   }
+  // New residents and newly extended rooms need stable beds on the first load too.
+  const residents=[...Object.values(state.npcs),...Object.values(state.players||{})];
+  for(const actor of residents)if(!actor.sleepBedId){const bed=assignedBed(actor,state.furniture[actor.home]||building(actor.home)?.interior.props||[],residents);if(bed){actor.sleepBedId=bed.id;changed=true;}}
   changed=applyNpcRosters(state)||changed;
   return changed;
 }

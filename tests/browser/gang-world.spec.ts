@@ -68,6 +68,42 @@ test('both underground homes render and expose physical hatch, lab and stair act
   expect(errors).toEqual([]);
 });
 
+test('street hatch opens recruitment for visitors and invited recruits without granting entry',async({page})=>{
+  const town=await undergroundTown(page);
+  Object.assign(town.player,{zone:'town',...GANGS.malwa.entrance,gang:undefined,gangCareer:undefined,discoveredGangs:[]});
+  town.player.gangRecruitment={};await town.emit();await interact(page);
+  const recruitment=page.getByRole('region',{name:'Gang recruitment',exact:true});
+  await expect(recruitment).toBeVisible();
+  await expect(recruitment.locator('[data-gang-choice="malwa"]')).toContainText('Earn an invitation');
+  expect(await page.evaluate(()=>(window as any).__GANG_WORLD_TEST__.commands.filter((command:any)=>command.type==='gangGate'))).toHaveLength(0);
+  town.player.gangRecruitment={malwa:{status:'invited',startedAt:1300,expiresAt:2000,targetId:'malwa_runner1'}};
+  await town.emit();
+  await expect(recruitment.locator('[data-gang-choice="malwa"]')).toContainText('The crew offered you a place');
+});
+
+test('clicking a gang meeting point opens recruitment before membership',async({page})=>{
+  const town=await undergroundTown(page);
+  Object.assign(town.player,{zone:'town',...GANGS.malwa.entrance,gang:undefined,gangCareer:undefined,discoveredGangs:[]});
+  await town.emit();
+  await page.evaluate(()=>{
+    const scene=(window as any).__INDORE__.game.scene.getScene('town');
+    scene.clickWorld({x:scene.scale.width/2,y:scene.scale.height/2});
+  });
+  await expect(page.getByRole('region',{name:'Gang recruitment',exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>(window as any).__GANG_WORLD_TEST__.commands.filter((command:any)=>command.type==='gangGate'))).toHaveLength(0);
+});
+
+test('E hands the introductory package to its nearby target before furniture interaction',async({page})=>{
+  const town=await undergroundTown(page),target=town.state.npcs.dev;
+  Object.assign(town.player,{zone:target.zone,x:target.x+.35,y:target.y,gang:undefined,gangCareer:undefined,
+    inventory:{gang_intro:1},gangRecruitment:{malwa:{status:'accepted',startedAt:1300,expiresAt:2000,targetId:target.id}}});
+  await town.emit();
+  await expect.poll(()=>page.evaluate(()=>(window as any).__INDORE__.game.scene.getScene('town').context().gangRecruit?.action)).toBe('deliver');
+  await interact(page);
+  expect(await page.evaluate(()=>(window as any).__GANG_WORLD_TEST__.commands.filter((command:any)=>command.type==='gangRecruit').at(-1)))
+    .toMatchObject({type:'gangRecruit',gangId:'malwa',action:'deliver'});
+});
+
 test('WASD walks off the underground stairs and stops at the same partition as the server',async({page})=>{
   test.skip(test.info().project.name!=='desktop','Keyboard movement is checked on desktop.');
   await undergroundTown(page);

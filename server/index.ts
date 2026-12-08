@@ -8,15 +8,18 @@ import { Simulation } from '../shared/sim.js';
 import { TOWN } from '../shared/world.js';
 import { npcDeliverySummary } from '../shared/delivery-status.js';
 import { remoteWorkStatus, REMOTE_WORK_POLICY } from '../shared/remote-work.js';
-import type { Actor, Command, Message, RestaurantDeliverySummary } from '../shared/types.js';
+import type { AcknowledgedCommand, Actor, Command, CommandResult, Message, Notice, RestaurantDeliverySummary, WorldState } from '../shared/types.js';
 import { Store, type Session } from './store.js';
 import { TownAI } from './ai.js';
+import { EventScheduler } from './event-scheduler.js';
 import { canSendSnapshot, sendSnapshot } from './snapshot.js';
 
-type LiveRoom = { simulation: Simulation; peers: Map<string, WebSocket>; changed: boolean; lastSave: number; lastEvent: number; eventPending: boolean };
+type LiveRoom = { simulation: Simulation; peers: Map<string, WebSocket>; pendingNotices: Map<string, Notice[]>; changed: boolean; lastSave: number; lastEvent: number; eventPending: boolean };
 const store = new Store();
 const ai = new TownAI(store);
 const rooms = new Map<string, LiveRoom>();
+const eventScheduler = new EventScheduler(context => ai.event(context), live => { save(live as LiveRoom); broadcast(live as LiveRoom); });
+const socialJobs = new WeakMap<LiveRoom,{at:number;pending:boolean}>();
 const workMailPending = new WeakSet<LiveRoom>();
 const limits = new Map<string, { start: number; count: number }>();
 const staticRoot = resolve(process.cwd(), 'dist/client');
@@ -31,7 +34,11 @@ function json(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   res.end(JSON.stringify(data));
 }
-function send(ws: WebSocket, data: unknown) { if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 1024 * 1024) ws.send(JSON.stringify(data)); }
+function send(ws: WebSocket, data: unknown): boolean {
+  if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount >= 1024 * 1024) return false;
+  ws.send(JSON.stringify(data));
+  return true;
+}
 function limited(key: string, max: number, window = 60000): boolean {
   const now = Date.now(); let item = limits.get(key);
   if (!item || now - item.start > window) { item = { start: now, count: 0 }; limits.set(key, item); }
@@ -63,10 +70,10 @@ function room(id: string): LiveRoom | undefined {
   const existing = rooms.get(id); if (existing) return existing;
   const state = store.load(id); if (!state) return undefined;
   for (const player of Object.values(state.players)) player.online = false;
-  const loaded = { simulation: new Simulation(state), peers: new Map<string, WebSocket>(), changed: false, lastSave: Date.now(), lastEvent: Math.floor(state.minutes / 1440), eventPending: false };
+  const loaded = { simulation: new Simulation(state), peers: new Map<string, WebSocket>(), pendingNotices: new Map<string, Notice[]>(), changed: false, lastSave: Date.now(), lastEvent: Math.floor(state.minutes / 1440), eventPending: false };
   rooms.set(id, loaded); return loaded;
 }
-function save(live: LiveRoom, receipt?: string) { store.save(live.simulation.state, receipt); live.changed = false; live.lastSave = Date.now(); }
+function save(live: LiveRoom, receipt?: string, result?: CommandResult) { store.save(live.simulation.state, receipt, result); live.changed = false; live.lastSave = Date.now(); }
 function playerName(input: unknown) {
   const name = typeof input === 'string' ? input.normalize('NFKC').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 24) : '';
   if (name.length < 2) throw new Error('Choose a name with at least 2 characters.');
@@ -112,7 +119,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
         const simulation = new Simulation();
         simulation.state.roomId = id;
         simulation.state.name = typeof data.name === 'string' && data.name.trim() ? data.name.trim().replace(/[\u0000-\u001f<>]/g, '').slice(0, 40) : 'Our Indore';
-        live = { simulation, peers: new Map(), changed: true, lastSave: Date.now(), lastEvent: Math.floor(simulation.state.minutes / 1440), eventPending: false };
+        live = { simulation, peers: new Map(), pendingNotices: new Map(), changed: true, lastSave: Date.now(), lastEvent: Math.floor(simulation.state.minutes / 1440), eventPending: false };
         rooms.set(id, live);
       }
       let name: string;
@@ -142,16 +149,63 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   } catch { json(res, 503, { error: 'Game client is not built. Run npm run dev, or npm run build then npm start.' }); }
 }
 
-function broadcast(live: LiveRoom) {
+function broadcast(live: LiveRoom, resultPlayerId?: string): boolean {
   const notices = live.simulation.notices.splice(0);
+  for (const notice of notices) {
+    const recipients = notice.playerId === '*'
+      ? [...live.peers.keys()]
+      : live.peers.has(notice.playerId) ? [notice.playerId] : [];
+    for (const playerId of recipients) {
+      const queue = live.pendingNotices.get(playerId) || [];
+      queue.push(notice);
+      if (queue.length > 120) queue.splice(0, queue.length - 120);
+      live.pendingNotices.set(playerId, queue);
+    }
+  }
   const state = live.simulation.state, status = ai.status();
+  let resultSnapshotSent = false;
   let summary: RestaurantDeliverySummary | undefined;
   for (const [playerId, ws] of live.peers) {
     if (!canSendSnapshot(ws)) continue;
     summary ||= npcDeliverySummary(state);
-    sendSnapshot(ws, state, playerId, status, summary);
-    for (const notice of notices) if (!notice.playerId || notice.playerId === '*' || notice.playerId === playerId) send(ws, { type: 'notice', text: notice.text, kind: notice.kind });
+    if (sendSnapshot(ws, state, playerId, status, summary) && playerId === resultPlayerId) resultSnapshotSent = true;
+    const queue = live.pendingNotices.get(playerId);
+    if (queue) {
+      while (queue.length && send(ws, { type: 'notice', text: queue[0].text, kind: queue[0].kind })) queue.shift();
+      if (!queue.length) live.pendingNotices.delete(playerId);
+    }
   }
+  return resultSnapshotSent;
+}
+/** Durable results let a reconnected client safely finish its original action. */
+function acknowledgedCommand(ws: WebSocket, live: LiveRoom, playerId: string, command: AcknowledgedCommand, requestId: string, rateLimited: boolean) {
+  requestId = requestId.slice(0, 80);
+  const receipt = `command:${playerId}:${requestId}`;
+  let rollback: WorldState | undefined;
+  let result: CommandResult;
+  try {
+    if (store.hasReceipt(receipt)) {
+      const saved = store.receiptResult(receipt);
+      result = saved || { type: 'commandResult', requestId, ok: false, text: 'This action was already received. Check Food orders or Work email before trying again.' };
+      // Older receipts carry no result; record a safe refusal without executing again.
+      if (!saved) save(live, receipt, result);
+    } else {
+      if (rateLimited) result = { type: 'commandResult', requestId, ok: false, text: 'Too many actions. Slow down a little.' };
+      else {
+        rollback = structuredClone(live.simulation.state);
+        result = live.simulation.commandResult(playerId, command, requestId);
+      }
+      save(live, receipt, result);
+      rollback = undefined;
+    }
+  } catch {
+    // A failed command/save must not leave a charge that a later retry can repeat.
+    if (rollback) live.simulation = new Simulation(rollback);
+    result = { type: 'commandResult', requestId, ok: false, text: 'That action could not be completed. Check its status before trying again.' };
+    try { save(live, receipt, result); } catch { live.changed = true; }
+  }
+  // A slow socket will receive neither an out-of-order result nor a premature success.
+  if (broadcast(live, playerId)) send(ws, result);
 }
 server.on('upgrade', (req, socket, head) => {
   if (!originAllowed(req)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
@@ -177,15 +231,27 @@ function connect(ws: WebSocket, session: Session, live: LiveRoom) {
     clearInterval(heartbeat);
     if (live.peers.get(playerId) !== ws) return;
     live.peers.delete(playerId);
+    if (!live.peers.size) eventScheduler.suspend(live);
     live.simulation.setOnline(playerId, false);
     if (live.simulation.state.hostId === playerId && live.peers.size) live.simulation.state.hostId = live.peers.keys().next().value!;
     save(live); broadcast(live);
   });
   ws.on('message', raw => {
+    // A replaced tab may still send frames while its close handshake is pending.
+    // Only the current, open socket owns this resident's actions.
+    if (live.peers.get(playerId) !== ws || ws.readyState !== WebSocket.OPEN) return;
     const rateLimited = limited(`ws:${playerId}`, 100, 1000);
     let value: unknown; try { value = JSON.parse(raw.toString()); } catch { return; }
     if (!value || typeof value !== 'object' || Array.isArray(value)) return;
     const packet = value as Record<string, unknown>;
+    if (packet.type === 'command' && packet.command && typeof packet.command === 'object' && !Array.isArray(packet.command)
+      && typeof packet.requestId === 'string') {
+      const command = packet.command as Command;
+      if (['foodOrder','workEmailReply','invitationRespond','relationship','dateCancel','moveOut','financialSharing','jointTransfer','emergencyCall'].includes(command.type)) {
+        acknowledgedCommand(ws, live, playerId, command as AcknowledgedCommand, packet.requestId, rateLimited);
+        return;
+      }
+    }
     if (rateLimited) {
       const error = 'Too many actions. Slow down a little.';
       if (packet.type === 'chat' && typeof packet.requestId === 'string') send(ws, {type:'chatComplete',requestId:packet.requestId.slice(0,80),error});
@@ -205,6 +271,7 @@ function connect(ws: WebSocket, session: Session, live: LiveRoom) {
         const receipt = typeof packet.requestId === 'string' && action.type !== 'move' ? `command:${playerId}:${packet.requestId.slice(0, 80)}` : undefined;
         if (receipt && store.hasReceipt(receipt)) return;
         const notice = live.simulation.command(playerId, action);
+        if (live.simulation.state.speed <= 0 || !live.simulation.state.eventsEnabled) eventScheduler.suspend(live);
         if (notice) send(ws, { type: 'notice', text: notice });
         live.changed = true;
         if (!['move', 'look'].includes(action.type)) { save(live, receipt); broadcast(live); }
@@ -287,7 +354,7 @@ async function chat(ws: WebSocket, live: LiveRoom, playerId: string, packet: Rec
 }
 
 async function enrichWorkMail(live: LiveRoom) {
-  if (!ai.enabled || ai.queued || workMailPending.has(live)) return;
+  if (!ai.enabledFor('background') || ai.queued || workMailPending.has(live)) return;
   // Laptop approval and completion records must retain their exact saved facts.
   const email = live.simulation.state.workEmails?.find(item => item.kind!=='remote' && live.simulation.state.players[item.playerId]?.online && (!item.aiAttempted || item.replies?.some(reply => reply.from === 'boss' && !reply.aiAttempted)));
   if (!email) return;
@@ -320,15 +387,16 @@ const ticker = setInterval(() => {
     try {
       live.simulation.tick(seconds); live.changed = true;
       void enrichWorkMail(live).catch(() => {});
+      const socialJob=socialJobs.get(live), plannedAt=live.simulation.state.minutes;
+      if(live.simulation.state.speed>0 && ai.enabledFor('background') && ai.queued===0 && !socialJob?.pending && (!socialJob || plannedAt-socialJob.at>=30)) {
+        const job={at:plannedAt,pending:true};socialJobs.set(live,job);
+        void ai.socialPlan(live.simulation.socialPlanningContext()).then(proposal=>{
+          if(proposal&&live.peers.size&&live.simulation.applySocialPlan(proposal,plannedAt)){save(live);broadcast(live);}
+        }).catch(()=>{}).finally(()=>{job.pending=false;});
+      }
       if (live.changed && Date.now() - live.lastSave > 10000) save(live);
       if (snapshotCounter % 2 === 0) broadcast(live);
-      const day = Math.floor(live.simulation.state.minutes / 1440);
-      if (ai.enabled && live.simulation.state.eventsEnabled && day > live.lastEvent && !live.eventPending && ai.queued === 0) {
-        live.lastEvent = day; live.eventPending = true;
-        void ai.event({ places: TOWN.buildings.map(building => ({ id: building.id, kind: building.kind, name: building.name })), residents: Object.values(live.simulation.state.npcs).map(npc => ({ id: npc.id, job: npc.job, gang: npc.gang })), time: live.simulation.state.minutes })
-          .then(proposal => { if (proposal && live.peers.size) { live.simulation.proposeEvent(proposal); save(live); broadcast(live); } })
-          .catch(() => {}).finally(() => { live.eventPending = false; });
-      }
+      if (ai.enabled && ai.queued === 0) eventScheduler.tick(live);
     } catch (error) { console.error(`Simulation ${live.simulation.state.roomId}:`, error instanceof Error ? error.message : 'tick failed'); }
   }
   snapshotCounter++;
@@ -338,6 +406,7 @@ const maintenance = setInterval(() => {
   for (const [key, limit] of limits) if (now - limit.start > 120000) limits.delete(key);
   for (const [key, at] of completedChats) if (now - at > 3600000) completedChats.delete(key);
   for (const [id, live] of rooms) if (!live.peers.size && now - live.lastSave > 5 * 60000 && !live.eventPending) { if (live.changed) save(live); rooms.delete(id); }
+  store.cleanup(rooms.keys());
 }, 60000);
 
 let closing = false;

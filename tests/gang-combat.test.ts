@@ -106,6 +106,7 @@ describe('gang pressure, raids and physical confrontations',()=>{
 
   it('makes real bystanders flee stray fire while respecting disabled player-target damage and a paused town',()=>{
     const {sim,player,combat}=fixture();
+    sim.state.eventsEnabled=true;
     const crewIds=['malwa_enforcer1','sarafa_enforcer1'];
     const bystander=sim.state.npcs.rahul;
     sim.state.npcs=Object.fromEntries([...crewIds,'rahul'].map(id=>[id,sim.state.npcs[id]]));
@@ -131,6 +132,7 @@ describe('gang pressure, raids and physical confrontations',()=>{
 
   it('pays a surviving enforcer after actual participation and a physical return, with no second clash wage that night',()=>{
     const {sim,combat}=fixture(),gangs=(sim as any).gangs;
+    sim.state.eventsEnabled=true;
     const crewIds=['malwa_enforcer1','sarafa_enforcer1'];
     sim.state.npcs=Object.fromEntries(crewIds.map(id=>[id,sim.state.npcs[id]]));
     const worker=sim.state.npcs.malwa_enforcer1,cash=worker.cash;
@@ -192,6 +194,7 @@ describe('gang pressure, raids and physical confrontations',()=>{
 
   it('lets an urgent recovery route keep control of a thirsty enforcer during an active clash',()=>{
     const {sim,combat}=fixture(),gangs=(sim as any).gangs;
+    sim.state.eventsEnabled=true;
     const ids=['malwa_enforcer1','malwa_enforcer2','sarafa_enforcer1','sarafa_enforcer2'];
     sim.state.npcs=Object.fromEntries(ids.map(id=>[id,sim.state.npcs[id]]));
     combat.startClash();const clash=sim.state.gangs!.clashes![0];

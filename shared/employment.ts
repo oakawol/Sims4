@@ -1,6 +1,6 @@
 import type { Actor, EmploymentState, Role, WorkEmail, WorldState } from './types';
 import { building, CAREERS } from './world';
-import { onShift } from './work';
+import { onShift, shiftAt } from './work';
 import { syncWorkOutfit, uniformForRole } from './clothing';
 import { PLAYER_WEEKLY_RENT } from './economy-constants';
 import { recordWorkplaceFine } from './bills';
@@ -145,13 +145,19 @@ export function employmentResumed(state:WorldState,p:Actor,hooks?:EmploymentHook
     resetDay(e,dayOf(state),false);
   }
 }
-export function employmentTaskCompleted(state:WorldState,p:Actor,hooks?:EmploymentHooks):number{
-  if(!p.role)return 0;
+export function employmentTaskCanComplete(state:WorldState,p:Actor):boolean{
+  if(!p.role)return false;
   const e=p.employment;
-  if(e?.role!==p.role||e.day!==dayOf(state)||e.tasks>=6||e.lastReviewDay===e.day||!p.online)return 0;
+  if(e?.role!==p.role||e.tasks>=6||e.lastReviewDay===e.day||!p.online)return false;
   const shiftEnd=e.day*1440+CAREERS[e.role].shift[0]+contractShiftLength(e);
   const completedAt=Math.abs(state.minutes-shiftEnd)<1e-6?shiftEnd-1e-6:state.minutes;
-  if(!onShift(p,completedAt))return 0;
+  return shiftAt(p,completedAt)?.day===e.day;
+}
+export function employmentTaskCompleted(state:WorldState,p:Actor,hooks?:EmploymentHooks):number{
+  if(!employmentTaskCanComplete(state,p))return 0;
+  const e=p.employment!;
+  const shiftEnd=e.day*1440+CAREERS[e.role].shift[0]+contractShiftLength(e);
+  const completedAt=Math.abs(state.minutes-shiftEnd)<1e-6?shiftEnd-1e-6:state.minutes;
   e.tasks++;
   const r=ensureWorkRewards(p,e);
   if(r.lastReviewedDay===e.day||!syncWorkOutfit(p,completedAt))return 0;

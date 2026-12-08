@@ -38,6 +38,7 @@ export class WorkProgressHud {
   private readonly value: HTMLElement;
   private readonly remaining: HTMLElement;
   private readonly connectionTimer: ReturnType<typeof setInterval>;
+  private readonly unload=()=>this.destroy();
 
   constructor(private readonly api: ClientApi, parent: HTMLElement) {
     this.element = document.createElement('section');
@@ -57,7 +58,7 @@ export class WorkProgressHud {
     this.connectionTimer = setInterval(() => {
       if (this.api.getConnection() !== 'connected') this.element.hidden = true;
     }, 200);
-    window.addEventListener('beforeunload', () => this.destroy(), { once: true });
+    window.addEventListener('beforeunload',this.unload,{once:true});
   }
 
   update(state: WorldState, player: Actor, connected: boolean): void {
@@ -77,6 +78,7 @@ export class WorkProgressHud {
   }
 
   destroy(): void {
+    window.removeEventListener('beforeunload',this.unload);
     clearInterval(this.connectionTimer);
     this.element.remove();
   }

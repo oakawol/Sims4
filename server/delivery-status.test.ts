@@ -28,7 +28,7 @@ it('broadcasts NPC activity while keeping other residents’ individual deliveri
     const port = (probe.address() as { port: number }).port;
     await new Promise<void>((accept, reject) => probe.close(error => error ? reject(error) : accept()));
     server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
-      cwd: process.cwd(), env: { ...process.env, DATA_FILE: filename, PORT: String(port), GEMINI_API_KEY: '', GOOGLE_API_KEY: '' },
+      cwd: process.cwd(), env: { ...process.env, DATA_FILE: filename, PORT: String(port), ZAI_API_KEY: '', KILO_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '', GOOGLE_API_KEY: '' },
       stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
     await new Promise<void>((accept, reject) => {

@@ -40,6 +40,11 @@ describe('physical town taxis', () => {
   it('physically collects and drives players and NPCs, resumes a saved passenger journey, and refunds a missed pickup once', () => {
     const town = fixture();
     let passenger = town.state.players.passenger;
+    passenger.needs.health=29;
+    expect(taxiQuote(town.state,passenger,'office').ready).toBe(false);
+    expect(town.service.command(passenger,{type:'bookTaxi',destinationId:'office'})).not.toContain('Taxi booked');
+    expect(town.state.taxiRides||[]).toHaveLength(0);expect(passenger.bank).toBe(1000);
+    passenger.needs.health=100;
     const quote = taxiQuote(town.state, passenger, 'office');
     expect(quote.ready).toBe(true); expect(quote.fare).toBeGreaterThanOrEqual(25);
     expect(town.service.command(passenger, { type: 'bookTaxi', destinationId: 'office' })).toContain('Taxi booked');

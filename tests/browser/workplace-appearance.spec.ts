@@ -195,11 +195,69 @@ test('seated office work retains each avatar and outfit', async ({ page }) => {
     const working = await appearance(page);
     for (let i = 0; i < playerIds.length; i++) {
       expect(working[i].texture, activity).toBe(sitting[i].texture);
-      expect(working[i].texture).toContain('lime-sit-');
+      expect(working[i].texture).toContain('lime-sit-front-');
       expect(working[i].scaleX).toBe(sitting[i].scaleX);
       expect(working[i].scaleY).toBe(sitting[i].scaleY);
     }
   }
+});
+
+test('office residents sit in their chairs facing the laptop like the local player', async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  const render = await renderTown(page), sim = town();
+  const workers = Object.values(sim.state.npcs).filter(actor => actor.workplace === 'office').slice(0, 3);
+  for (const actor of workers) Object.assign(actor, {
+    zone: 'office', ...(sim as any).anchor(actor, 'desk', 'office'), facing: 'up',
+    activity: actor.job === 'Office manager' ? 'Reviewing project tasks' : 'Coding at laptop',
+  });
+  const local = sim.state.players[playerIds[0]], chair = sim.state.furniture.office.find(prop => prop.id === 'office:chair3')!;
+  Object.assign(local, { zone: 'office', x: chair.x + .5, y: chair.y + .5, facing: 'up', activity: 'Coding at laptop' });
+  sim.state.players[playerIds[1]].zone = 'town';
+  await render(sim);
+  const ids = [local.id, ...workers.map(actor => actor.id)];
+  await page.waitForFunction(ids => {
+    const scene = (window as any).__INDORE__.game.scene.getScene('town');
+    return ids.every(id => scene.actors.get(id)?.texture.key.startsWith('lime-sit-front-'));
+  }, ids);
+  const seated = await page.evaluate(ids => {
+    const scene = (window as any).__INDORE__.game.scene.getScene('town');
+    return ids.map(id => {
+      const actor = scene.state.players[id] || scene.state.npcs[id], sprite = scene.actors.get(id), frame = sprite.frame;
+      const chair = scene.staticObjects.find((object: any) => object.list?.some((child: any) => child.frame?.name === 'chair-office')
+        && Math.abs(object.x - actor.x * 16) < .1 && Math.abs(object.y - actor.y * 16) < .1);
+      const canvas = document.createElement('canvas'); canvas.width = frame.cutWidth; canvas.height = frame.cutHeight;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(sprite.texture.getSourceImage(), frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight, 0, 0, canvas.width, canvas.height);
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let first = canvas.height, last = 0;
+      for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) if (pixels[(y * canvas.width + x) * 4 + 3]) {
+        first = Math.min(first, y); last = Math.max(last, y + 1);
+      }
+      const chairArt = chair?.list.find((child: any) => child.frame?.name === 'chair-office');
+      return { id, frame: Number(frame.name), texture: sprite.texture.key, chair: !!chair,
+        offsetX: sprite.x - actor.x * 16, offsetY: sprite.y - actor.y * 16,
+        depth: sprite.depth, chairDepth: chair?.depth,
+        head: sprite.y + (first - sprite.displayOriginY) * sprite.scaleY,
+        feet: sprite.y + (last - sprite.displayOriginY) * sprite.scaleY,
+        chairTop: chair && chair.y + chairArt.y - chairArt.displayHeight,
+        chairBottom: chair && chair.y + chairArt.y };
+    });
+  }, ids);
+  for (const actor of seated) {
+    expect(actor.chair, actor.id).toBe(true);
+    expect(actor.texture).toContain('lime-sit-front-');
+    expect(actor.frame, `${actor.id}: facing laptop`).toBeGreaterThanOrEqual(6);
+    expect(actor.frame).toBeLessThan(12);
+    expect(actor.offsetX).toBeCloseTo(0, 1); expect(actor.offsetY).toBeCloseTo(0, 1);
+    expect(actor.depth, `${actor.id}: body behind chair back`).toBeLessThan(actor.chairDepth);
+    expect(actor.head, `${actor.id}: head above chair`).toBeLessThan(actor.chairTop);
+    expect(actor.feet, `${actor.id}: sitting on seat`).toBeLessThanOrEqual(actor.chairBottom + 1);
+  }
+  await page.evaluate(() => { document.querySelector<HTMLElement>('#ui')!.style.display = 'none'; });
+  await page.screenshot({ path: `test-results/office-seating-${testInfo.project.name}.png`, animations: 'disabled' });
+  expect(errors).toEqual([]);
 });
 
 test('Narmada Tech has a distinct reachable workstation for every employee', async ({ page }) => {
@@ -270,7 +328,7 @@ test('purchased uniforms preserve faces and hair during every career and restore
     await render(sim);
     for (const seated of await appearance(page)) { expect(seated.texture).toContain(`-${uniform.color}-${uniform.id}`); expect(seated.scaleX).toBe(.9); }
     for (const pixels of await outfitPixels(page)) {
-      expect(pixels.pose).toBe('sit'); expect(pixels.identityChanges, `${role}: seated identity`).toBe(0);
+      expect(pixels.pose).toBe('sit-front'); expect(pixels.identityChanges, `${role}: seated identity`).toBe(0);
       expect(pixels.alphaChanges).toBe(0); expect(pixels.changedFabric).toBeGreaterThan(0);
       expect(pixels.portraitMatches).toBe(true);
     }

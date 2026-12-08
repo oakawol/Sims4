@@ -1,6 +1,7 @@
 import type { Actor, Point, Role, Vehicle, WorldState } from './types';
 import { building } from './world';
 import { chooseParkingSpot } from './parking';
+import { isOpen, closestOnRoad } from './pathfinding';
 import { propDistance } from './work';
 
 export const SHOWROOM_ID = 'showroom';
@@ -16,11 +17,18 @@ export function companyVehicleForRole(role?: Role): string | undefined {
   return role === 'courier' ? 'garage' : role === 'police' ? 'police' : role === 'paramedic' ? 'hospital' : role === 'firefighter' ? 'firestation' : undefined;
 }
 function workplaceCompany(actor: Actor): string | undefined {
-  return actor.id.startsWith('food_courier') ? 'cafe' : actor.job === 'Courier' ? 'garage' : companyVehicleForRole(actor.role);
+  return actor.job==='Food delivery rider' ? 'cafe' : actor.job === 'Courier' ? 'garage' : companyVehicleForRole(actor.role);
 }
 export function assignedCompanyVehicle(state: WorldState, actor: Actor): Vehicle | undefined {
   const companyId = workplaceCompany(actor);
   return companyId ? state.vehicles.find(v => v.companyId === companyId && v.assignedTo === actor.id && !v.ownerId) : undefined;
+}
+/** Match the authoritative driver's company, delivery and emergency restrictions. */
+export function canDriveVehicle(state: WorldState, actor: Actor, vehicle: Vehicle): boolean {
+  return (!vehicle.companyId || assignedCompanyVehicle(state,actor)?.id === vehicle.id)
+    && (!actor.delivery || vehicle.id === actor.deliveryVehicleId)
+    && (!['ambulance','fireengine','police'].includes(vehicle.kind)
+      || ['police','paramedic','firefighter'].includes(actor.role || ''));
 }
 export function ensureCompanyVehicle(state: WorldState, actor: Actor): Vehicle | undefined {
   const companyId = workplaceCompany(actor);
@@ -28,7 +36,11 @@ export function ensureCompanyVehicle(state: WorldState, actor: Actor): Vehicle |
   const previous = assignedCompanyVehicle(state, actor);
   if (previous?.companyId === companyId) return previous;
   const id = 'company-' + companyId + '-' + actor.id;
-  const spot = chooseParkingSpot(state, companyId, id);
+  let spot = chooseParkingSpot(state, companyId, id);
+  if(!spot&&companyId==='cafe'){
+    const door=building('cafe')!.door;
+    for(let radius=2;radius<24&&!spot;radius++)for(let dx=-radius;dx<=radius&&!spot;dx++)for(const dy of [-radius,radius]){const p={x:door.x+dx,y:door.y+dy};if(isOpen('town',p.x,p.y)&&!state.vehicles.some(v=>Math.hypot(v.x-p.x,v.y-p.y)<1.3)){spot={...p,road:closestOnRoad(p),facing:'down',buildingId:'cafe'};break;}}
+  }
   if (!spot) return;
   const kind = companyId === 'garage' ? 'van' : companyId === 'cafe' ? 'scooter' : companyId === 'hospital' ? 'ambulance' : companyId === 'firestation' ? 'fireengine' : 'police';
   const vehicle: Vehicle = { id, kind, name: (building(companyId)?.name || companyId) + ' assigned ' + (kind === 'van' ? 'delivery van' : kind),
@@ -105,6 +117,14 @@ export function requiresDeliveryVehicle(actor:Actor,activity:string):boolean {
   return !!actor.deliveryTrip || !!actor.deliveryReturn || /Delivering|Collecting a restaurant meal delivery/i.test(activity);
 }
 export function journeyVehicle(state:WorldState,actor:Actor,activity:string):Vehicle|undefined {
+  const emergency=state.incidents.find(i=>i.responderId===actor.id&&i.vehicleId&&!['resolved','treated','extinguished'].includes(i.status));
+  const team=state.policeTeams?.find(t=>t.officerIds.includes(actor.id));
+  const currentService=state.vehicles.find(v=>v.id===actor.vehicle&&v.driver===actor.id&&['police','ambulance','fireengine'].includes(v.kind));
+  if(emergency&&['returning','escorting'].includes(emergency.status))return undefined;
+  if(currentService)return currentService;
+  if(emergency&&['dispatching','responding','transporting'].includes(emergency.status))return state.vehicles.find(v=>v.id===emergency.vehicleId);
+  if(actor.job==='Police officer'&&activity.includes('Patrolling')){const patrol=state.vehicles.find(v=>v.kind==='police'&&v.assignedTo===actor.id&&(!v.driver||v.driver===actor.id)&&!state.policeTeams?.some(t=>t.vehicleIds.includes(v.id)));if(patrol)return patrol;}
+  if(team&&team.officerIds.indexOf(actor.id)%2===0)return state.vehicles.find(v=>v.id===team.vehicleIds[Math.floor(team.officerIds.indexOf(actor.id)/2)]);
   const delivery=requiresDeliveryVehicle(actor,activity);
   const company=assignedCompanyVehicle(state,actor);
   if(actor.deliveryReturn)return company?.id===actor.deliveryReturn.vehicleId ? company : undefined;

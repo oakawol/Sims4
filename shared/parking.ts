@@ -82,3 +82,30 @@ export function chooseParkingSpot(state: WorldState, destination: string | Point
   const selected = options[0];
   return selected ? { ...selected, road: { ...selected.road }, ...(address ? { buildingId: address.id } : {}) } : undefined;
 }
+
+/**
+ * Nearest free road point for an emergency vehicle. Prefers a point from which the
+ * patient is reachable by a short clear connector, then the closest road point.
+ * Returns undefined when the town has no usable nearby road, so callers can fall
+ * back to the normal grass-bay selection.
+ */
+export function chooseEmergencyStop(state: WorldState, target: string | Point, vehicleId: string): ParkingSpot | undefined {
+  const address = typeof target === 'string' ? building(target) : undefined;
+  const destination = address?.door || (target as Point);
+  const candidates: { spot: ParkingSpot; distance: number; approach: boolean }[] = [];
+  for (const road of TOWN.roads) {
+    for (const point of road.points) {
+      const d = distance(point, destination);
+      if (d > 16) continue;
+      if (!isOpen('town', point.x, point.y) || !unoccupied(state, point, vehicleId)) continue;
+      candidates.push({
+        spot: { x: point.x, y: point.y, road: { ...point }, facing: 'right' },
+        distance: d,
+        approach: parkingConnector(point, destination).length > 0,
+      });
+    }
+  }
+  candidates.sort((a, b) => Number(b.approach) - Number(a.approach) || a.distance - b.distance);
+  const selected = candidates[0];
+  return selected ? { ...selected.spot, road: { ...selected.spot.road } } : undefined;
+}

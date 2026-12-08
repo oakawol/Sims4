@@ -126,6 +126,10 @@ describe('NPC restaurant online ordering', () => {
       resident.lastMeal = 999; resident.following = 'delivery-retrieval-fixture';
     }
     const courier = sim.state.npcs.food_courier, vehicle = assignedCompanyVehicle(sim.state, courier)!;
+    courier.npcRoster = Array.from({length:7},()=>[360,960]);
+    // Isolate this driver's retrieval; the expanded fleet may otherwise assign
+    // an available rider whose scooter is already beside the restaurant.
+    for (const resident of Object.values(sim.state.npcs)) if (resident.job === 'Food delivery rider' && resident.id !== courier.id) resident.jailUntil = 1e9;
     Object.assign(courier, { zone: 'cafe', x: 6, y: 7.8 });
     Object.assign(sim.state.npcs.sunita, { zone: 'cafe', x: 5, y: 5 });
     const remote = chooseParkingSpot(sim.state, 'home_station', vehicle.id)!;
@@ -145,15 +149,18 @@ describe('NPC restaurant online ordering', () => {
     expect(customer.lastMeal).toBe(1);
   });
 
-  it('drives a real collection trip even when a nearby customer shares the scooter parking bay', () => {
+  it('drives a real collection trip even when a nearby player customer shares the scooter parking bay', () => {
     const sim = observerTown(); sim.state.minutes = 800;
     for (const resident of Object.values(sim.state.npcs)) {
       resident.lastMeal = 999; resident.following = 'nearby-delivery-fixture';
     }
     const courier = sim.state.npcs.food_courier, vehicle = assignedCompanyVehicle(sim.state,courier)!;
+    courier.npcRoster = Array.from({length:7},()=>[360,960]);
+    for (const resident of Object.values(sim.state.npcs)) if (resident.job === 'Food delivery rider' && resident.id !== courier.id) resident.jailUntil = 1e9;
     Object.assign(courier,{zone:'cafe',x:6,y:7.8});
     Object.assign(sim.state.npcs.sunita,{zone:'cafe',x:5,y:5});
-    const customer = sim.state.npcs.rahul;
+    const customer = sim.state.players.observer;
+    const food = customer.inventory.poha || 0;
     Object.assign(customer,{zone:'town',x:vehicle.x,y:vehicle.y+.7});
     expect(chooseParkingSpot(sim.state,customer,vehicle.id)).toMatchObject({x:vehicle.x,y:vehicle.y});
     expect((sim as any).restaurant.order(customer,'poha',1,1)).toContain('Order placed');
@@ -165,6 +172,6 @@ describe('NPC restaurant online ordering', () => {
     expect(drove).toBe(true); expect(distance).toBeGreaterThan(2);
     expect(sim.state.foodOrders![0].status).toBe('delivered');
     expect(courier.vehicle).toBeUndefined(); expect(vehicle.driver).toBeUndefined();
-    expect(customer.lastMeal).toBe(1);
+    expect(customer.inventory.poha).toBe(food + 1);
   });
 });

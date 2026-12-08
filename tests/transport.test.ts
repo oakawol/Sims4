@@ -7,6 +7,7 @@ import { vehicleSpeed } from '../shared/movement';
 import { chooseParkingSpot } from '../shared/parking';
 import type { Vehicle } from '../shared/types';
 import { assignedCompanyVehicle, journeyVehicle } from '../shared/vehicle-economy';
+import { onShift } from '../shared/work';
 
 function commute(){const s=new Simulation();s.addPlayer('p','Tester','male');s.state.minutes=500;s.state.eventsEnabled=false;return s;}
 function reachOffice(s:Simulation,sample:(s:Simulation)=>void=()=>{}){
@@ -141,7 +142,7 @@ describe('resident car journeys',()=>{
   });
   it('drives an assigned restaurant scooter, survives a reload and parks before handing over food',()=>{
     let s=workCommute();s.state.minutes=500;
-    const playerId='p',riderId='food_courier';
+    const playerId='p',riderId=Object.values(s.state.npcs).find(actor=>actor.job==='Food delivery rider'&&onShift(actor,s.state.minutes))!.id;
     Object.assign(s.state.players[playerId],{zone:'town',x:112,y:58});
     Object.assign(s.state.npcs[riderId],{zone:'cafe',x:6,y:8});
     Object.assign(s.state.npcs.sunita,{zone:'cafe',x:5,y:5});
