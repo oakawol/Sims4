@@ -136,7 +136,7 @@ export function payPlayerBill(state: WorldState, actor: Actor, billId: string, s
     actor.rentDue = actor.rentDue! + WEEK;
     const landlord=actor.rental?.landlordId?state.npcs[actor.rental.landlordId]:undefined;
     if(landlord)landlord.bank+=PLAYER_WEEKLY_RENT;
-    return `Paid ₹${PLAYER_WEEKLY_RENT} rent and utilities. Your next bill is due in 7 days.`;
+    return `Paid ₹${PLAYER_WEEKLY_RENT.toLocaleString('en-IN')} rent and utilities. Your next bill is due in 7 days.`;
   }
   if (billId === `general-debt-${actor.id}`) {
     const categorizedDebt = (actor.bills || []).filter(bill => bill.debtBacked && bill.status === 'unpaid')
@@ -158,7 +158,7 @@ export function payPlayerBill(state: WorldState, actor: Actor, billId: string, s
   if (bill.debtBacked) actor.debt = Math.max(0, (actor.debt || 0) - amount);
   if (bill.category === 'workplace_fine' && actor.employment) actor.employment.fineDebt = Math.max(0, (actor.employment.fineDebt || 0) - amount);
   if (bill.category === 'rent') { const landlord=actor.rental?.landlordId?state.npcs[actor.rental.landlordId]:undefined; if(landlord)landlord.bank+=amount; }
-  return `Paid ₹${amount} ${bill.title.toLowerCase()}.`;
+  return `Paid ₹${amount.toLocaleString('en-IN')} ${bill.title.toLowerCase()}.`;
 }
 
 /** Register automatic rent settlements as receipts and missed rent as itemized debt. */

@@ -38,7 +38,7 @@ export class Connection implements ClientApi {
   open() {
     if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer=undefined; }
     this.status='connecting';
-    const socket=new WebSocket(`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}/ws?token=${encodeURIComponent(this.session.token)}`);
+    const socket=new WebSocket(`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}/ws`);
     this.socket=socket;
     socket.onopen=()=>{ if (this.socket===socket) { this.status='connected'; this.notifyConnection(); } };
     socket.onmessage=event=>{

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pinWorkplaceOnDuty } from './helpers/roster';
 import { Simulation } from '../shared/sim';
 import { clothingKey, currentOutfit, OUTFITS, ownedOutfits, syncWorkOutfit, uniformForRole } from '../shared/clothing';
 import { employmentTick, UNIFORM_FINE } from '../shared/employment';
@@ -6,7 +7,7 @@ import { CAREERS, createState } from '../shared/world';
 import type { Actor, Role } from '../shared/types';
 
 function tailorTown() {
-  const sim=new Simulation();sim.state.minutes=800;sim.state.eventsEnabled=false;
+  const sim=new Simulation();pinWorkplaceOnDuty(sim.state,'tailor');sim.state.minutes=800;sim.state.eventsEnabled=false;
   const player=sim.addPlayer('buyer','Buyer','female',0x518681);
   const desk=sim.state.furniture.tailor.find(prop=>prop.kind==='desk')!;
   Object.assign(player,{zone:'tailor',x:desk.x,y:desk.y+(desk.h||1)+.7});

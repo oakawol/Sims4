@@ -120,7 +120,7 @@ describe('NPC urgent needs override ordinary routines', () => {
 
   it.each([
     { id: 'alok', routine: 'Patrolling' },
-    { id: 'rahul', routine: 'Coding at laptop' },
+    { id: 'rahul', routine: 'Coding at home laptop' },
   ])('finishes an exhaustion break before $id resumes work, preserving rest through reload', ({ id, routine }) => {
     let sim = town(540), actor = sim.state.npcs[id];
     delete actor.diningUntil;
@@ -147,7 +147,7 @@ describe('NPC urgent needs override ordinary routines', () => {
 
   it.each([
     { id: 'alok', routine: 'Patrolling' },
-    { id: 'rahul', routine: 'Coding at laptop' },
+    { id: 'rahul', routine: 'Coding at home laptop' },
   ])('lets critically hungry $id finish a real meal before working again', ({ id, routine }) => {
     const sim = town(540), actor = sim.state.npcs[id];
     delete actor.diningUntil;
@@ -167,7 +167,7 @@ describe('NPC urgent needs override ordinary routines', () => {
 
   it.each([
     { id: 'alok', routine: 'Patrolling' },
-    { id: 'rahul', routine: 'Coding at laptop' },
+    { id: 'rahul', routine: 'Coding at home laptop' },
   ])('lets $id reach the shower before hygiene recovers and work resumes', ({ id, routine }) => {
     const sim = town(540), actor = sim.state.npcs[id];
     delete actor.diningUntil;

@@ -73,8 +73,8 @@ describe('grass parking and mixed town fleet',()=>{
     }
     for(const existing of original)expect(state.vehicles.find(v=>v.id===existing.id)).toEqual(existing);
     const companyFleet=state.vehicles.filter(v=>v.companyId);
-    expect(companyFleet).toHaveLength(6);
-    expect(companyFleet.filter(v=>v.companyId==='cafe')).toHaveLength(4);
+    expect(companyFleet).toHaveLength(7);
+    expect(companyFleet.filter(v=>v.companyId==='cafe')).toHaveLength(5);
     expect(companyFleet.filter(v=>v.companyId==='garage')).toHaveLength(2);
     for(const vehicle of companyFleet){
       expect(vehicle.assignedTo).toBeTruthy();expect(vehicle.ownerId).toBeUndefined();

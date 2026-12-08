@@ -1041,6 +1041,13 @@ export class Simulation {
     if(this.state.incidents.some(i=>i.kind==='injury'&&i.actorId===a.id&&!['treated','resolved'].includes(i.status)))return;
     this.state.incidents.push({id:uid('medical'),kind:'injury',x:a.x,y:a.y,zone:a.zone,actorId:a.id,status:'reported',identified:false,progress:0,at:this.state.minutes});if(this.state.players[a.id])this.say(a.id,`Emergency medical call: ${reason}. Ambulance dispatched when available.`);
   }
+  /** Handcuffing takes 5 game minutes of close contact; breaking away resets progress. */
+  private tryHandcuff(officer: Actor, suspect: Actor, gm: number) {
+    if (officer.zone !== suspect.zone || distance(officer, suspect) > 2.2) { suspect.handcuffProgress = 0; return; }
+    suspect.handcuffProgress = (suspect.handcuffProgress || 0) + gm;
+    officer.activity = 'Handcuffing…'; suspect.activity = 'Being handcuffed';
+    if (suspect.handcuffProgress >= 5) { suspect.handcuffProgress = 0; this.arrest(suspect); }
+  }
   private arrest(a:Actor){
     const duiCase=this.state.incidents.find(i=>i.suspectId===a.id&&i.crimeKind==='drink-driving'&&i.identified&&i.status==='pursuit'&&i.id!==a.dui?.chargedCaseId);
     let fine=200,sentence=90+a.wanted*40;
@@ -1085,7 +1092,7 @@ export class Simulation {
               // sight leaves the case at its last observed point.
               i.x=suspect.x;i.y=suspect.y;i.zone=suspect.zone;i.progress=0;
               const car=this.state.vehicles.find(v=>v.kind==='police'&&!v.driver);if(car&&officer.zone==='town'&&suspect.zone==='town'&&distance(officer,suspect)>10&&!officer.vehicle){if(distance(officer,car)<2){officer.vehicle=car.id;car.driver=officer.id;}else{this.setGoal(officer,'town',car,'Collecting patrol car');continue;}}
-              this.setGoal(officer,suspect.zone,suspect,'Pursuing identified suspect');if(officer.zone===suspect.zone&&distance(officer,suspect)<1.4&&lineOfSight(officer.zone,officer,suspect,this.props(officer.zone)))this.arrest(suspect);
+              this.setGoal(officer,suspect.zone,suspect,'Pursuing identified suspect');if(officer.zone===suspect.zone&&distance(officer,suspect)<1.4&&lineOfSight(officer.zone,officer,suspect,this.props(officer.zone)))this.tryHandcuff(officer,suspect,gm);
             }else{
               this.setGoal(officer,i.zone,i,'Investigating last known location');
               if(officer.zone===i.zone&&distance(officer,i)<3){i.progress+=gm;if(i.progress>20){i.status='resolved';this.releaseResponder(officer);}}
@@ -1098,7 +1105,7 @@ export class Simulation {
           if(officer){
             const gangEvidence=!/drug|gang contraband/.test(i.crimeKind||'')||(suspect?.inventory.gang_drugs||0)>0||suspect?.gangMission?.kind==='lab';
             if(suspect&&suspect.online!==false&&gangEvidence&&this.visible(officer,suspect)){i.x=suspect.x;i.y=suspect.y;i.zone=suspect.zone;i.progress=0;this.identifyCrime(i,suspect,officer);}
-            if(i.identified&&suspect){this.setGoal(officer,suspect.zone,suspect,'Pursuing identified suspect');if(officer.zone===suspect.zone&&distance(officer,suspect)<1.4&&lineOfSight(officer.zone,officer,suspect,this.props(officer.zone)))this.arrest(suspect);}
+            if(i.identified&&suspect){this.setGoal(officer,suspect.zone,suspect,'Pursuing identified suspect');if(officer.zone===suspect.zone&&distance(officer,suspect)<1.4&&lineOfSight(officer.zone,officer,suspect,this.props(officer.zone)))this.tryHandcuff(officer,suspect,gm);}
             else{this.setGoal(officer,i.zone,i,'Investigating anonymous incident');if(officer.zone===i.zone&&distance(officer,i)<3)i.progress+=gm;}
           }
           if(i.progress>20||this.state.minutes-i.at>180)i.status='resolved';
@@ -1164,7 +1171,7 @@ export class Simulation {
       if(pet.zone===zone&&pet.activity!=='Sleeping'&&distance(pet,goal)>1){const d=distance(pet,goal),step=Math.min(d,gm*1.8),nx=pet.x+(goal.x-pet.x)/d*step,ny=pet.y+(goal.y-pet.y)/d*step;if(isOpen(pet.zone,nx,ny,this.props(pet.zone))){pet.facing=Math.abs(goal.x-pet.x)>Math.abs(goal.y-pet.y)?goal.x>pet.x?'right':'left':goal.y>pet.y?'down':'up';pet.x=nx;pet.y=ny;}}
     }
   }
-  private traffic(gm:number){
+  private traffic(_gm:number){
     const car=this.state.vehicles.find(v=>v.id==='traffic1');if(!car||car.driver)return;const road=TOWN.roads[0].points,t=mod(this.state.minutes*.03,road.length-1),i=Math.floor(t),f=t-i,a=road[i],b=road[i+1];car.x=a.x+(b.x-a.x)*f;car.y=a.y+(b.y-a.y)*f;car.facing=b.x>a.x?'right':'left';
   }
   private furniture(p:Actor,c:Command){

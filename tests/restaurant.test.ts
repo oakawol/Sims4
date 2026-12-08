@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pinWorkplaceOnDuty } from './helpers/roster';
 import { Simulation } from '../shared/sim';
 import { createState, building } from '../shared/world';
 import { breakfastDeliveryResidents, foodDeliveryQuote, FOOD_MENU, FOOD_STAFF, RestaurantService, restaurantSeatPoint, SHOP_LOCATIONS } from '../shared/restaurant';
@@ -289,7 +290,7 @@ describe('persisted physical table service',()=>{
     expect(breakfast.every(o=>!!o.courierId)).toBe(true);
   });
   it('serves Sunday and the following day without closing the kitchen for staff lunch',()=>{
-    const state=createState();state.minutes=6*1440+480;
+    const state=createState();pinWorkplaceOnDuty(state,'cafe');state.minutes=6*1440+480;
     const s=new Simulation(state);s.addPlayer('observer','Observer','male');s.state.eventsEnabled=false;
     // Give the physical morning queue until 12:40; no orders are injected or
     // marked delivered by this assertion window.

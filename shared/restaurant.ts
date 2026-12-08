@@ -65,9 +65,9 @@ export const FOOD_STAFF: Record<string, { job: string; shift: [number, number]; 
   food_courier_relief: { job: 'Food delivery rider', shift: [960, 1440], delivery: true },
 };
 export const MEAL_WINDOWS = [
-  { name: 'breakfast', start: 450, end: 600 },
-  { name: 'lunch', start: 720, end: 900 },
-  { name: 'dinner', start: 1140, end: 1320 },
+  { name: 'breakfast', start: 540, end: 780 },
+  { name: 'lunch', start: 780, end: 900 },
+  { name: 'dinner', start: 1020, end: 1260 },
 ] as const;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const activeOrder = (order: FoodOrder) => !['delivered', 'cancelled'].includes(order.status);
@@ -565,7 +565,7 @@ export class RestaurantService {
       if(diner.id in this.state.npcs) {
         const duty=shiftAt(diner,now,40), window=this.workMealWindow(diner);
         const foodUrgent=npcNeedKind(diner)==='food';
-        const workExpired=!!duty&&(!window||now>=window.end||now<window.start||now-order.createdAt>=45);
+    const workExpired=!!window&&now>=window.end&&order.eatenAt===undefined&&order.foodGivenAt===undefined;
         if(workExpired||foodUrgent&&(diner.needs.hunger<8||now-order.createdAt>=30)) {
           if(order.foodGivenAt!==undefined&&order.eatenAt===undefined) {
             for(const line of dineInOrderLines(order))for(let portion=0;portion<line.quantity;portion++)this.hooks.eat(diner,line.item);
@@ -826,7 +826,7 @@ export class RestaurantService {
         }
         this.hooks.goal(courier, RESTAURANT_ID, pickup, 'Collecting a restaurant meal delivery');
         if (courier.zone !== RESTAURANT_ID || distance(courier, pickup) > 1.5 || !this.vendor() || now < order.createdAt + 4) continue;
-        if (beginDeliveryTrip(this.state,courier)) continue;
+        const readyOrders=(this.state.foodOrders||[]).filter(o=>o.status==='preparing'); if (!shouldDispatchDelivery(readyOrders.length, now-order.createdAt-4)) { courier.activity='Waiting for more delivery orders'; continue; } if (beginDeliveryTrip(this.state,courier)) continue;
         this.setFoodStatus(order,'delivering'); order.updatedAt = now; order.eta = now + 25;
         delete order.routedAt;
       }
@@ -857,3 +857,11 @@ export class RestaurantService {
     }
   }
 }
+
+/** Batched delivery: wait for 3 ready orders, but never hold a lone order over 15 game minutes. */
+export const DELIVERY_BATCH_MIN = 3;
+export const DELIVERY_BATCH_MAX_WAIT = 15;
+export function shouldDispatchDelivery(readyCount: number, oldestWaitMinutes: number): boolean { return readyCount >= DELIVERY_BATCH_MIN || oldestWaitMinutes >= DELIVERY_BATCH_MAX_WAIT; }
+/** About 60% dine in, 40% order delivery, staggered deterministically by person and day. */
+export function mealChoice(actorId: string, day: number): 'dine' | 'delivery' { let h = day * 31; for (const c of actorId) h = (h * 33 + c.charCodeAt(0)) % 100; return h < 60 ? 'dine' : 'delivery'; }
+export function canSeatDiner(seated: number, chairs: number): boolean { return seated < chairs; }

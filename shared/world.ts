@@ -25,7 +25,7 @@ export const SHOP_ITEMS: Record<string, { name: string; price: number; hunger: n
   groceries: { name: 'Groceries (4 meals)', price: 110, hunger: 0 },
   medicine: { name: 'Medicine', price: 80, hunger: 0 },
   petfood: { name: 'Pet food', price: 40, hunger: 0 },
-  pistol: { name: 'Sporting pistol', price: 5000, hunger: 0 },
+  pistol: { name: 'Sporting pistol', price: 5000, hunger: 0 }, revolver: { name: 'Revolver', price: 7500, hunger: 0 }, shotgun: { name: 'Shotgun', price: 12000, hunger: 0 }, rifle: { name: 'Rifle', price: 18000, hunger: 0 }, smg: { name: 'SMG', price: 25000, hunger: 0 },
   ammo: { name: 'Ammunition', price: 200, hunger: 0 },
 };
 export const CAREERS: Record<Role, { name: string; buildingId: string; salary: number; shift: [number, number]; workdays: number; task: string; prop: string }> = {
@@ -368,7 +368,7 @@ function nightlifeFurniture(id: string): Prop[] {
     p('counter','counter','Drinks and service counter',3,4,club?17:12),
     p('shelf','shelf','Bottles and glassware',3,1.5,10),
     p('sink','sink','Drinking water',club?28:21,3),
-    p('toilet','toilet','Restroom',club?28:21,club?19:13),
+    p('toilet','toilet','Restroom',club?28:21,club?19:13),p('bath-top','wall','Washroom partition',club?27:20,club?18:12,4,.35),p('bath-side','wall','Washroom partition',club?27:20,club?18:12,.35,4),p('bath-bottom','wall','Washroom partition',club?27:20,club?22:16,2.3,.35),{id:'bath-door',kind:'door',name:'Washroom doorway',x:club?29.2:20.2,y:club?22:16,w:1.8,h:.35},
     p('plant1','plant','Entrance palm',2,club?20:15),
     p('sofa','sofa','Lounge seating',club?24:17,club?13:8,4),
   ];
@@ -401,6 +401,7 @@ const buildings: Building[] = [
   b('nightclub', 'Pulse Nightclub', 'nightclub', 84, 45, 10, 9),
   b('gunshop', 'Malwa Sporting Arms', 'gunshop', 86, 33, 11, 9),
   b('garage', 'Patel Motors', 'garage', 96, 45, 12, 9),
+  b('petrol','Indore Petrol Pump','petrol',110,2,10,9),
   b('showroom', 'Nagar Auto & Bike Showroom', 'showroom', 115, 63, 10, 10),
   b('pharmacy', 'Sehat Pharmacy', 'shop', 3, 33, 11, 9),
   b('tailor', 'Rang Tailors', 'shop', 3, 45, 11, 9),
@@ -590,7 +591,7 @@ const residents: Resident[] = [
   ['manav','Manav Rathore','male','Police officer','police','home_garden',undefined,360,840],
   ['aditi','Aditi Shah','female','Software developer','office','home_garden',undefined,540,1020],
   ['pushpa','Pushpa Pawar','female','Cleaner','cleaner','home_garden',undefined,360,840],
-  ['chetan','Chetan Pawar','male','Bartender','pub','home_garden',undefined,1080,1560],
+  ['chetan','Chetan Pawar','male','Unemployed','','home_garden',undefined,1080,1560],
   ['aparna','Aparna Nair','female','Police officer','police','home_station',undefined,840,1320],
   ['viren','Dr Viren Kulkarni','male','Doctor','hospital','home_station',undefined,780,1260],
   ['anil','Anil Mishra','male','Electrician','utility','home_station',undefined,360,840],
@@ -655,7 +656,7 @@ function createResidents(): Record<string, Actor> {
   return npcs;
 }
 function initialStock(kind: string): Record<string,number> {
-  return {poha:120,jalebi:120,chai:150,coffee:150,water:150,nimbupani:120,lassi:120,thali:120,dosa:120,idli:120,noodles:120,friedrice:120,pizza:120,pasta:120,samosa:120,paneer_tikka:120,biryani:120,gulab_jamun:120,groceries:80,medicine:40,petfood:40,pistol:3,ammo:10,ingredients:250,cash:kind==='bank'?2500:kind==='home'?350:600};
+  return {poha:120,jalebi:120,chai:150,coffee:150,water:150,nimbupani:120,lassi:120,thali:120,dosa:120,idli:120,noodles:120,friedrice:120,pizza:120,pasta:120,samosa:120,paneer_tikka:120,biryani:120,gulab_jamun:120,groceries:80,medicine:40,petfood:40,pistol:3,revolver:3,shotgun:2,rifle:2,smg:1,ammo:40,ingredients:250,cash:kind==='bank'?2500:kind==='home'?350:600};
 }
 export const POPULATION_VERSION = 1;
 function extendResidentRooms(state: WorldState): boolean {
@@ -692,7 +693,7 @@ export function migrateResidents(state: WorldState): boolean {
   }
   changed=extendResidentRooms(state)||changed;
   if((state.populationVersion||0)<POPULATION_VERSION) {
-    for(const [id,workplace,start]of [['ajay','bar',960],['chetan','pub',1080],['varun','nightclub',1200]] as const) {
+    for(const [id,workplace,start]of [['ajay','bar',960],['varun','nightclub',1200]] as const) {
       const actor=state.npcs[id];
       if(actor&&actor.job==='Unemployed')Object.assign(actor,{job:'Bartender',workplace,shift:[start,start+480],workdays:5,salary:650});
     }

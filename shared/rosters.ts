@@ -56,7 +56,7 @@ export function applyNpcRosters(state: WorldState): boolean {
   ['rohan', 'manoj', 'ritu', 'deepak', 'jatin'].forEach((id, index) => set(id, fixed(600, [[0, 1], [2, 3], [4, 5], [5, 6], [1, 2]][index])));
   const venues = [
     { start: 960, ids: ['ajay', 'bar_bartender', 'bar_server1', 'bar_server2'] },
-    { start: 1080, ids: ['chetan', 'pub_bartender', 'pub_server1', 'aangan_server', 'pub_bouncer'] },
+    { start: 1080, ids: ['pub_bartender', 'pub_server1', 'aangan_server', 'pub_bouncer'] },
     { start: 1200, ids: ['varun', 'club_bartender', 'club_server', 'club_bouncer', 'club_dj'] },
   ];
   for (const venue of venues) venue.ids.forEach((id, index) => set(id, fixed(venue.start, [[0, 1], [2, 3], [4, 5], [5, 6], [1, 2]][index])));

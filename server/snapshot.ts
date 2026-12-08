@@ -21,7 +21,7 @@ export function createSnapshot(state: WorldState, playerId: string, ai: AIStatus
   view.foodOrders = state.foodOrders?.filter(order => order.customerId === playerId);
   view.taxiRides = state.taxiRides?.map(ride => ride.passengerId === playerId ? ride : { ...ride, paidCash: 0, paidBank: 0 });
   view.npcs = Object.fromEntries(Object.entries(state.npcs).map(([id, npc]) => [id, {
-    ...npc, relationships: npc.relationships[playerId] ? { [playerId]: npc.relationships[playerId] } : {},
+    ...npc, x: Math.round(npc.x*100)/100, y: Math.round(npc.y*100)/100, relationships: npc.relationships[playerId] ? { [playerId]: npc.relationships[playerId] } : {},
   }]));
   view.players = Object.fromEntries(Object.entries(state.players).map(([id, player]) => [
     id, id === playerId ? player : { ...player, relationships: {} },

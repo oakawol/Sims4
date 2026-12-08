@@ -36,7 +36,7 @@ it('broadcasts NPC activity while keeping other residents’ individual deliveri
       const read = (data: Buffer) => { if (data.toString().includes('Indore Life server listening')) { clearTimeout(timer); accept(); } };
       server!.stdout!.on('data', read); server!.once('error', reject);
     });
-    socket = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}`);
+    socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { Cookie: `indore_session=${token}` } });
     const packet = await new Promise<any>((accept, reject) => {
       const timer = setTimeout(() => reject(new Error('No delivery activity snapshot')), 12000);
       socket!.on('message', data => { const packet = JSON.parse(String(data)); if (packet.type === 'snapshot') { clearTimeout(timer); accept(packet); } });

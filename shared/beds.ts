@@ -6,21 +6,33 @@ export function canUseBed(actor: Actor, bed: Prop): boolean {
     || bed.bedReservedFor === 'players' && typeof actor.online === 'boolean');
 }
 
-/** Stable household assignment; explicit player choices survive a save/reload. */
+/** Married partner in the same household, if any; couples share one double bed. */
+function partnerOf(member: Actor, household: Actor[]): Actor | undefined {
+  const rel = Object.entries(member.relationships || {}).find(([, r]) => r.status === 'married');
+  return rel ? household.find(a => a.id === rel[0]) : undefined;
+}
+
+/** Stable household assignment; explicit player choices survive a save/reload. Couples share a bed, children and singles get their own. */
 export function assignedBed(actor: Actor, props: Prop[], residents: Actor[]): Prop | undefined {
   const beds = props.filter(p => p.kind === 'bed');
   const household = residents.filter(a => a.home === actor.home);
   if (!household.some(a => a.id === actor.id)) household.push(actor);
-  household.sort((a,b) => a.id.localeCompare(b.id));
-  const claimed = new Set<string>(), assignments = new Map<string,Prop>();
+  household.sort((a, b) => a.id.localeCompare(b.id));
+  const claimed = new Set<string>(), assignments = new Map<string, Prop>();
+  const assign = (member: Actor, bed: Prop) => {
+    assignments.set(member.id, bed);
+    const partner = partnerOf(member, household);
+    if (partner && !assignments.has(partner.id)) assignments.set(partner.id, bed);
+  };
   for (const member of household) {
-    const chosen = beds.find(p => p.id === member.sleepBedId && !claimed.has(p.id) && canUseBed(member,p));
-    if (chosen) {claimed.add(chosen.id);assignments.set(member.id,chosen);}
+    if (assignments.has(member.id)) continue;
+    const chosen = beds.find(p => p.id === member.sleepBedId && !claimed.has(p.id) && canUseBed(member, p));
+    if (chosen) { claimed.add(chosen.id); assign(member, chosen); }
   }
   for (const member of household) {
     if (assignments.has(member.id)) continue;
-    const available = beds.find(p => !claimed.has(p.id) && canUseBed(member,p));
-    if (available) {claimed.add(available.id);assignments.set(member.id,available);}
+    const available = beds.find(p => !claimed.has(p.id) && canUseBed(member, p));
+    if (available) { claimed.add(available.id); assign(member, available); }
   }
   return assignments.get(actor.id);
 }

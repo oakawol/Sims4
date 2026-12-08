@@ -156,7 +156,7 @@ function broadcast(live: LiveRoom) {
 server.on('upgrade', (req, socket, head) => {
   if (!originAllowed(req)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
   const url = new URL(req.url || '/', 'http://town.local');
-  const token = url.searchParams.get('token') || tokenOf(req);
+  const token = tokenOf(req);
   const session = url.pathname === '/ws' ? store.session(token) : undefined;
   const live = session ? room(session.roomId) : undefined;
   if (!session || !live || !live.simulation.state.players[session.playerId]) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
@@ -308,8 +308,8 @@ async function enrichWorkMail(live: LiveRoom) {
       if (reply) { reply.text = result.body; reply.source = 'ai'; }
       else { email.subject = result.subject; email.body = result.body; email.source = 'ai'; }
     }
-    save(live); broadcast(live);
-  } finally { workMailPending.delete(live); }
+    if (!result) email.aiAttempted = false; save(live); broadcast(live);
+  } catch { email.aiAttempted = false; } finally { workMailPending.delete(live); }
 }
 
 let previousTick = performance.now(); let snapshotCounter = 0;
@@ -348,5 +348,5 @@ function shutdown() {
   setTimeout(() => process.exit(0), 2500).unref();
 }
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
-const port = Number(process.env.PORT || 8787);
+const port = Number(process.env.PORT || 8787); if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT'); if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error();
 server.listen(port, '0.0.0.0', () => { console.log(`Indore Life server listening on http://0.0.0.0:${port} · ${ai.enabled ? 'Google AI configured (connection verified on first reply)' : 'authored offline dialogue'} · SQLite persistence`); });

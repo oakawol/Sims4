@@ -41,7 +41,7 @@ describe('underground gang homes',()=>{
       for(const actor of crew){
         const bed=assignedBed(actor,props,crew)!;
         expect(findPath(room.id,room.interior.spawn,bedFoot(bed),props).length,bed.id).toBeGreaterThan(0);
-        expect(actor.salary).toBe(0);expect(actor.home).toBe(room.id);expect(actor.shift).toEqual([1200,1800]);
+        expect(actor.salary).toBe(900);expect(actor.home).toBe(room.id);expect(actor.shift).toEqual([1200,1800]);
       }
       for(const kind of ['workbench','counter','stove','fridge','sink','toilet','shower']){
         const prop=props.find(prop=>prop.kind===kind)!;

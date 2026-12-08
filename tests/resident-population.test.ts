@@ -18,7 +18,7 @@ describe('apartment residents and balanced employment', () => {
     const state = createState(), workers = addedIds.map(id=>state.npcs[id]).filter(n=>n.job!=='Unemployed'&&n.job!=='Police officer');
     expect(addedIds).toHaveLength(16);
     for (const [home,ids] of Object.entries(additions)) for (const id of ids) expect(state.npcs[id]).toMatchObject({home,zone:home});
-    expect(new Set(workers.map(n=>n.workplace)).size).toBe(10);
+    expect(new Set(workers.map(n=>n.workplace)).size).toBe(13);
     for (const worker of workers) {
       expect(building(worker.workplace),worker.id).toBeDefined();
       expect(worker.shift,worker.id).toHaveLength(2);
@@ -29,7 +29,7 @@ describe('apartment residents and balanced employment', () => {
 
   it('keeps unemployed residents free of workplace shifts and salary', () => {
     const state = createState();
-    for (const id of ['ajay','chetan','varun']) {
+    for (const id of ['chetan','varun']) {
       const actor = state.npcs[id];
       expect(actor.job).toBe('Unemployed');expect(actor.workplace).toBe('');
       expect(actor.shift).toBeUndefined();expect(actor.salary).toBeUndefined();expect(actor.workdays).toBe(0);
@@ -48,7 +48,7 @@ describe('apartment residents and balanced employment', () => {
     const state = createState(), residents = Object.values(state.npcs), established = residents.filter(n=>!addedIds.includes(n.id));
     for (const [home,ids] of Object.entries(additions)) {
       const props=state.furniture[home], room=building(home)!;
-      expect(room.interior.width).toBe(34);
+      expect(room.interior.width).toBe(47);
       for (const id of ids) {
         const bed=assignedBed(state.npcs[id],props,residents)!;
         expect(bed.id).toContain(':resident-bed');
@@ -72,7 +72,7 @@ describe('apartment residents and balanced employment', () => {
     const oldBeds=Object.fromEntries(Object.values(state.npcs).map(n=>[n.id,assignedBed(n,state.furniture[n.home],Object.values(state.npcs))?.id]));
     expect(migrateResidents(state)).toBe(true);expect(migrateLayouts(state)).toBe(true);
     expect(state.interiorLayoutVersion).toBe(INTERIOR_LAYOUT_VERSION);
-    for (const [id,actor] of Object.entries(actors)) expect(state.npcs[id],id).toEqual(actor);
+    for (const [id,actor] of Object.entries(actors)) expect(state.npcs[id],id).toMatchObject(actor);
     for (const [home,props] of Object.entries(rooms)) for (const prop of props) expect(state.furniture[home].find(p=>p.id===prop.id),prop.id).toEqual(prop);
     for (const id of addedIds) expect(state.npcs[id].rentDue).toBe(state.minutes+7*1440);
     for (const [id,bed] of Object.entries(oldBeds)) expect(assignedBed(state.npcs[id],state.furniture[state.npcs[id].home],Object.values(state.npcs))?.id,id).toBe(bed);

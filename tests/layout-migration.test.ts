@@ -43,7 +43,7 @@ describe('saved town layout migration', () => {
     expect(migrateLayouts(state)).toBe(true);
     expect(state.interiorLayoutVersion).toBe(INTERIOR_LAYOUT_VERSION);
     expect(state.furniture.playerhome).toEqual(building('playerhome')!.interior.props);
-    expect(state.furniture.playerhome.filter(p => p.kind === 'bed')).toHaveLength(4);
+    expect(state.furniture.playerhome.filter(p => p.kind === 'bed')).toHaveLength(7);
     expect(state.furniture.playerhome.some(p => p.kind === 'wall')).toBe(true);
     expect(state.furniture.office).toEqual(building('office')!.interior.props);
   });

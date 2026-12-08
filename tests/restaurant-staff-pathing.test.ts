@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pinWorkplaceOnDuty } from './helpers/roster';
 import { restaurantSeatPoint } from '../shared/restaurant';
 import { Simulation } from '../shared/sim';
 
@@ -7,7 +8,7 @@ describe('restaurant staff movement', () => {
     { stage: 'seated' as const, seatId: 'cafe:seat0-south', origin: { x: 16, y: 24 } },
     { stage: 'serving' as const, seatId: 'cafe:seat4-west', origin: { x: 6, y: 7.8 } },
   ].flatMap(test => [false, true].map(reload => ({ ...test, reload }))))('keeps one approach while $stage at $seatId (reload=$reload)', ({ stage, seatId, origin, reload }) => {
-    let sim = new Simulation();
+    let sim = new Simulation(); pinWorkplaceOnDuty(sim.state, 'cafe');
     sim.addPlayer('diner', 'Table guest', 'female');
     sim.state.eventsEnabled = false;
     sim.state.minutes = 500;

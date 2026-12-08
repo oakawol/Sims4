@@ -13,7 +13,7 @@ export const RENTAL_LANDLORDS: Readonly<Record<string, string>> = Object.freeze(
   home_police: 'amit', home_shop: 'vikram', home_craft: 'amit',
   home_river: 'vikram', home_vendor: 'rekha', home_elite: 'isha',
   home_courier: 'rekha', home_market: 'amit', home_garden: 'vikram',
-  home_station: 'rekha', home_lake: 'isha', home_sale: 'vikram',
+  home_station: 'rekha', home_lake: 'isha', home_sale: 'vikram', gang_malwa: 'malwa_enforcer', gang_sarafa: 'sarafa_enforcer',
 });
 
 export interface RentalHooks {

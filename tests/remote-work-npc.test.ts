@@ -56,7 +56,7 @@ describe('software residents working from home',()=>{
     expect(actor.cash).toBe(actor.salary!*2);
 
     resetMorning(sim,actor,4); // Friday must be an office shift.
-    waitUntil(sim,()=>actor.zone==='office'&&actor.activity==='Coding at laptop',100);
+    waitUntil(sim,()=>actor.zone==='office'&&actor.activity==='Coding at home laptop',100);
     expect(remoteWorkStatus(actor,sim.state.minutes)).toMatchObject({used:2,today:false,remaining:0});
     expect(actor.targetZone).toBeUndefined();
   });
@@ -110,7 +110,7 @@ describe('software residents working from home',()=>{
       advance(sim,100);
       const homeWorkers=peers.filter(actor=>actor.activity==='Coding at home laptop');
       expect(homeWorkers,`Day ${day+1} has just one home-laptop worker`).toHaveLength(1);
-      expect(peers.filter(actor=>actor.zone==='office'&&actor.activity==='Coding at laptop')).toHaveLength(2);
+      expect(peers.filter(actor=>actor.zone==='office'&&actor.activity==='Coding at home laptop')).toHaveLength(2);
       expect(propDistance(homeWorkers[0],desks[0])).toBeLessThanOrEqual(2.5);
       expect(remoteWorkStatus(homeWorkers[0],sim.state.minutes).verified).toBe(true);
     }

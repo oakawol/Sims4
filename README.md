@@ -142,7 +142,7 @@ Add a mobile check when touch controls or responsive layout are affected. Instal
 
 Unit tests cover simulation, road clearance, interior access, save migrations and server persistence/AI budgeting. Browser tests cover desktop/mobile rendering, private co-op, shared pause, reconnect and continuous walking. AI tests use a mock provider and do not spend quota.
 
-For a visual audit of every interior and exterior while the dev server is running, use `node artifacts/interior-audit/capture.mjs`, then `python artifacts/interior-audit/contact-sheet.py` (Python requires Pillow). The audit creates private preview screenshots and an accessibility report without teleporting residents in the live simulation.
+For a visual audit, run the dev server and capture interiors with Playwright screenshots.
 
 ## Art credits
 
@@ -156,3 +156,13 @@ The script opens saves read-only and advances detached memory copies. It disable
 
 This measures headless CPU work. Rendering, DOM updates, frame pacing, network compression, SQLite writes and AI response time require separate browser/server profiling. Heap columns show process memory at the start/end and the highest sample; garbage collection affects them, so they are not per-operation allocation totals. The reported raw snapshot bytes are before the server’s existing WebSocket compression. Compare runs on the same machine and save fixture after other builds/tests finish; simulation transitions and garbage collection can affect the tails.
 
+
+## Hosting
+
+The frontend is a static Vite build with relative asset paths (`base: ./`), so the same `dist/client` works at a domain root (Cloudflare Pages or Netlify) and in a subdirectory iframe (itch.io, index.html at zip root).
+
+- Cloudflare Pages + separate backend (recommended): publish `dist/client`; run the Node + SQLite + WebSocket server on Render/Oracle/VPS with `npm start`, set `PORT` and server-only `GEMINI_API_KEY` there.
+- Netlify: `netlify.toml` publishes `dist/client` with a Functions polling fallback in `netlify/functions/api.mjs`; WebSocket/SQLite parity still needs the separate Node backend, and function persistence is ephemeral without an external database.
+- itch.io: zip `dist/client` contents with `index.html` at the root; itch hosts no backend, so point the client at an HTTPS/WSS backend.
+
+Pre-deploy: `npm run check`, `npm run build`, verify dist size, set env vars from `.env.example` (secrets server-only), and test 2-3 player rooms.

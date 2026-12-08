@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { pinWorkplaceOnDuty } from './helpers/roster';
 import { PolicePatrols } from '../shared/police';
 import { FOOD_MENU, RestaurantService, restaurantSeatPoint } from '../shared/restaurant';
 import type { Point, WorldState } from '../shared/types';
 import { createState } from '../shared/world';
 
 function restaurant(saved?: WorldState) {
-  const state = saved || createState();
+  const state = saved || createState(); pinWorkplaceOnDuty(state, 'cafe');
   if (!saved) {
     state.minutes = 500;
     for (const actor of Object.values(state.npcs)) {

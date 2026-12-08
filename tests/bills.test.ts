@@ -33,7 +33,7 @@ describe('Paisa and the personal Bills app', () => {
     p.bank=5000;const landlord=sim.state.npcs[p.rental!.landlordId], landlordStart=landlord.bank;
     const bill=playerBills(sim.state,p).find(item=>item.source==='rent_due')!;
     const due=p.rentDue!;
-    expect(sim.command(p.id,{type:'payBill',billId:bill.id,source:'bank'})).toContain('Paid ₹1800');
+    expect(sim.command(p.id,{type:'payBill',billId:bill.id,source:'bank'})).toContain('Paid ₹1,800');
     expect(p.bank).toBe(3200);expect(p.rentDue).toBe(due+7*1440);expect(landlord.bank).toBe(landlordStart+1800);
     expect(sim.command(p.id,{type:'payBill',billId:bill.id,source:'bank'})).toContain('Choose one');
     const history=playerBills(sim.state,p).filter(item=>item.status==='paid'&&item.category==='rent');

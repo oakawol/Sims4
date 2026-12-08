@@ -15,7 +15,7 @@ describe('downloaded resident art', () => {
     expect(npcStyle(state.npcs.viren)).toBe('medical');
     expect(npcStyle(state.npcs.aditi)).toBe('office');
     expect(npcStyle(state.npcs.anil)).toBe('workwear');
-    expect(npcStyle(state.npcs.ajay)).toBe('civilian');
+    expect(npcStyle(state.npcs.ajay)).toBe('service');
     expect(npcStyle({...state.npcs.rajesh,online:true})).toBeUndefined();
     expect(npcStyle({...state.npcs.rajesh,online:false})).toBeUndefined();
   });

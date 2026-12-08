@@ -11,7 +11,7 @@ function town(id: string, at = 600) {
   const actor = sim.state.npcs[id];
   // Fix unrelated decisions while exercising normal authoritative time/payroll.
   Object.assign(actor, { cash: 0, bank: 0, needs: freshNeeds(), rentDue: at + 10 * DAY,
-    lastPaidDay: -1, workdays: 7, engagedUntil: at + 10 * DAY });
+    lastPaidDay: -1, workdays: 7, npcRoster: undefined, engagedUntil: at + 10 * DAY });
   sim.state.npcs = { [id]: actor };
   return { sim, actor };
 }
@@ -26,13 +26,13 @@ function wages(sim: Simulation, actor: Actor) {
 
 describe('resident daily income', () => {
   it('gives unemployed residents exactly ₹200 per game day through reloads, without a job or player windfall', () => {
-    let { sim, actor } = town('ajay');
+    let { sim, actor } = town('chetan'); actor.job = 'Unemployed'; actor.workplace = '';
     const playerCash = sim.state.players.observer.cash;
     advance(sim, 30);
     expect(actor.cash).toBe(200); expect(actor.lastSupportDay).toBe(0);
     expect(actor.workplace).toBe(''); expect(actor.job).toBe('Unemployed'); expect(wages(sim, actor)).toHaveLength(0);
     const snapshot = structuredClone(sim.state); sim = new Simulation(snapshot);
-    actor = sim.state.npcs.ajay; sim.state.npcs = { [actor.id]: actor };
+    actor = sim.state.npcs.chetan; sim.state.npcs = { [actor.id]: actor };
     advance(sim, 30); expect(actor.cash).toBe(200);
     sim.state.minutes = DAY; advance(sim, 1);
     expect(actor.cash).toBe(400); expect(actor.lastSupportDay).toBe(1);
@@ -96,7 +96,7 @@ describe('resident daily income', () => {
     const { sim, actor } = town('rahul', 800), grocer = createState().npcs.amit;
     Object.assign(actor, { zone: 'grocer', x: 7, y: 12, cash: 500, inventory: {}, lastMeal: 999 });
     delete (actor as Actor & { engagedUntil?: number }).engagedUntil;
-    Object.assign(grocer, { zone: 'grocer', workdays: 7, engagedUntil: 900 });
+    Object.assign(grocer, { zone: 'grocer', workdays: 7, npcRoster: undefined, engagedUntil: 900 });
     sim.state.npcs.amit = grocer;
     advance(sim, 2);
     expect(actor.cash).toBe(390); expect(actor.inventory.groceries).toBe(4);

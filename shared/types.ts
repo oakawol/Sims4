@@ -72,7 +72,7 @@ export interface Actor extends Point {
   npcFoodBudget?: { day: number; spent: number };
   outfitId?: string; casualOutfitId?: string; baseOutfitColor?: number; autoWorkOutfit?: boolean;
   sleepBedId?: string;
-  urgentNeed?: { kind: 'water' | 'food' | 'rest' | 'hygiene'; startedAt: number };
+  handcuffProgress?: number; performance?: number; jobLevel?: number; urgentNeed?: { kind: 'water' | 'food' | 'rest' | 'hygiene'; startedAt: number };
   deliveryVehicleId?: string; deliveryTrip?: { vehicleId: string; distance: number; collectedAt: number; pickup?: Point; lastDrivenPosition?: Point };
   deliveryReturn?: { vehicleId: string; companyId: string; startedAt: number; resting?: boolean };
   earnedIncome?: number; lastVehiclePurchaseDay?: number;
@@ -101,7 +101,7 @@ export interface Actor extends Point {
   crimeMemory?: CrimeMemory[];
 }
 export interface VehicleParking extends Point { road: Point; facing: string; buildingId?: string }
-export interface Vehicle extends Point { id: string; kind: string; name: string; color: number; facing: string; driver?: string; zone: string; fuel: number; health: number; parking?: VehicleParking; parkingTarget?: VehicleParking; ownerId?: string; companyId?: string; assignedTo?: string; modelId?: string; purchasedAt?: number }
+export interface Vehicle extends Point { id: string; kind: string; name: string; color: number; facing: string; driver?: string; occupants?: string[]; zone: string; fuel: number; health: number; parking?: VehicleParking; parkingTarget?: VehicleParking; ownerId?: string; companyId?: string; assignedTo?: string; modelId?: string; purchasedAt?: number }
 export interface Animal extends Point { id: string; name: string; kind: 'dog' | 'cat'; zone: string; owner?: string; activity: string; hunger: number; home: Point; homeZone?: string; facing: string; interactionUntil?: number }
 export interface Appointment { id: string; npcId: string; playerId: string; buildingId: string; at: number; status: 'scheduled' | 'arrived' | 'completed' | 'cancelled'; reason?: string }
 export interface Message { id: string; from: string; to: string; text: string; at: number; channel: 'nearby' | 'phone' | 'system'; source?: 'ai' | 'offline'; requestId?: string }

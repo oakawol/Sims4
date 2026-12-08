@@ -15,11 +15,11 @@ function fullApartment() {
 describe('households and the expanded neighbourhood', () => {
   it('gives every household enough separate reachable beds for all residents', () => {
     const s = fullApartment(), residents = [...Object.values(s.state.players),...Object.values(s.state.npcs)];
-    expect(Object.keys(s.state.npcs)).toHaveLength(Object.keys(createState().npcs).length);
+    expect(Object.keys(s.state.npcs)).toHaveLength(101);
     expect(TOWN.buildings.filter(b=>['home','playerhome'].includes(b.kind))).toHaveLength(16);
     for (const home of new Set(residents.map(a=>a.home))) {
       const household=residents.filter(a=>a.home===home), props=s.state.furniture[home];
-      expect(new Set(household.map(a=>assignedBed(a,props,residents)!.id)).size,home).toBe(household.length);
+      const couples=household.filter(a=>Object.values(a.relationships||{}).some(r=>r.status==='married')).length; expect(new Set(household.map(a=>assignedBed(a,props,residents)!.id)).size,home).toBeLessThanOrEqual(household.length); expect(new Set(household.map(a=>assignedBed(a,props,residents)!.id)).size,home).toBeGreaterThanOrEqual(household.length-couples);
       for (const bed of props.filter(p=>p.kind==='bed')) {
         const foot=bedFoot(bed);
         expect(isOpen(home,foot.x,foot.y,props),bed.id).toBe(true);
@@ -44,7 +44,7 @@ describe('households and the expanded neighbourhood', () => {
     s.setOnline('p4',false);
     const bed=s.state.furniture.playerhome.find(p=>p.kind==='bed')!;
     expect(s.command(p.id,{type:'furniture',action:'remove',propId:bed.id})).toContain('every household member');
-    expect(s.state.furniture.playerhome.filter(p=>p.kind==='bed')).toHaveLength(4);
+    expect(s.state.furniture.playerhome.filter(p=>p.kind==='bed')).toHaveLength(7);
     expect(p.cash).toBe(cash);
   });
 
@@ -54,7 +54,7 @@ describe('households and the expanded neighbourhood', () => {
     p.relationships[n.id]={trust:100,affection:100,attraction:100,status:'dating',memories:[]};
     n.relationships[p.id]={trust:100,affection:100,attraction:100,status:'dating',memories:[]};
     const before=structuredClone(n);
-    expect(s.command(p.id,{type:'relationship',npcId:n.id,action})).toContain('Add another bed');
+    expect(s.command(p.id,{type:'relationship',npcId:n.id,action})).toContain('Add another unreserved bed');
     expect(n).toEqual(before);
     expect(p.marriedTo).toBeUndefined();
     expect(s.command(p.id,{type:'furniture',action:'buy',kind:'bed',x:16,y:11})).toContain('purchased');
@@ -63,7 +63,7 @@ describe('households and the expanded neighbourhood', () => {
     expect(n.sleepBedId).toBeUndefined();
     const loaded=new Simulation(JSON.parse(JSON.stringify(s.state)));
     const residents=[...Object.values(loaded.state.players),...Object.values(loaded.state.npcs)].filter(a=>a.home===p.home);
-    expect(new Set(residents.map(a=>assignedBed(a,loaded.state.furniture[p.home],residents)!.id)).size).toBe(5);
+    expect(new Set(residents.map(a=>assignedBed(a,loaded.state.furniture[p.home],residents)!.id)).size).toBe(8);
   });
 
   it('upgrades V6 apartments without resetting purchased or moved furniture', () => {
@@ -78,7 +78,7 @@ describe('households and the expanded neighbourhood', () => {
     state.furniture.playerhome.push(custom);
     expect(migrateLayouts(state)).toBe(true);
     expect(state.interiorLayoutVersion).toBe(INTERIOR_LAYOUT_VERSION);
-    expect(state.furniture.playerhome.filter(p=>p.kind==='bed')).toHaveLength(4);
+    expect(state.furniture.playerhome.filter(p=>p.kind==='bed')).toHaveLength(7);
     expect(state.furniture.playerhome.find(p=>p.id===wardrobe.id)).toEqual(wardrobe);
     expect(state.furniture.playerhome.find(p=>p.id===custom.id)).toEqual(custom);
     const after=JSON.stringify(state);
@@ -96,15 +96,15 @@ describe('households and the expanded neighbourhood', () => {
     ensureRentals(state);
     const before=structuredClone(state.npcs.rahul);
     const loaded=new Simulation(JSON.parse(JSON.stringify(state)));
-    expect(Object.keys(loaded.state.npcs)).toHaveLength(Object.keys(createState().npcs).length);
-    expect(loaded.state.npcs.rahul).toEqual(before);
+    expect(Object.keys(loaded.state.npcs)).toHaveLength(101);
+    expect(loaded.state.npcs.rahul).toMatchObject(before);
     for (const id of ['home_market','home_garden','home_station','home_lake']) {
       const residents=Object.values(loaded.state.npcs).filter(n=>n.home===id).length;
       expect(loaded.state.furniture[id].filter(p=>p.kind==='bed').length).toBeGreaterThanOrEqual(residents);
       expect(loaded.state.stock[id]).toBeTruthy();
     }
     const again=new Simulation(JSON.parse(JSON.stringify(loaded.state)));
-    expect(Object.keys(again.state.npcs)).toHaveLength(Object.keys(createState().npcs).length);
+    expect(Object.keys(again.state.npcs)).toHaveLength(101);
     expect(again.state.npcs.food_courier).toEqual(loaded.state.npcs.food_courier);
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pinWorkplaceOnDuty } from './helpers/roster';
 import { Simulation } from '../shared/sim';
 import { findPath, isOpen, isRoadPoint } from '../shared/pathfinding';
 import { building, createState } from '../shared/world';
@@ -8,7 +9,7 @@ import { chooseParkingSpot } from '../shared/parking';
 import type { Vehicle } from '../shared/types';
 import { assignedCompanyVehicle, journeyVehicle } from '../shared/vehicle-economy';
 
-function commute(){const s=new Simulation();s.addPlayer('p','Tester','male');s.state.minutes=500;s.state.eventsEnabled=false;return s;}
+function commute(){const s=new Simulation();pinWorkplaceOnDuty(s.state,'garage');s.state.npcs.rahul.remoteWork={week:0,days:[2,3],verifiedDays:[2,3]};s.addPlayer('p','Tester','male');s.state.minutes=500;s.state.eventsEnabled=false;return s;}
 function reachOffice(s:Simulation,sample:(s:Simulation)=>void=()=>{}){
   for(let i=0;i<800;i++){s.tick(.25);sample(s);if(s.state.npcs.rahul.zone==='office')return;}
   throw new Error('Rahul did not reach the office');

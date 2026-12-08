@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { pinWorkplaceOnDuty } from './helpers/roster';
 import { Simulation } from '../shared/sim';
 import { assignedCompanyVehicle, journeyVehicle } from '../shared/vehicle-economy';
 import { building } from '../shared/world';
 import { isRoadPoint } from '../shared/pathfinding';
 
 function delivery(outdoorCustomer?: {x:number;y:number}) {
-  const sim=new Simulation();sim.addPlayer('p','Delivery customer','male');sim.state.minutes=500;sim.state.eventsEnabled=false;
+  const sim=new Simulation();pinWorkplaceOnDuty(sim.state,'cafe');sim.addPlayer('p','Delivery customer','male');sim.state.minutes=500;sim.state.eventsEnabled=false;
   if(outdoorCustomer)Object.assign(sim.state.players.p,{zone:'town',...outdoorCustomer});
   for(const npc of Object.values(sim.state.npcs)){
     npc.lastMeal=999;npc.following='hold-unrelated-routines';

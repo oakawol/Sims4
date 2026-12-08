@@ -81,10 +81,10 @@ export function ensureGangWorld(state: WorldState): boolean {
       const bed=room.interior.props.find(prop=>prop.id===`${room.id}:bed${index+1}`)!;
       const actor:Actor={id:member.id,name:member.name,gender:member.gender,job:`Gang ${member.duty==='lab'?'lab worker':member.duty}`,
         gang:gang.id,gangResident:{gang:gang.id,duty:member.duty},home:room.id,workplace:room.id,zone:room.id,
-        x:bed.x,y:bed.y+3.7,shift:[1200,1800],workdays:7,salary:0,
+        x:bed.x,y:bed.y+3.7,shift:[1200,1800],workdays:7,salary:900,
         color:gang.color,skin:[0xb77852,0xcb946d,0xd9ae87][index%3],hair:index%3===0?0x514139:0x252129,
         facing:'down',activity:'Resting in the underground quarters',cash:1000,bank:0,
-        needs:{hunger:85,water:85,energy:90,hygiene:85,health:100,social:75},inventory:{groceries:5},relationships:{},contacts:[],
+        needs:{hunger:85,water:85,energy:90,hygiene:85,health:100,social:75},inventory:{pistol:1,ammo:20,groceries:5},relationships:{},contacts:[],
         wanted:0,jailUntil:0,hospitalUntil:0,sleepBedId:bed.id,lastPaidDay:-1};
       state.npcs[actor.id]=actor;changed=true;
     });
