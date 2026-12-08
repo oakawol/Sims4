@@ -1,21 +1,22 @@
-import {weatherForDay,townEventForDay,createAnimals,tickAnimals,townNews} from './town-life';
-import {createCommunityAid,paySalaryThroughAid,payUnemployedSupport,reviewCommunityAid} from './community-aid';
-import type { Actor, AIProposal, Appointment, Command, CrimeMemory, Gender, Incident, Message, Notice, Point, Prop, Relationship, Role, Vehicle, WorldState } from './types';
+import {createCommunityAid,payUnemployedSupport} from './community-aid';import {weatherForDay,townEventForDay,createAnimals,tickAnimals,townNews} from './town-life';
+import { npcPurchaseFunds } from './joint-funds';
+import { RelationshipsService, socialEligibility, socialNight } from './relationships';
+import type { AcknowledgedCommand, Actor, AIProposal, Appointment, Command, CommandResult, CrimeMemory, Gender, Incident, Message, Notice, Point, Prop, Relationship, Role, Vehicle, WorldState } from './types';
 import { building, CAREERS, createState, ensureUnderworldFixtures, freshNeeds, FURNITURE_PRICES, migrateLayouts, migrateResidents, SHOP_ITEMS, STREET_PROPS, TOWN } from './world';
-import { closestOnRoad, findPath, isOpen, isRoadPoint, lineOfSight, standAt } from './pathfinding';
+import { closestOnRoad, findPath, isOpen, isOpenHoldingCell, isRoadPoint, lineOfSight, standAt } from './pathfinding';
 import { ensureCommuterVehicles, isMealJourney } from './transport';
-import { assignedCompanyVehicle, ensureCompanyVehicle, beginDeliveryTrip, deliveryVehicleProblem, journeyVehicle, requiresDeliveryVehicle, recordDeliveryDrive, purchaseVehicle, purchaseRestaurant, vehicleEconomyTick } from './vehicle-economy';
+import { assignedCompanyVehicle, canDriveVehicle, ensureCompanyVehicle, beginDeliveryTrip, deliveryVehicleProblem, journeyVehicle, requiresDeliveryVehicle, recordDeliveryDrive, purchaseVehicle, purchaseRestaurant, vehicleEconomyTick } from './vehicle-economy';
 import { assignedBed, bedFoot, canUseBed } from './beds';
 import { npcRestWindow } from './sleep-schedule';
 import { movementSpeed, vehicleSpeed, impairmentFactor, impairedDirection } from './movement';
-import { chooseParkingSpot, parkingConnector, type ParkingSpot } from './parking';
+import { chooseEmergencyStop, chooseParkingSpot, parkingConnector, type ParkingSpot } from './parking';
 import { onShift, propDistance, shiftAt, nextShift } from './work';
 import { isWorkstation, workplaceStatus } from './workplace';
-import { employmentDailyPay, employmentResumed, employmentTaskCompleted, employmentTaskFailed, employmentTick, hireEmployment, PLAYER_WEEKLY_RENT, replyWorkEmail, remoteWorkEmail } from './employment';
+import { employmentDailyPay, employmentResumed, employmentTaskCanComplete, employmentTaskCompleted, employmentTaskFailed, employmentTick, hireEmployment, PLAYER_WEEKLY_RENT, replyWorkEmail, remoteWorkEmail } from './employment';
 import { dineInOrderLines, FOOD_MENU, RestaurantService, SHOP_LOCATIONS } from './restaurant';
 import { onboardWorkplaceMessages, workplaceMessagesTick, workplaceMessageContext } from './workplace-messages';
-import { ensureRentals, rentalTick, settleRent, endRental } from './housing';
-import { CONTACT_CONVERSATIONS, CONTACT_TRUST, CONVERSATION_INTERVAL, contactReadiness, conversationCount, isNumberRequest } from './social';
+import { ensureRentals, rentalTick, settleRent, endRental, ownsHome } from './housing';
+import { CONTACT_CONVERSATIONS, CONTACT_DISTANCE, CONTACT_TRUST, CONVERSATION_INTERVAL, contactReadiness, conversationCount, isNumberRequest } from './social';
 import { isNight, UnderworldService } from './underworld';
 import { PolicePatrols } from './police';
 import { npcNeedKind, npcNeedsRecovery, npcNeedSatisfied } from './npc-needs';
@@ -26,8 +27,12 @@ import { ensureGangWorld, GANGS } from './gang-world';
 import { GangService } from './gangs';
 import { GangCombat } from './gang-combat';
 import { applyNpcRosters } from './rosters';
-import { NightlifeService, alcoholLevel, nightlifeVenue, riskyNightlifeDriver } from './nightlife';
+import { NightlifeService, alcoholLevel, canServeDrinks, nightlifeVenue, riskyNightlifeDriver } from './nightlife';
 import { TaxiService, taxiOnDuty } from './taxis';
+import { PetService } from './pets';
+import { ensureLifeExpansion, npcCareerTick, homeActivityThink, homeActivityTick, homeDesk, residentAssigned } from './resident-life';
+import { workUnitPay } from './work-rewards';
+import { safePosition } from './spawning';
 
 type RichActor = Actor & { workDay?: number; workCount?: number; debtDay?: number; paidWork?: number; taskUntil?: number; workStarted?: number; lastCrime?: number; lastMeal?: number; lastSocial?: number; delivery?: string; inspection?: number; engagedUntil?: number; followUntil?: number; emoteUntil?: number; gangTaskDay?: number; contract?: { at: number; target: string; reward: number } };
 type Goal = { zone: string; point: Point; activity: string; path: Point[]; key: string; priority?: 'need'; commute?: { vehicleId: string; stage: 'collect' | 'merge' | 'drive' | 'park'; parking: ParkingSpot } };
@@ -53,6 +58,8 @@ export class Simulation {
   private gangCombat: GangCombat;
   private nightlife: NightlifeService;
   private taxis: TaxiService;
+  private pets: PetService;
+  private relationships: RelationshipsService;
   private vehiclePositions=new Map<string,Point>();
   private collisionCooldowns=new Map<string,number>();
   private brainTime=0;
@@ -89,13 +96,26 @@ export class Simulation {
     ensureUnderworldFixtures(this.state);
     ensureGangWorld(this.state);
     for(const a of this.actors()){a.relationships||={};a.contacts||=[];a.inventory||={};a.needs||=freshNeeds();a.needs.water=Number.isFinite(a.needs.water)?clamp(a.needs.water):85;a.wanted||=0;a.debt||=0;a.crimeMemory||=[];const spouse=Object.entries(a.relationships).find(([,r])=>r.status==='married');if(spouse)a.marriedTo=spouse[0];if(this.state.players[a.id]&&a.online===false&&a.suspendedAt===undefined)a.suspendedAt=this.state.minutes;if(a.zone!=='tailor')delete a.underworldAccess;}
-    for(const player of Object.values(this.state.players))restoreWorkplaceFineHistory(this.state,player);
+    for(const actor of this.actors())this.restorePosition(actor);
+    this.pets=new PetService(this.state);
+    this.relationships=new RelationshipsService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),props:z=>this.props(z),say:(id,text)=>this.say(id,text),stop:id=>this.goals.delete(id),dine:a=>this.restaurant.serve(a)});
+    this.restoreCrimeRecords();
+    for(const player of Object.values(this.state.players)){
+      restoreWorkplaceFineHistory(this.state,player);
+      if(ownsHome(player,player.home)&&!player.ownedHomes?.includes(player.home))(player.ownedHomes||=[]).push(player.home);
+    }
     // Earlier nightlife saves charged medical treatment before the ambulance
     // arrived. Preserve that payment when resuming an outstanding medical call.
-    for(const incident of this.state.incidents)if(incident.kind==='injury'&&!['treated','resolved'].includes(incident.status)&&this.state.ledger.some(entry=>entry.actor===incident.actorId&&entry.at>=incident.at&&entry.reason==='Alcohol blackout medical treatment'))incident.treatmentPrepaid=true;
+    for(const incident of this.state.incidents){
+      if(incident.kind!=='injury'||['treated','resolved'].includes(incident.status))continue;
+      const intox=incident.actorId?this.actor(incident.actorId)?.intoxication:undefined;
+      const savedBlackout=(intox?.peak||0)>=100&&(intox?.blackoutUntil||0)>incident.at;
+      if(savedBlackout||this.state.ledger.some(entry=>entry.actor===incident.actorId&&entry.at>=incident.at&&entry.reason==='Alcohol blackout medical treatment'))incident.treatmentPrepaid=true;
+    }
+    ensureLifeExpansion(this.state);
     applyNpcRosters(this.state);
     ensureRentals(this.state);rentalTick(this.state);
-    this.restaurant=new RestaurantService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop:id=>{if(!this.state.npcs[id]?.urgentNeed)this.goals.delete(id);},activeShift:a=>this.activeShift(a),transaction:(a,amount,reason)=>this.transaction(a,amount,reason),eat:(a,item)=>this.eat(a,item),say:(id,text)=>this.say(id,text),props:zone=>this.props(zone)});
+    this.restaurant=new RestaurantService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop:id=>{if(!this.state.npcs[id]?.urgentNeed)this.goals.delete(id);},activeShift:a=>this.activeShift(a),transaction:(a,amount,reason,incomeKind)=>this.transaction(a,amount,reason,incomeKind),eat:(a,item)=>this.eat(a,item),say:(id,text)=>this.say(id,text),props:zone=>this.props(zone)});
     this.underworld=new UnderworldService(this.state,{transaction:(a,amount,reason)=>this.transaction(a,amount,reason),alert:(a,bid)=>{this.recordCrime(a,'burglary at '+(building(bid)?.name||bid));},say:(id,text)=>{this.say(id,text);},stop:id=>{this.goals.delete(id);this.inputs.delete(id);}});
     this.policePatrols=new PolicePatrols(this.state,{onDuty:a=>this.activeShift(a),goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop:id=>{this.goals.delete(id);delete this.state.npcs[id]?.target;delete this.state.npcs[id]?.targetZone;}});
     const stop=(id:string)=>{this.goals.delete(id);this.inputs.delete(id);const actor=this.actor(id);if(actor){delete actor.target;delete actor.targetZone;}};
@@ -105,13 +125,63 @@ export class Simulation {
       const call=this.state.incidents.find(i=>i.kind==='injury'&&i.actorId===a.id&&!['treated','resolved'].includes(i.status));
       if(call&&!call.treatmentPrepaid){const paid=Math.min(250,Math.max(0,a.cash));if(paid)this.transaction(a,-paid,'Alcohol blackout medical treatment');a.debt=(a.debt||0)+250-paid;call.treatmentPrepaid=true;}
     }});
-    this.gangCombat=new GangCombat(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,injure:(a,d,reason)=>this.injure(a,d,reason),crime:(a,k,target)=>this.recordCrime(a,k,target),arrest:a=>this.arrest(a),visible:(a,b)=>this.visible(a,b),news:(title,body)=>this.news(title,body)});
-    this.gangs=new GangService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,transaction:(a,amount,reason)=>this.transaction(a,amount,reason),say:(id,text)=>this.say(id,text),crime:(a,k,target)=>this.recordCrime(a,k,target),heat:(id,amount)=>this.gangCombat.heat(id,amount),startClash:a=>this.gangCombat.startClash(a),clashComplete:(a,mission)=>this.gangCombat.clashComplete(a,mission),gateUsed:(a,id)=>this.gangCombat.observeGate(a,id)});
+    this.gangCombat=new GangCombat(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,injure:(a,d,reason)=>this.injure(a,d,reason),crime:(a,k,target)=>this.recordCrime(a,k,target),arrest:a=>this.arrest(a),visible:(a,b)=>this.visible(a,b),news:(title,body)=>this.news(title,body),notify:text=>this.broadcast(text)});
+    this.gangs=new GangService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,transaction:(a,amount,reason,kind)=>this.transaction(a,amount,reason,kind),say:(id,text)=>this.say(id,text),crime:(a,k,target)=>this.recordCrime(a,k,target),heat:(id,amount)=>this.gangCombat.heat(id,amount),startClash:a=>this.gangCombat.startClash(a),clashComplete:(a,mission)=>this.gangCombat.clashComplete(a,mission),gateUsed:(a,id)=>this.gangCombat.observeGate(a,id)});
+    for(const actor of this.actors()){
+      const incident=this.state.incidents.find(i=>i.kind==='injury'&&i.actorId===actor.id&&['returning','transporting','escorting'].includes(i.status));
+      if(incident){
+        actor.medicalIncidentId=incident.id;
+        const vehicle=this.state.vehicles.find(v=>v.id===incident.vehicleId),medic=this.actor(incident.responderId||'');
+        if(incident.status==='transporting'&&vehicle&&medic?.vehicle===vehicle.id&&vehicle.driver===medic.id){actor.ridingVehicleId=vehicle.id;Object.assign(actor,{zone:vehicle.zone,x:vehicle.x,y:vehicle.y,activity:'Ambulance transport'});}
+        else delete actor.ridingVehicleId;
+      }else {if(actor.medicalIncidentId||this.state.vehicles.some(v=>v.id===actor.ridingVehicleId&&v.kind==='ambulance'))delete actor.ridingVehicleId;delete actor.medicalIncidentId;}
+    }
   }
   private actors():RichActor[]{return this.tickActors||[...Object.values(this.state.players),...Object.values(this.state.npcs)] as RichActor[];}
   private npcIndex(id:string,sorted=false):number{return (sorted?this.tickSortedNpcIndexes:this.tickNpcIndexes)?.get(id)??(sorted?Object.keys(this.state.npcs).sort():Object.keys(this.state.npcs)).indexOf(id);}
   private actor(id:string):RichActor|undefined{return (this.state.players[id]||this.state.npcs[id]) as RichActor|undefined;}
   private props(zone:string){return zone==='town'?STREET_PROPS:this.state.furniture[zone]||building(zone)?.interior.props||[];}
+  private restorePosition(actor:Actor){
+    const ambulance=actor.medicalIncidentId&&this.state.vehicles.find(v=>v.id===actor.ridingVehicleId&&v.kind==='ambulance');
+    if(ambulance){Object.assign(actor,{zone:ambulance.zone,x:ambulance.x,y:ambulance.y,activity:'Ambulance transport'});return;}
+    if(actor.jailUntil>this.state.minutes&&(actor.zone!=='police'||!isOpenHoldingCell(actor.x,actor.y,this.props('police')))){
+      actor.zone='police';Object.assign(actor,safePosition('police',{x:20.5,y:6.5},this.props('police')));
+      this.inputs.delete(actor.id);
+    }
+    if(actor.zone!=='town'&&!building(actor.zone)){
+      actor.zone=actor.jailUntil>this.state.minutes?'police':actor.hospitalUntil>this.state.minutes?'hospital':building(actor.home)?actor.home:'playerhome';
+      Object.assign(actor,building(actor.zone)!.interior.spawn);
+    }
+    if(!isOpen(actor.zone,actor.x,actor.y,this.props(actor.zone))){
+      Object.assign(actor,safePosition(actor.zone,actor,this.props(actor.zone)));
+      delete actor.target;delete actor.targetZone;this.goals.delete(actor.id);this.inputs.delete(actor.id);
+      if(actor.vehicle){const vehicle=this.state.vehicles.find(item=>item.id===actor.vehicle);if(vehicle&&vehicle.driver===actor.id){vehicle.zone=actor.zone;vehicle.x=actor.x;vehicle.y=actor.y;}}
+    }
+  }
+  private restoreCrimeRecords(){
+    for(const actor of this.actors()){
+      actor.wanted=Number.isFinite(actor.wanted)?clamp(Math.floor(actor.wanted),0,5):0;
+      let restoredWanted=actor.wanted;
+      for(const memory of actor.crimeMemory||[]){
+        memory.witnessIds=[...new Set((memory.witnessIds||[]).filter(id=>typeof id==='string'))];
+        const recordedSeverity=Number.isFinite(memory.wantedPoints)&&(memory.wantedPoints||0)>0;
+        memory.wantedPoints=recordedSeverity?clamp(Math.floor(memory.wantedPoints!),1,5):this.crimeSeverity(memory.kind);
+        if(!Number.isFinite(memory.resolvedAt))delete memory.resolvedAt;
+        // Older saves have no settled marker. A cleared actor's established
+        // identified history remains visible without becoming a fresh warrant.
+        if(memory.resolvedAt===undefined&&memory.identified&&actor.wanted===0){
+          if(recordedSeverity)restoredWanted+=memory.wantedPoints;
+          else memory.resolvedAt=this.state.minutes;
+        }
+      }
+      actor.wanted=clamp(restoredWanted,0,5);
+      for(const incident of this.state.incidents)if(incident.kind==='crime'&&incident.suspectId===actor.id){
+        const memory=actor.crimeMemory?.find(item=>item.id===incident.crimeMemoryId);
+        if(memory?.resolvedAt!==undefined||incident.identified&&actor.wanted===0){incident.status='resolved';delete incident.responderId;}
+      }
+    }
+  }
+  private crimeSeverity(kind:string){return kind.includes('assault')||kind.includes('gun')?2:1;}
   private bankNearby(actor:Actor):boolean{
     if(actor.zone==='bank')return true;
     if(actor.zone!=='town')return false;
@@ -119,7 +189,7 @@ export class Simulation {
     return distance(actor,bankDoor)<=4||!!atm&&propDistance(actor,atm)<=4;
   }
   private say(id:string,text:string){this.notices.push({playerId:id,text});if(this.notices.length>120)this.notices.shift();return text;}
-  private employmentHooks(){return {transaction:(a:Actor,amount:number,reason:string)=>this.transaction(a,amount,reason),say:(id:string,text:string)=>this.say(id,text)};}
+  private employmentHooks(){return {transaction:(a:Actor,amount:number,reason:string)=>this.transaction(a,amount,reason,amount>0?'work':undefined),say:(id:string,text:string)=>this.say(id,text)};}
   private remember(a:Actor,other:string,text:string){const r=this.relation(a,other);r.memories.push(text.slice(0,280));r.memories=r.memories.slice(-32);}
   private relation(a:Actor,id:string):Relationship{const r=a.relationships[id]||=( {trust:35,affection:5,attraction:0,status:'acquaintance',memories:[],conversations:0} );if(r.status==='acquaintance')r.conversations??=0;return r;}
   private conversationAvailable(p:Actor,n:Actor){
@@ -187,20 +257,27 @@ export class Simulation {
     own.firstConversationAt??=this.state.minutes;own.lastConversationAt=this.state.minutes;own.lastConversationText=normalized;own.conversations=conversationCount(own)+1;own.trust=clamp(own.trust+Math.max(0,trust));
     return true;
   }
-  private transaction(a:Actor,amount:number,reason:string){if(this.state.npcs[a.id]&&amount>0&&/wages|delivery completed|Customer sale/i.test(reason))a.earnedIncome=(a.earnedIncome||0)+amount;a.cash=Math.round((a.cash+amount)*100)/100;this.state.ledger.push({at:this.state.minutes,actor:a.id,amount,reason});this.state.ledger=this.state.ledger.slice(-500);}
+  private transaction(a:Actor,amount:number,reason:string,incomeKind?:'work'|'freelance'|'tip'|'commission'|'mission'){
+    this.relationships?.coverNpcPurchase(a,amount,reason);
+    if(incomeKind&&amount>0)a.earnedIncome=(a.earnedIncome||0)+amount;
+    const shared=this.relationships?.payroll(a,amount,reason,incomeKind==='work');
+    if(!shared)a.cash=Math.round((a.cash+amount)*100)/100;
+    this.state.ledger.push({at:this.state.minutes,actor:a.id,amount,reason:shared?reason+' (joint account)':reason,...(incomeKind?{incomeKind}:{})});this.state.ledger=this.state.ledger.slice(-500);
+  }
   private news(title:string,body:string,suspect?:string){this.state.news.unshift({id:uid('news'),title,body,at:this.state.minutes,suspect});this.state.news=this.state.news.slice(0,80);}
   private broadcast(text:string){for(const p of Object.values(this.state.players))if(p.online)this.say(p.id,text);}
   addPlayer(id:string,name:string,gender:Gender,color=0xe6b75f){
     if(this.state.players[id]){this.setOnline(id,true);return this.state.players[id];}
     if(Object.keys(this.state.players).length>=4)throw new Error('This private town already has four residents.');
-    const i=Object.keys(this.state.players).length;
-    const p:Actor={id,name:name.trim().slice(0,24)||'New resident',gender:gender==='female'?'female':'male',zone:'playerhome',home:'playerhome',workplace:'',job:'Unemployed',x:10+i,y:15,color,skin:0xc9946e,hair:0x272329,facing:'down',activity:'Arriving in Indore',cash:2500,bank:1500,needs:freshNeeds(),inventory:{groceries:2,poha:1},relationships:{},contacts:[],wanted:0,jailUntil:0,hospitalUntil:0,online:true,debt:0,rentDue:this.state.minutes+7*1440,taskProgress:0};
+    const spawn=safePosition('playerhome',building('playerhome')!.interior.spawn,this.props('playerhome'),this.actors().filter(actor=>actor.zone==='playerhome'));
+    const p:Actor={id,age:25,name:name.trim().slice(0,24)||'New resident',gender:gender==='female'?'female':'male',zone:'playerhome',home:'playerhome',workplace:'',job:'Unemployed',...spawn,color,skin:0xc9946e,hair:0x272329,facing:'down',activity:'Arriving in Indore',cash:2500,bank:1500,needs:freshNeeds(),inventory:{groceries:2,poha:1},relationships:{},contacts:[],wanted:0,jailUntil:0,hospitalUntil:0,online:true,debt:0,rentDue:this.state.minutes+7*1440,taskProgress:0};
     this.state.players[id]=p;p.sleepBedId=assignedBed(p,this.props(p.home),this.actors())?.id;ensureRentals(this.state);rentalTick(this.state);if(!this.state.hostId)this.state.hostId=id;this.say(id,'Welcome home! E opens doors and interacts. Your phone has jobs, contacts and the map.');return p;
   }
   setOnline(id:string,online:boolean){
     const p=this.state.players[id];if(!p)return;p.online=online;
     if(online){if(p.suspendedAt!==undefined){const elapsed=this.state.minutes-p.suspendedAt;if(p.rentDue)p.rentDue+=elapsed;if(p.jailUntil>p.suspendedAt)p.jailUntil+=elapsed;if(p.hospitalUntil>p.suspendedAt)p.hospitalUntil+=elapsed;if(p.taskUntil)p.taskUntil+=elapsed;if(p.workStarted)p.workStarted+=elapsed;employmentResumed(this.state,p,this.employmentHooks());delete p.suspendedAt;}syncWorkOutfit(p,this.state.minutes);p.activity=p.jailUntil>this.state.minutes?'In police custody':p.hospitalUntil>this.state.minutes?'Hospital recovery':'Back in the mohalla';}
     else {if(p.taxiRideId&&!p.ridingVehicleId)this.taxis.command(p,{type:'taxiCancel'});p.suspendedAt??=this.state.minutes;this.inputs.delete(id);this.goals.delete(id);this.underworld.cancelAttempt(id);this.endConversationPanel(id);}
+    if(online)this.restorePosition(p);
   }
   tick(realSeconds:number){
     if(!Number.isFinite(realSeconds)||realSeconds<=0||!Object.values(this.state.players).some(p=>p.online))return;
@@ -228,9 +305,12 @@ export class Simulation {
       this.needs(a,gm);
       if(a.emoteUntil&&this.state.minutes>=a.emoteUntil){delete a.emoteUntil;if(a.activity.startsWith('emote:'))a.activity='Standing';}
       if(a.hospitalUntil>0&&this.state.minutes>=a.hospitalUntil){a.hospitalUntil=0;a.needs.health=Math.max(a.needs.health,75);a.activity='Discharged from hospital';this.goals.delete(a.id);}
-      if(a.jailUntil>0&&this.state.minutes>=a.jailUntil){a.jailUntil=0;a.wanted=0;a.zone='town';Object.assign(a,building('police')!.door);a.activity='Released from custody';this.goals.delete(a.id);}
+      if(a.jailUntil>0&&this.state.minutes>=a.jailUntil){a.jailUntil=0;a.wanted=0;a.zone='town';Object.assign(a,building('police')!.door);a.activity='Released from custody';this.goals.delete(a.id);this.inputs.delete(a.id);}
       const input=this.inputs.get(a.id);
-      if(input){input.ttl-=dt;if(input.ttl<=0)this.inputs.delete(a.id);else if(!a.jailUntil&&!a.hospitalUntil&&a.needs.health>5&&(a.intoxication?.blackoutUntil||0)<=this.state.minutes)this.move(a,input.dx,input.dy,dt*speed,input.run);}
+      if(input){input.ttl-=dt;if(input.ttl<=0)this.inputs.delete(a.id);else if((!a.jailUntil||a.zone==='police')&&!a.hospitalUntil&&a.needs.health>5&&(a.intoxication?.blackoutUntil||0)<=this.state.minutes)this.move(a,input.dx,input.dy,dt*speed,input.run);}
+      if(a.taskUntil){const recovery=this.workRecoveryProblem(a),duty=shiftAt(a,a.workStarted??a.taskUntil-12);
+        if(recovery)this.cancelWork(a,recovery);
+        else if(!duty||this.state.minutes>duty.end+1e-6||this.state.minutes>=duty.end-1e-6&&a.taskUntil>duty.end+1e-6)this.cancelWork(a,'Your scheduled shift ended before this task could finish.');}
       if(a.taskUntil){const station=this.props(a.zone).find(prop=>prop.id===a.taskStationId),target=a.taskTargetId?(a.role==='paramedic'?this.actor(a.taskTargetId):this.state.incidents.find(i=>i.id===a.taskTargetId)):undefined;
         if(a.taskZone&&a.zone!==a.taskZone||a.taskStationId&&(!station||propDistance(a,station)>3)||a.taskTargetId&&(!target||target.zone!==a.zone||distance(a,target)>(a.role==='paramedic'?4:5))){employmentTaskFailed(this.state,a);delete a.taskUntil;delete a.workStarted;delete a.taskZone;delete a.taskStationId;delete a.taskTargetId;a.taskProgress=0;a.activity='Work task cancelled';this.say(a.id,'Task cancelled: stay beside your workstation or field target until it is complete.');}}
       if(a.taskUntil){a.taskProgress=clamp((1-(a.taskUntil-this.state.minutes)/12)*100);if(this.state.minutes>=a.taskUntil)this.finishWork(a);}
@@ -239,13 +319,15 @@ export class Simulation {
     }
     this.brainTime+=gm;if(this.brainTime>=2){this.brainTime=0;for(const n of Object.values(this.state.npcs))this.think(n as RichActor);this.appointments();}
     this.economyTime+=gm;if(this.economyTime>=15){this.economyTime=0;this.economy();}
+    this.relationships.tick();
     this.restaurant.tick(gm);
-    this.taxis.tick(gm); if(!this.state.townLife)this.state.townLife={animals:createAnimals()}; const _d=Math.floor(this.state.minutes/1440); this.state.townLife.weather=weatherForDay(_d); this.state.townLife.event=townEventForDay(_d); tickAnimals(this.state.townLife.animals,1); this.state.townLife.news=townNews(_d,[]);
+    this.taxis.tick(gm); if(!this.state.townLife)this.state.townLife={animals:createAnimals()}; const _d=Math.floor(this.state.minutes/1440); this.state.townLife.weather=weatherForDay(_d); this.state.townLife.event=townEventForDay(_d); tickAnimals(this.state.townLife.animals,1); this.state.townLife.news=townNews(_d,[]); if(!this.state.communityAid)this.state.communityAid=createCommunityAid();
     this.drivingConsequences();
     this.underworld.tick(gm);
     this.gangs.tick(gm);this.gangCombat.tick(gm);
     employmentTick(this.state,gm,this.employmentHooks());
     rentalTick(this.state);workplaceMessagesTick(this.state);
+    for(const a of this.actors())if(a.needs.health<=25&&!a.hospitalUntil&&!a.jailUntil)this.injure(a,0,'critical illness');
     this.incidents(gm);this.animals(gm);this.traffic(gm);
     for(const[id,r]of this.pendingAffection)if(r.until<this.state.minutes)this.pendingAffection.delete(id);
   }
@@ -261,16 +343,18 @@ export class Simulation {
     if(a.following&&!a.deliveryReturn&&!npcNeedsRecovery(a)){const target=this.actor(a.following);if(target&&target.online!==false&&(!a.followUntil||a.followUntil>this.state.minutes)&&!this.activeShift(a)){this.setGoal(a,target.zone,target,'Following '+target.name);}else{delete a.following;delete a.followUntil;this.goals.delete(a.id);}}
   }
   private move(a:Actor,dx:number,dy:number,gm:number,run=false){
-    if(a.ridingVehicleId||(a.intoxication?.blackoutUntil||0)>this.state.minutes)return;
+    if(a.medicalIncidentId||a.ridingVehicleId||(a.intoxication?.blackoutUntil||0)>this.state.minutes)return;
     const len=Math.hypot(dx,dy);if(!len)return;dx/=Math.max(1,len);dy/=Math.max(1,len);const vehicle=this.state.vehicles.find(v=>v.id===a.vehicle);const speed=movementSpeed(a,vehicle,run);
     ({dx,dy}=impairedDirection(a,dx,dy,this.state.minutes));
     if(vehicle&&(vehicle.fuel<=0||vehicle.health<5)){this.say(a.id,'Vehicle needs fuel or repairs.');return;}
     const origin={x:a.x,y:a.y};
     const mx=dx*speed*gm,my=dy*speed*gm;
     const steps=Math.max(1,Math.ceil(Math.hypot(mx,my)/.3));
+    const jailed=a.jailUntil>this.state.minutes;
+    const open=(x:number,y:number)=>isOpen(a.zone,x,y,this.props(a.zone))&&(!jailed||a.zone==='police'&&isOpenHoldingCell(x,y,this.props('police')));
     for(let i=0;i<steps;i++){
-      if(isOpen(a.zone,a.x+mx/steps,a.y,this.props(a.zone)))a.x+=mx/steps;
-      if(isOpen(a.zone,a.x,a.y+my/steps,this.props(a.zone)))a.y+=my/steps;
+      if(open(a.x+mx/steps,a.y))a.x+=mx/steps;
+      if(open(a.x,a.y+my/steps))a.y+=my/steps;
     }
     a.facing=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';a.activity=vehicle?'Driving '+vehicle.name:run&&a.needs.energy>=12?'Running':'Walking';
     if(vehicle){recordDeliveryDrive(a,vehicle,distance(origin,a));vehicle.x=a.x;vehicle.y=a.y;vehicle.facing=a.facing;vehicle.fuel=clamp(vehicle.fuel-gm*.025);if(alcoholLevel(a)>=45&&distance(origin,a)<.01)this.vehicleImpact(a,vehicle,'obstacle',undefined);}
@@ -353,10 +437,15 @@ export class Simulation {
       const driving=vehicle&&a.vehicle===vehicle.id&&vehicle.driver===a.id;
       const available=vehicle&&!a.vehicle&&!vehicle.driver&&vehicle.zone==='town'&&vehicle.fuel>0&&vehicle.health>=5;
       if(vehicle&&(driving||available&&(required||distance(a,local)>20&&distance(a,vehicle)<distance(a,local)*.7))){
-        const parking=chooseParkingSpot(this.state,g.zone==='town'?g.point:g.zone,vehicle.id);
+        const incident=this.state.incidents.find(i=>i.responderId===a.id&&i.vehicleId===a.vehicle&&i.status==='responding'&&i.kind==='injury'&&g.activity==='Responding to medical call');
+        const target=g.zone==='town'?g.point:g.zone;
+        const parking=incident
+          ?chooseEmergencyStop(this.state,target,vehicle.id)??chooseParkingSpot(this.state,target,vehicle.id)
+          :chooseParkingSpot(this.state,target,vehicle.id);
         const leg=parking&&vehicle.fuel>0&&vehicle.health>=5?this.commuterDriveLeg(vehicle,parking):undefined;
         const path=driving?leg?.path:leg?findPath('town',a,vehicle):undefined;
         if(parking&&leg&&path?.length){vehicle.parkingTarget=parking;g.commute={vehicleId:vehicle.id,stage:driving?leg.stage:'collect',parking};return path;}
+        if(driving&&this.state.incidents.some(i=>i.responderId===a.id&&i.status==='transporting'))return [];
         if(driving)this.leaveCommuterCar(a);
       }
       if(vehicle&&!vehicle.driver)delete vehicle.parkingTarget;
@@ -388,6 +477,7 @@ export class Simulation {
     this.goals.delete(a.id);this.failedRoutes.set(a.id,{key:`${a.zone}>${g.key}`,until:this.state.minutes+10});a.activity='Waiting for a clear route';
   }
   private followGoal(a:Actor,g:Goal,gm:number){
+    if(a.medicalIncidentId)return;
     if(a.needs.health<6&&!a.hospitalUntil)return;
     if(g.commute){
       const v=this.state.vehicles.find(v=>v.id===g.commute!.vehicleId);
@@ -453,6 +543,7 @@ export class Simulation {
   /** Shared households stagger home days so one laptop has one worker per day. */
   private npcHomeWorkDay(a:Actor):boolean{
     if(a.job!=='Software developer'||!this.props(a.home).some(prop=>prop.kind==='desk'))return false;
+    if(!homeDesk(this.state,a,false))return false;
     const status=remoteWorkStatus(a,this.state.minutes);
     if(!status.today&&status.remaining<=0)return false;
     if(status.today)return true;
@@ -466,50 +557,48 @@ export class Simulation {
     return days.includes(weekday);
   }
   private npcAtHomeLaptop(a:Actor):boolean{
+    const desk=homeDesk(this.state,a,false);
     return a.job==='Software developer'&&a.zone===a.home&&!a.vehicle&&a.activity==='Coding at home laptop'
-      &&!this.goals.has(a.id)&&this.props(a.home).some(prop=>prop.kind==='desk'&&propDistance(a,prop)<=2.5);
+      &&!this.goals.has(a.id)&&!!desk&&propDistance(a,desk)<=2.5;
   }
   private npcOnDuty(a:Actor):boolean{
     if(a.urgentNeed||!this.activeShift(a)||a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes||a.needs.health<15||alcoholLevel(a)>=45)return false;
-    const activity=this.goals.get(a.id)?.activity||a.activity;
+    const activity=a.activity;
     if(taxiOnDuty(this.state,a))return true;
     if(this.state.incidents.some(incident=>incident.responderId===a.id&&!['resolved','treated','extinguished'].includes(incident.status)))return true;
     if(a.job==='Food delivery rider'&&(a.deliveryReturn||this.state.foodOrders?.some(order=>order.courierId===a.id&&['queued','preparing','delivering'].includes(order.status))))return true;
     if(a.job==='Police officer'&&/Patrolling|Pursuing|Investigating|Collecting patrol car|Returning to duty/i.test(activity))return true;
     if(a.job==='Courier'&&/Delivering fresh shop supplies|Sorting delivery parcels/i.test(activity))return true;
     if(this.npcAtHomeLaptop(a)&&isRemoteWorkDay(a,this.state.minutes)&&this.npcHomeWorkDay(a))return true;
-    return a.zone===a.workplace&&!/Sleeping|Eating|Cooking a meal|Going to a table|Sitting at table|Waiting.*meal delivery|Buying food|Buying groceries|Drinking|Showering|Relaxing|Meeting|Talking with/i.test(activity);
+    if(a.zone==='cafe'&&!a.vehicle&&this.state.dineInOrders?.some(order=>order.waiterId===a.id&&['seated','ready','serving'].includes(order.status))
+      &&/Taking a table food order|Collecting a plated restaurant meal|Serving .* at the table/.test(activity))return true;
+    if(a.target||this.goals.has(a.id)||a.vehicle||/Walking|Driving|Waiting|Sleeping|Eating|Cooking a meal|Going to a table|Sitting at table|Buying|Drinking|Showering|Relaxing|Meeting|Talking with/i.test(activity))return false;
+    if(a.zone!==a.workplace)return false;
+    const kind=a.job==='Restaurant chef'?'stove':['Software developer','Office manager','Banker','Doctor'].includes(a.job)?'desk':a.job==='Nurse'||a.job==='Paramedic'?'medical':['Firefighter','Mechanic','Electrician','Cleaner','Courier'].includes(a.job)?'workbench':a.job==='DJ'?'dj':'counter';
+    const props=this.props(a.zone);
+    return props.some(p=>{
+      if(p.kind!==kind||propDistance(a,p)>2.5)return false;
+      // Workers stand on either side of solid counters. Verify an adjacent
+      // point on their own side instead of tracing through the workstation.
+      const x=clamp(a.x,p.x+.15,p.x+(p.w||1)-.15),y=clamp(a.y,p.y+.15,p.y+(p.h||1)-.15);
+      const edges=[{x,y:p.y-.65},{x,y:p.y+(p.h||1)+.65},{x:p.x-.65,y},{x:p.x+(p.w||1)+.65,y}];
+      return edges.some(point=>distance(a,point)<=3&&isOpen(a.zone,point.x,point.y,props)&&lineOfSight(a.zone,a,point,props));
+    });
   }
   private npcIncome(a:Actor,minutes:number){
     if(a.gangResident)return;
-    const day=Math.floor(this.state.minutes/1440);
-    if(a.job==='Unemployed'){
-      if((a.lastSupportDay??-1)<day){(()=>{const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());payUnemployedSupport(aid,day,a);a.cash-=400;this.transaction(a,400,'Daily unemployment support')})();a.lastSupportDay=day;}
-      return;
-    }
+    homeActivityTick(this.state,a,minutes,(actor,amount,reason,kind)=>this.transaction(actor,amount,reason,kind));
+    npcCareerTick(this.state,a,minutes,this.npcOnDuty(a),(actor,amount,reason,kind)=>this.transaction(actor,amount,reason,kind));
+    if(a.job==='Unemployed')return;
     // Home days are recorded only after arriving at a real laptop on duty.
     // The morning route, meals and urgent needs never reserve or earn a day.
     if(!a.urgentNeed&&a.needs.health>=15&&!(a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes)
       &&this.npcAtHomeLaptop(a)&&this.activeShift(a)&&this.npcHomeWorkDay(a)){
       beginRemoteWorkDay(a,this.state.minutes);verifyRemoteWorkDay(a,this.state.minutes);
     }
-    if(!this.npcOnDuty(a))return;
-    const shift=shiftAt(a,this.state.minutes);if(!shift)return;
-    // An overnight shift belongs to the day it began, including after reload.
-    const shiftDay=shift.day;
-    if((a.lastPaidDay??-1)>=shiftDay)return;
-    if(!a.npcWork||a.npcWork.day!==shiftDay)a.npcWork={day:shiftDay,minutes:0};
-    // Two actual hours (one quarter of shorter shifts) qualifies for daily pay.
-    // Breaks and commutes used to prevent many residents reaching four hours;
-    // delivery routes and emergency response are paid work too.
-    const required=Math.min(120,Math.max(15,(shift.end-shift.start)/4));
-    a.npcWork.minutes=Math.min(required,Math.max(0,Number.isFinite(a.npcWork.minutes)?a.npcWork.minutes:0)+minutes);
-    if(a.npcWork.minutes<required)return;
-    const salary=a.salary??430;
-    if(!Number.isFinite(salary)||salary<=0)return;
-    (()=>{const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());const gross=Math.round(salary*1.5);const net=paySalaryThroughAid(aid,day,a,gross);a.cash-=net;this.transaction(a,net,'Daily wages');reviewCommunityAid(aid,day,20000)})();a.lastPaidDay=shiftDay;
   }
   private anchor(a:Actor,kind:string,zone=a.zone):Point{
+    if(kind==='desk'&&zone===a.home){const desk=homeDesk(this.state,a);if(desk)return standAt(zone,{x:desk.x+.5,y:desk.y+(desk.h||1)+.7},this.props(zone));}
     if(kind==='bed'){
       const bed=assignedBed(a,this.props(zone),this.actors());
       if(bed){a.sleepBedId=bed.id;return bedFoot(bed);}
@@ -564,13 +653,23 @@ export class Simulation {
     return true;
   }
   private think(a:RichActor){
+    if(a.medicalIncidentId)return;
     if(this.taxis.think(a))return;
     if((a.intoxication?.blackoutUntil||0)>this.state.minutes)return;
     if(!npcNeedsRecovery(a)&&this.conversationHeld(a))return;
-    if(a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes||a.needs.health<6)return;
+    if(a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes||a.needs.health<=25)return;
+    if(this.state.policeTeams?.some(t=>t.officerIds.includes(a.id)))return;
     if(this.state.incidents.some(i=>i.responderId===a.id&&!['resolved','treated','extinguished'].includes(i.status)))return;
     if(this.state.incidents.some(i=>i.status==='gang'&&(i.actorId===a.id||i.suspectId===a.id)))return;
     if(a.deliveryReturn&&a.needs.health<20){this.injure(a,0,'unfit to continue riding');return;}
+    // Colleagues start with similar needs. Rotate an early hygiene break before
+    // office or nightlife staff all reach the emergency threshold together.
+    if((a.workplace==='office'||nightlifeVenue(a.workplace))&&!a.urgentNeed&&this.activeShift(a)&&a.needs.hygiene>=20){
+      const peers=Object.values(this.state.npcs).filter(n=>n.workplace===a.workplace).sort((left,right)=>left.id.localeCompare(right.id));
+      const rank=Math.max(0,peers.indexOf(a));
+      const counterCovered=!nightlifeVenue(a.workplace)||!canServeDrinks(a,a.workplace,this.state.minutes)||peers.some(n=>n.id!==a.id&&canServeDrinks(n,a.workplace,this.state.minutes));
+      if(a.needs.hygiene<40+rank*5&&counterCovered&&!peers.some(n=>n.urgentNeed?.kind==='hygiene')){this.interruptGoal(a,true);a.urgentNeed={kind:'hygiene',startedAt:this.state.minutes};}
+    }
     if(this.recoverNpcNeed(a))return;
     if(this.gangCombat.busy(a)||this.gangCombat.flee(a))return;
     if((a.engagedUntil||0)>this.state.minutes)return;
@@ -578,28 +677,33 @@ export class Simulation {
     const meeting=this.state.appointments.find(v=>v.npcId===a.id&&['scheduled','arrived'].includes(v.status)&&this.state.minutes>=v.at-60&&this.state.minutes<=v.at+90);
     if(meeting&&!this.activeShift(a)){const b=building(meeting.buildingId);if(b)this.setGoal(a,b.id,{x:12,y:13},`Meeting ${this.actor(meeting.playerId)?.name||'a friend'}`);return;}
     if(a.following)return;
+    if(this.relationships.dateFor(a))return;
     if(a.leisure&&this.nightlife.think(a))return;
     if(a.leisureReturnUntil&&a.leisureReturnUntil>this.state.minutes&&!this.activeShift(a,this.state.minutes,40)){
       if(a.zone!==a.home){this.setGoal(a,a.home,building(a.home)!.interior.spawn,'Walking home after drinks');return;}
       delete a.leisureReturnUntil;
     }
+    if(homeActivityThink(this.state,a,(actor,zone,point,activity)=>this.setGoal(actor,zone,point,activity),this.activeShift(a,this.state.minutes,40)))return;
     const m=mod(this.state.minutes,1440);
     const restWindow=npcRestWindow(a,this.state.minutes,this.npcIndex(a.id));
+    if(this.relationships.dateFor(a))return;
     if(!a.leisureReturnUntil&&this.nightlife.think(a))return;
     const officeDuty=a.workplace==='office'&&this.activeShift(a);
-    if(officeDuty){
-      const colleagues=Object.values(this.state.npcs).filter(n=>n.workplace==='office').sort((left,right)=>left.id.localeCompare(right.id));
-      const lunchStart=Math.floor(this.state.minutes/1440)*1440+720+Math.max(0,colleagues.indexOf(a))*15;
-      const slot=Math.floor(this.state.minutes/1440)*3+1;
+    const packedMealDuty=officeDuty||!!nightlifeVenue(a.workplace)&&this.activeShift(a);
+    if(this.restaurant.schedule(a,restWindow))return;
+    if(packedMealDuty){
+      const colleagues=Object.values(this.state.npcs).filter(n=>n.workplace===a.workplace).sort((left,right)=>left.id.localeCompare(right.id));
+      const duty=shiftAt(a,this.state.minutes)!;
+      const lunchStart=duty.start+180+Math.max(0,colleagues.indexOf(a))*20;
+      const slot=duty.day*3+(officeDuty?1:2);
       if(a.mealSlot!==slot&&this.state.minutes>=lunchStart&&this.state.minutes<lunchStart+15){
         this.interruptGoal(a);const snack=foodKeys.find(k=>(SHOP_ITEMS[k]?.hunger||0)>20&&a.inventory[k]>0);
         if(snack||a.inventory.groceries>0)this.eat(a,snack||'groceries');
-        else if(a.cash>=25){this.transaction(a,-25,'Packed workplace lunch');a.needs.hunger=clamp(a.needs.hunger+45);}
+        else if(npcPurchaseFunds(this.state,a)>=25){this.transaction(a,-25,'Packed workplace lunch');a.needs.hunger=clamp(a.needs.hunger+45);}
         a.mealSlot=slot;a.diningUntil=lunchStart+15;
       }
       if(a.mealSlot===slot&&(a.diningUntil||0)>this.state.minutes){a.activity='Eating a packed lunch';return;}
     }
-    if(!officeDuty&&this.restaurant.schedule(a,restWindow))return;
     if(a.needs.hunger<35){
       const snack=foodKeys.find(k=>a.inventory[k]>0);if(snack){this.interruptGoal(a);this.eat(a,snack);return;}
       if(this.activeShift(a)&&a.inventory.groceries>0){this.interruptGoal(a);this.eat(a,'groceries');return;}
@@ -634,7 +738,7 @@ export class Simulation {
   }
   private npcMeal(a:Actor){this.restaurant.serve(a);}
   private npcGroceries(a:Actor){
-    const stock=this.state.stock.grocer;if(a.zone!=='grocer'||stock.groceries<=0)return;const count=Math.min(1,stock.groceries,Math.floor(a.cash/110));if(count<1){a.inventory.groceries=(a.inventory.groceries||0)+4;a.debt=(a.debt||0)+110;}else{stock.groceries-=count;this.transaction(a,-count*110,'Household grocery shopping');a.inventory.groceries=(a.inventory.groceries||0)+count*4;}a.activity='Bought groceries for home';
+    const stock=this.state.stock.grocer;if(a.zone!=='grocer'||stock.groceries<=0)return;const count=Math.min(1,stock.groceries,Math.floor(npcPurchaseFunds(this.state,a)/110));if(count<1){a.inventory.groceries=(a.inventory.groceries||0)+4;a.debt=(a.debt||0)+110;}else{stock.groceries-=count;this.transaction(a,-count*110,'Household grocery shopping');a.inventory.groceries=(a.inventory.groceries||0)+count*4;}a.activity='Bought groceries for home';
   }
   private eat(a:Actor,item?:string):string{
     const key=item||foodKeys.find(k=>a.inventory[k]>0)||(a.inventory.groceries>0?'groceries':'');
@@ -687,11 +791,33 @@ export class Simulation {
     if(travel>0&&this.activeShift(npc,at-travel))return `${npc.name} cannot leave work early enough to reach that meeting. Choose a later time.`;
     this.state.appointments.push({id:uid('meet'),npcId:npc.id,playerId:p.id,buildingId:bid,at,status:'scheduled'});this.remember(npc,p.id,`Agreed to meet at ${b.name}, game minute ${Math.round(at)}.`);return `Yes, let's meet at ${b.name} at ${String(Math.floor(mod(at,1440)/60)).padStart(2,'0')}:${String(Math.floor(mod(at,60))).padStart(2,'0')}. I've saved it.`;
   }
+  /** Confirm only durable state changes, rather than interpreting human-readable notices. */
+  commandResult(playerId:string,c:AcknowledgedCommand,requestId:string):CommandResult {
+    const orders = c.type === 'foodOrder' ? new Set(this.state.foodOrders?.filter(order=>order.customerId===playerId).map(order=>order.id)) : undefined;
+    const email = c.type === 'workEmailReply' ? this.state.workEmails?.find(entry=>entry.playerId===playerId&&entry.id===c.emailId) : undefined;
+    const replies = email?.replies?.filter(reply=>reply.from==='player').length || 0;
+    const socialBefore=JSON.stringify([this.state.invitations,this.state.dates,this.state.households,this.state.jointAccounts,this.state.players[playerId]?.relationships,this.state.npcs[String(c.npcId)]?.relationships]);
+    const oldReceipt=this.state.socialCommandReceipts?.find(r=>r.actorId===playerId&&r.requestId===requestId);
+    const text = oldReceipt?.text??this.command(playerId,{...c,requestId});
+    const socialChanged=socialBefore!==JSON.stringify([this.state.invitations,this.state.dates,this.state.households,this.state.jointAccounts,this.state.players[playerId]?.relationships,this.state.npcs[String(c.npcId)]?.relationships]);
+    const invitation=c.type==='invitationRespond'?this.state.invitations?.find(i=>i.id===c.invitationId&&i.toId===playerId):undefined;
+    const proposed=this.state.invitations?.at(-1);
+    const socialOk=c.type==='invitationRespond'?!!invitation&&invitation.status===(c.accept===true?'accepted':'declined'):c.type==='relationship'&&['flirt','breakup','talk','greet'].includes(String(c.action))?socialChanged:c.type==='relationship'||c.type==='financialSharing'&&c.action!=='end'?socialChanged&&!!proposed&&['accepted','pending'].includes(proposed.status):socialChanged;
+    const ok = c.type==='emergencyCall'? !!this.state.emergencyCalls?.some(call=>call.callerId===playerId&&call.service===c.service&&call.status!=='resolved') : c.type === 'foodOrder'
+      ? !!this.state.foodOrders?.some(order=>order.customerId===playerId&&!orders!.has(order.id))
+      : c.type==='workEmailReply'?!!email && (email.replies?.filter(reply=>reply.from==='player').length || 0)>replies
+      : oldReceipt?oldReceipt.ok??true:socialOk;
+    if(c.type==='relationship'&&requestId&&!oldReceipt)(this.state.socialCommandReceipts||=[]).push({actorId:playerId,requestId,text:text||''});
+    const receipt=this.state.socialCommandReceipts?.find(r=>r.actorId===playerId&&r.requestId===requestId);if(receipt)receipt.ok=ok;
+    return {type:'commandResult',requestId,ok,...(text?{text}:{})};
+  }
   command(playerId:string,c:Command):string|undefined{
     const p=this.state.players[playerId] as RichActor;if(!p||!p.online)return 'Join the town first.';
     const str=(key:string)=>typeof c[key]==='string'?String(c[key]).slice(0,500):'';
     const num=(key:string,fallback=0)=>typeof c[key]==='number'&&Number.isFinite(c[key])?Number(c[key]):fallback;
     const npcId=str('npcId')||str('targetId'),target=this.actor(npcId);
+    if(c.type==='emergencyCall')return this.emergencyCall(p,c);
+    if(p.medicalIncidentId&&!['time','contact','playerMessage','workEmailReply','payBill'].includes(c.type))return 'The medic is taking you to hospital. Stay with the ambulance crew.';
     if((p.intoxication?.blackoutUntil||0)>this.state.minutes&&!['time','playerMessage','contact'].includes(c.type))return 'You are recovering from an alcohol blackout. Medical help is on its way.';
     if(c.type==='move'){if(p.ridingVehicleId)return 'You are a passenger. Request a safe stop in Travel.';this.inputs.set(p.id,{dx:clamp(num('dx'),-1,1),dy:clamp(num('dy'),-1,1),ttl:.3,run:c.run===true});if(num('dx')||num('dy')){this.underworld.cancelAttempt(p.id);this.restaurant.leaveTable(p);this.goals.delete(p.id);if(p.activity.startsWith('emote:')){delete p.emoteUntil;p.activity='Standing';}if(p.activity==='Sleeping')p.activity='Awake';}return;}
     if(c.type==='time'){
@@ -703,6 +829,7 @@ export class Simulation {
     const gangCleanup=c.type==='gangLeave'||c.type==='gangJob'&&c.action==='cancel';
     if(p.ridingVehicleId&&!gangCleanup&&!['taxiStop','taxiCancel','contact','playerMessage','workEmailReply','payBill'].includes(c.type))return 'You are a passenger. Request a safe stop in Travel.';
     const taxiResult=this.taxis.command(p,c);if(taxiResult!==undefined)return taxiResult;
+    const socialResult=this.relationships.command(p,c);if(socialResult!==undefined)return socialResult;
     const nightlifeResult=this.nightlife.command(p,c);if(nightlifeResult!==undefined)return nightlifeResult;
     const underworldResult=this.underworld.command(p,c);if(underworldResult!==undefined)return underworldResult;
     const gangResult=this.gangs.command(p,c);if(gangResult!==undefined)return gangResult;
@@ -733,7 +860,10 @@ export class Simulation {
       case 'exit':{
         if(p.zone.startsWith('gang_'))return this.gangs.command(p,{type:'gangGate',action:'leave'});
         if(p.zone==='tailor'&&p.underworldAccess)return this.underworld.command(p,{type:'underworldGate',action:'leave'});
-        const b=building(p.zone);if(!b)return; if(distance(p,b.interior.spawn)>4)return 'Walk to the south exit first.';delete p.underworldAccess;p.zone='town';Object.assign(p,b.door);p.activity='Walking';this.goals.delete(p.id);return `Outside ${b.name}.`;
+        const b=building(p.zone);if(!b)return;
+        const exitProp=this.props(p.zone).find(v=>v.id.endsWith(':exit'));
+        if(p.y<=b.interior.height-3.5&&distance(p,b.interior.spawn)>4&&(!exitProp||propDistance(p,exitProp)>4))return 'Walk to the south exit first.';
+        delete p.underworldAccess;p.zone='town';Object.assign(p,b.door);p.activity='Walking';this.goals.delete(p.id);return `Outside ${b.name}.`;
       }
       case 'interact':{
         const prop=this.props(p.zone).find(v=>v.id===str('propId'));if(!prop)return 'Select a nearby prop.';if(propDistance(p,prop)>2.5)return 'Move closer to the prop.';
@@ -799,7 +929,7 @@ export class Simulation {
         p.needs.hunger=Math.max(60,p.needs.hunger);p.needs.water=Math.max(60,p.needs.water);p.needs.health=Math.max(35,p.needs.health);p.inventory.groceries=Math.max(1,p.inventory.groceries||0);return 'Community support provided a basic meal, drinking water and essential care. Emergency jobs remain available.';
       }
       case 'contact':{
-        if(!target||target.id===p.id)return 'Choose a resident.';if(target.zone!==p.zone||distance(p,target)>4)return 'Meet them in person to exchange numbers.';
+        if(!target||target.id===p.id)return 'Choose a resident.';if(target.zone!==p.zone||distance(p,target)>CONTACT_DISTANCE)return 'Meet them in person to exchange numbers.';
         if(p.contacts.includes(target.id))return `You already have ${target.name} in Contacts.`;
         if(this.state.npcs[target.id]){const readiness=contactReadiness(this.relation(target,p.id));if(!readiness.ready)return `${target.name}: ${readiness.reason}`;}
         if(!p.contacts.includes(target.id))p.contacts.push(target.id);if(!target.contacts.includes(p.id))target.contacts.push(p.id);this.remember(target,p.id,'We exchanged phone numbers.');return `${target.name} added to Contacts. You can now message them.`;
@@ -811,24 +941,22 @@ export class Simulation {
         this.state.messages.push({id:uid('msg'),from:p.id,to:to.id,text:text.slice(0,1000),at:this.state.minutes,channel:'phone'});this.say(to.id,`${p.name}: ${text}`);return 'Message delivered.';
       }
       case 'acceptAffection':{
-        const r=this.pendingAffection.get(str('requestId'));if(!r||r.to!==p.id)return 'That invitation has expired.';this.pendingAffection.delete(str('requestId'));if(c.accept===false)return 'Invitation declined.';const other=this.actor(r.from);return other?this.performAffection(other,p,r.action):'Resident unavailable.';
+        return this.relationships.command(p,{...c,type:'invitationRespond',invitationId:str('invitationId')||str('requestId')});
       }
       case 'vehiclePurchase':return purchaseVehicle(this.state,p,str('modelId'));
       case 'businessPurchase':return purchaseRestaurant(this.state,p);
       case 'vehicle':return this.vehicle(p,str('vehicleId'));
       case 'crime':return this.crime(p,str('kind'),str('targetId'));
-      case 'surrender':{if(!p.wanted)return 'You are not wanted.';if(p.zone!=='police')return 'Visit the police station to surrender.';this.arrest(p);return 'You surrendered and your case has been processed.';}
+      case 'surrender':{if(!p.wanted)return 'You are not wanted.';if(p.zone!=='police')return 'Visit the police station to surrender.';if(p.needs.health<=25)return 'You need medical care before surrendering. Your case remains on file.';this.arrest(p);return 'You surrendered and your case has been processed.';}
       case 'furniture':return this.furniture(p,c);
       case 'pet':{
-        const pet=this.state.animals.find(v=>v.id===str('animalId'));if(!pet)return 'Choose a pet.';if(p.zone!==pet.zone||distance(p,pet)>3)return 'Move closer to the animal.';
-        if(pet.owner&&pet.owner!==p.id)return `${pet.name} already has a home.`;if(!pet.owner){pet.owner=p.id;pet.home={...building(p.home)!.door};pet.activity='Following '+p.name;return `${pet.name} is now your companion. Keep pet food in your inventory.`;}
-        if(p.inventory.petfood>0){p.inventory.petfood--;pet.hunger=100;p.needs.social=clamp(p.needs.social+15);pet.activity='Eating';return `${pet.name} enjoyed the food.`;}pet.activity='Playing';p.needs.social=clamp(p.needs.social+6);return `You spend some time with ${pet.name}. Buy pet food at Gupta Kirana.`;
+        return this.pets.interact(p,str('animalId'));
       }
       case 'gang':{
         return c.action==='leave'?this.gangs.command(p,{type:'gangLeave'}):'Meet a recruiter through Underworld, finish an introduction, and explicitly accept the gang career. Legacy robbery contracts are closed.';
       }
       case 'property':{
-        const bid=str('buildingId'),b=building(bid);if(!b||!['home','playerhome'].includes(b.kind))return 'Choose a residential home.';if(bid!=='playerhome'&&this.actors().some(a=>a.home===bid&&a.id!==p.id))return 'That home is occupied. Tulsi Courtyard Home is listed for sale.';if(p.cash+p.bank<25000)return 'A furnished home costs ₹25,000. Save through work or use your bank balance.';const bank=Math.min(p.bank,25000);p.bank-=bank;this.transaction(p,-(25000-bank),'Home purchase: '+b.name);p.home=bid;endRental(this.state,p);return `You now own ${bid==='playerhome'?'your Aangan apartment':b.name}.`;
+        const bid=str('buildingId'),b=building(bid);if(!b||!['home','playerhome'].includes(b.kind))return 'Choose a residential home.';if(ownsHome(p,bid))return 'You already own this home.';if(bid!=='playerhome'&&this.actors().some(a=>a.id!==p.id&&(a.home===bid||a.ownedHomes?.includes(bid))))return 'That home is occupied. Tulsi Courtyard Home is listed for sale.';if(p.cash+p.bank<25000)return 'A furnished home costs ₹25,000. Save through work or use your bank balance.';if(ownsHome(p,p.home)&&!p.ownedHomes?.includes(p.home))(p.ownedHomes||=[]).push(p.home);const bank=Math.min(p.bank,25000);p.bank-=bank;this.transaction(p,-(25000-bank),'Home purchase: '+b.name);(p.ownedHomes||=[]).push(bid);p.home=bid;endRental(this.state,p);return `You now own ${bid==='playerhome'?'your Aangan apartment':b.name}.`;
       }
       default:return 'Unknown action.';
     }
@@ -844,12 +972,14 @@ export class Simulation {
     const stock=this.state.stock[p.zone];if(!stock||stock[item]<quantity)return 'Not enough stock. Fresh deliveries arrive each morning.';
     const price=product.price*quantity;if(p.cash<price)return 'Not enough cash. Withdraw money at the bank or complete a work task.';
     stock[item]-=quantity;this.transaction(p,-price,`Purchased ${quantity} ${product.name}`);p.inventory[item]=(p.inventory[item]||0)+quantity*(item==='groceries'?4:1);
-    if(staff){this.transaction(staff,price*.1,'Customer sale');staff.activity='Serving '+p.name;this.remember(staff,p.id,`Served them ${product.name}.`);}
+    if(staff){this.transaction(staff,price*.1,'Customer sale','commission');staff.activity='Serving '+p.name;this.remember(staff,p.id,`Served them ${product.name}.`);}
     return `Bought ${quantity} ${product.name} for ₹${price}. ${product.hunger?'Use Eat to enjoy it.':''}`;
   }
   private startWork(p:RichActor,selectedStation?:Prop){
     const status=workplaceStatus(p,this.state);if(!status.ready)return status.reason;
     const job=CAREERS[p.role!],day=Math.floor(this.state.minutes/1440);
+    const station=selectedStation&&isWorkstation(p,selectedStation)?selectedStation:status.station;
+    if(p.role==='coder'&&p.zone===p.home&&(!station||!homeDesk(this.state,p,true,station.id)))return 'This home laptop is reserved. Use a free laptop desk.';
     if(p.role==='coder'&&p.zone===p.home&&beginRemoteWorkDay(p,this.state.minutes))remoteWorkEmail(this.state,p,'approved');
     if(p.workDay!==day){p.workDay=day;p.workCount=0;}
     if(status.action==='collect'){
@@ -857,18 +987,33 @@ export class Simulation {
       p.delivery=['grocer','cafe','pharmacy'][(day+(p.workCount||0))%3];
       return `Parcel collected. Deliver it inside ${building(p.delivery)?.name}, then hand it over at the counter.`;
     }
-    const station=selectedStation&&isWorkstation(p,selectedStation)?selectedStation:status.station;
     p.taskZone=p.zone;p.taskStationId=status.action==='field'?undefined:station?.id;p.taskTargetId=status.targetId;
     p.taskUntil=this.state.minutes+12;p.workStarted=this.state.minutes;p.taskProgress=0;
     p.activity=p.role==='coder'&&p.zone===p.home?'Coding at home laptop':status.action==='handoff'?'Handing over a delivery parcel':job.task;
     return `Task started: ${status.action==='handoff'?'Hand over the delivery parcel':job.task}. Stay beside your workstation or field target until the task is complete.`;
   }
+  private workRecoveryProblem(p:Actor):string|undefined {
+    if(p.needs.health<6||p.hospitalUntil>this.state.minutes||p.jailUntil>this.state.minutes)return 'Recover before continuing work.';
+    if((p.intoxication?.blackoutUntil||0)>this.state.minutes||alcoholLevel(p)>=45)return 'Sober up before continuing work.';
+    if(p.vehicle||p.ridingVehicleId)return 'Leave your vehicle before continuing work.';
+    if(p.needs.energy<3||p.needs.hunger<8||p.needs.water<8)return 'Eat, drink and rest before continuing work.';
+  }
+  private cancelWork(p:Actor,reason:string){
+    employmentTaskFailed(this.state,p);delete p.taskUntil;delete p.workStarted;delete p.taskZone;delete p.taskStationId;delete p.taskTargetId;
+    delete p.homeDeskId;
+    p.taskProgress=0;p.activity='Work task cancelled';this.say(p.id,'Task cancelled: '+reason);
+  }
   private finishWork(p:RichActor){
+    const duty=shiftAt(p,p.workStarted??this.state.minutes-12),completedAt=duty&&Math.abs(this.state.minutes-duty.end)<1e-6?duty.end-1e-6:this.state.minutes;
+    const recovery=this.workRecoveryProblem(p);
+    if(recovery||!duty||p.workDay!==duty.day||!employmentTaskCanComplete(this.state,p)){this.cancelWork(p,recovery||'Your scheduled shift ended before this task could finish.');return;}
     const targetId=p.taskTargetId;
     const homeTask=p.role==='coder'&&p.taskZone===p.home;
+    if(homeTask&&(!p.taskStationId||!homeDesk(this.state,p,false,p.taskStationId))){this.cancelWork(p,'Your home laptop is no longer available.');return;}
     delete p.taskUntil;delete p.workStarted;delete p.taskZone;delete p.taskStationId;delete p.taskTargetId;p.taskProgress=0;
+    delete p.homeDeskId;
     if(!p.role)return;const job=CAREERS[p.role];
-    if(homeTask&&(!isRemoteWorkDay(p,this.state.minutes)||!onShift(p,this.state.minutes)||p.workDay!==Math.floor(this.state.minutes/1440))){employmentTaskFailed(this.state,p);p.activity='Work task cancelled';this.say(p.id,'Home task cancelled: work from your approved home laptop during your scheduled shift.');return;}
+    if(homeTask&&(!isRemoteWorkDay(p,completedAt)||!onShift(p,completedAt))){employmentTaskFailed(this.state,p);p.activity='Work task cancelled';this.say(p.id,'Home task cancelled: work from your approved home laptop during your scheduled shift.');return;}
     if(p.zone!==job.buildingId&&!(homeTask&&p.zone===p.home)&&!['courier','police','paramedic','firefighter'].includes(p.role)){employmentTaskFailed(this.state,p);this.say(p.id,'Task cancelled because you left the workplace.');return;}
     if(p.role==='courier'){
       const vehicleProblem=deliveryVehicleProblem(this.state,p);if(vehicleProblem){employmentTaskFailed(this.state,p);this.say(p.id,'Task cancelled: '+vehicleProblem);return;}
@@ -878,7 +1023,7 @@ export class Simulation {
     }
     if(p.role==='paramedic'&&targetId){const victim=this.actor(targetId);if(victim&&victim.needs.health<35){victim.needs.health=clamp(victim.needs.health+25);this.injure(victim,0,'assisted medical call');}}
     if(p.role==='firefighter'&&targetId){const fire=this.state.incidents.find(i=>i.id===targetId);if(fire&&fire.status!=='extinguished')fire.progress+=20;}
-    p.workCount=(p.workCount||0)+1;const contracted=p.salary??employmentDailyPay(p.role),wage=Math.floor(p.workCount*contracted/6)-Math.floor((p.workCount-1)*contracted/6);this.transaction(p,wage,'Completed '+job.name+' task');const uniformBonus=employmentTaskCompleted(this.state,p,this.employmentHooks());p.needs.energy=clamp(p.needs.energy-5);p.needs.hunger=clamp(p.needs.hunger-3);p.inventory.completedOrders=(p.inventory.completedOrders||0)+1;p.activity='Task completed';
+    p.workCount=(p.workCount||0)+1;const contracted=p.salary??employmentDailyPay(p.role),wage=workUnitPay(contracted,p.workCount);this.transaction(p,wage,'Completed '+job.name+' task','work');const uniformBonus=employmentTaskCompleted(this.state,p,this.employmentHooks());p.needs.energy=clamp(p.needs.energy-5);p.needs.hunger=clamp(p.needs.hunger-3);p.inventory.completedOrders=(p.inventory.completedOrders||0)+1;p.activity='Task completed';
     if(p.role==='barista'){this.state.stock.cafe.ingredients=Math.max(0,this.state.stock.cafe.ingredients-1);this.state.stock.cafe.coffee++;}
     if(p.role==='mechanic'){for(const v of this.state.vehicles)if(distance(v,building('garage')!.door)<8){v.health=clamp(v.health+20);v.fuel=clamp(v.fuel+15);}}
     if(homeTask&&verifyRemoteWorkDay(p,this.state.minutes))remoteWorkEmail(this.state,p,'verified');
@@ -889,36 +1034,14 @@ export class Simulation {
     if(target.zone!==p.zone||distance(p,target)>4)return 'Meet in person for this interaction. Use phone chat for remote conversation.';
     if(target.jailUntil||target.hospitalUntil||target.needs.health<15)return `${target.name} is not available right now.`;
     if(['talk','greet'].includes(action)){if(!this.conversationProgress(p,target,'A friendly greeting',3))return 'Give the conversation a little time to develop. Talk about something new to get to know each other.';p.needs.social=clamp(p.needs.social+8);target.needs.social=clamp(target.needs.social+8);this.remember(target,p.id,'We stopped and had a friendly conversation.');return `You and ${target.name} share a friendly greeting.`;}
-    if(p.gender===target.gender)return 'This person prefers an opposite-sex romantic partner. You can still build a friendship.';
-    if(target.marriedTo&&target.marriedTo!==p.id)return `${target.name} is committed to their partner.`;
-    if(this.state.players[target.id]){
-      const previous=[...this.pendingAffection.entries()].find(([,v])=>v.from===target.id&&v.to===p.id&&v.action===action&&v.until>=this.state.minutes);
-      if(previous){this.pendingAffection.delete(previous[0]);return this.performAffection(p,target,action);}
-      const id=uid('consent');this.pendingAffection.set(id,{from:p.id,to:target.id,action,until:this.state.minutes+120});r.status=`invited:${action}`;this.say(target.id,`${p.name} invited you to ${action}. Choose the same action with them to accept, or ignore to decline.`);return `Invitation sent. ${target.name} must also choose ${action} to accept.`;
-    }
-    if(action==='flirt'){if(r.trust<35)return `${target.name} wants to know you better first.`;r.affection=clamp(r.affection+5);r.attraction=clamp(r.attraction+6);r.trust=clamp(r.trust+1);this.remember(target,p.id,'They flirted with me respectfully.');return `${target.name} smiles and flirts back. Keep building trust.`;}
-    if(action==='breakup'){r.status=own.status='ex-partner';r.affection=clamp(r.affection-35);if(target.marriedTo===p.id)delete target.marriedTo;if(p.marriedTo===target.id)delete p.marriedTo;this.remember(target,p.id,'We ended our relationship.');return 'The relationship has ended.';}
-    const thresholds:Record<string,[number,number]>={date:[50,25],kiss:[60,40],makeout:[75,60],marry:[90,85],cohabit:[80,65]};const need=thresholds[action];
-    if(!need)return 'Choose a relationship action.';if(r.trust<need[0]||r.affection<need[1])return `${target.name} is not comfortable with ${action} yet. Build trust and affection first.`;
-    return this.performAffection(p,target,action);
+    if(action==='flirt'){const eligible=socialEligibility(this.state,p,target,'dating');if(!eligible.ready)return eligible.reason;if(r.trust<35)return `${target.name} wants to know you better first.`;r.affection=clamp(r.affection+5);r.attraction=clamp(r.attraction+6);return 'A respectful flirt; further intimacy needs explicit consent.';}
+    if(action==='breakup')return this.relationships.breakup(p,target);
+    if(action==='marry')return 'Marriage is outside this relationship update.';
+    const kind=action==='outing'?'date':action;
+    if(!['dating','casual','kiss','makeout','private','date','cohabit','shareFinances'].includes(kind))return 'Choose a relationship invitation.';
+    return this.relationships.propose(p,target,kind as import('./types').InvitationKind);
   }
-  private performAffection(a:Actor,b:Actor,action:string){
-    if(a.zone!==b.zone||distance(a,b)>4||a.gender===b.gender)return 'Both partners must be present and compatible.';
-    let moving:Actor|undefined,home:string|undefined;
-    if(action==='cohabit'||action==='marry'){
-      moving=this.state.npcs[b.id]?b:this.state.npcs[a.id]?a:b;home=moving===b?a.home:b.home;
-      if(moving.home!==home){
-        const prospective=[...this.actors().filter(member=>member.id!==moving!.id),{...moving,home,sleepBedId:undefined}];
-        if(prospective.filter(member=>member.home===home).some(member=>!assignedBed(member,this.props(home!),prospective)))return `Add another unreserved bed at ${building(home)?.name||home} before moving in. Each household member needs an eligible bed.`;
-      }
-    }
-    const r=this.relation(a,b.id),s=this.relation(b,a.id);r.affection=clamp(r.affection+8);s.affection=clamp(s.affection+8);r.trust=clamp(r.trust+3);s.trust=clamp(s.trust+3);a.needs.social=clamp(a.needs.social+20);b.needs.social=clamp(b.needs.social+20);
-    if(action==='date')r.status=s.status='dating';
-    if(action==='marry'){a.marriedTo=b.id;b.marriedTo=a.id;r.status=s.status='married';}
-    if(moving&&home&&moving.home!==home){moving.home=home;delete moving.sleepBedId;this.goals.delete(moving.id);delete moving.target;delete moving.targetZone;}
-    a.activity=b.activity=action==='kiss'?'Sharing a kiss':action==='makeout'?'Sharing a close embrace':action==='date'?'Spending time together':action==='marry'?'Celebrating their wedding':'Making a home together';
-    this.remember(b,a.id,`We chose to ${action} together.`);this.remember(a,b.id,`We chose to ${action} together.`);return `${a.name} and ${b.name}: ${a.activity}.`;
-  }
+
   private treatment(p:Actor){
     if(p.zone!=='hospital')return 'Visit the hospital reception.';if(p.needs.health>=95)return 'You are healthy. No treatment is needed.';
     const fee=250;if(p.cash>=fee)this.transaction(p,-fee,'Hospital treatment');else p.debt=(p.debt||0)+fee;p.hospitalUntil=this.state.minutes+90;p.activity='Hospital recovery';Object.assign(p,standAt('hospital',{x:9,y:8},this.props('hospital')));return 'Treatment started. Hospital fee ₹250; unpaid care is added to debt.';
@@ -927,9 +1050,7 @@ export class Simulation {
     if(p.zone!=='town')return 'Vehicles can be used outdoors.';
     if(p.vehicle){const v=this.state.vehicles.find(v=>v.id===p.vehicle);if(v){delete v.driver;delete v.parkingTarget;}delete p.vehicle;let exit=standAt('town',{x:p.x+1.8,y:p.y});p.x=exit.x;p.y=exit.y;p.activity='Parked vehicle';return 'Vehicle parked.';}
     const v=this.state.vehicles.find(v=>v.id===id)||this.state.vehicles.filter(v=>!v.driver).sort((a,b)=>distance(a,p)-distance(b,p))[0];if(!v||distance(v,p)>3)return 'Move next to an unoccupied vehicle.';if(v.driver)return 'That vehicle is occupied.';
-    if(v.companyId&&assignedCompanyVehicle(this.state,p)?.id!==v.id)return 'This workplace vehicle is assigned to another employee.';
-    if(p.delivery&&v.id!==p.deliveryVehicleId)return 'Delivery jobs strictly require your assigned workplace vehicle.';
-    if(['ambulance','fireengine','police'].includes(v.kind)&&!['police','paramedic','firefighter'].includes(p.role||''))return 'Emergency vehicles require the relevant service job.';
+    if(!canDriveVehicle(this.state,p,v))return v.companyId&&assignedCompanyVehicle(this.state,p)?.id!==v.id?'This workplace vehicle is assigned to another employee.':p.delivery&&v.id!==p.deliveryVehicleId?'Delivery jobs strictly require your assigned workplace vehicle.':'Emergency vehicles require the relevant service job.';
     delete v.parking;delete v.parkingTarget;v.driver=p.id;p.vehicle=v.id;p.x=v.x;p.y=v.y;p.activity='Driving '+v.name;return `Driving ${v.name}. Use movement controls; interact again to park.`;
   }
   private visible(observer:Actor,target:Actor){
@@ -940,36 +1061,47 @@ export class Simulation {
     return lineOfSight(observer.zone,observer,target,this.props(observer.zone));
   }
   private canRespondToBurglary(observer:Actor){
-    return observer.job==='Police officer'&&observer.zone==='town'&&observer.needs.health>30&&!observer.hospitalUntil&&!observer.jailUntil&&!npcNeedsRecovery(observer);
+    return observer.zone==='town'&&this.capableOfficer(observer);
+  }
+  private capableOfficer(officer:Actor){return officer.job==='Police officer'&&officer.needs.health>30&&officer.jailUntil<=this.state.minutes&&officer.hospitalUntil<=this.state.minutes&&!npcNeedsRecovery(officer)&&alcoholLevel(officer)<20;}
+  private activeCrimeEvidence(incident:Incident,suspect:Actor){
+    if(incident.crimeKind?.startsWith('burglary'))return !!this.state.underworld?.attempts[suspect.id]&&this.state.underworld.attempts[suspect.id].crimeMemoryId===incident.crimeMemoryId;
+    if(/drug|gang contraband/.test(incident.crimeKind||''))return (suspect.inventory.gang_drugs||0)>0||suspect.gangMission?.kind==='lab'&&suspect.gangMission.progress>0;
+    return false;
   }
   private recordCrime(p:Actor,kind:string,targetId?:string){
     // The police and civilian witness pool is the saved resident roster only;
     // connected players and temporary visitors cannot create a police report.
     const witnesses=Object.values(this.state.npcs).filter(n=>n.id!==p.id&&this.visible(n,p));
-    const police=witnesses.filter(n=>n.job==='Police officer');const identified=police.length>0,localBurglary=kind.startsWith('burglary');
+    const police=witnesses.filter(n=>this.capableOfficer(n));const identified=police.length>0,localBurglary=kind.startsWith('burglary');
     for(const n of witnesses){this.remember(n,p.id,`I personally saw them commit ${kind}.`);this.relation(n,p.id).trust=clamp(this.relation(n,p.id).trust-25);}
-    if(identified){p.wanted=clamp(p.wanted+(kind.includes('assault')||kind.includes('gun')?2:1),1,5);this.news(`${p.name} wanted after ${kind}`,`Police personally witnessed ${p.name} near ${p.zone==='town'?'the street':building(p.zone)?.name}. Patrols are pursuing the suspect.`,p.id);}
+    const severity=this.crimeSeverity(kind);
+    if(identified){p.wanted=clamp(p.wanted+severity,1,5);this.news(`${p.name} wanted after ${kind}`,`Police personally witnessed ${p.name} near ${p.zone==='town'?'the street':building(p.zone)?.name}. Patrols are pursuing the suspect.`,p.id);}
     else if(!localBurglary&&(witnesses.length||['atm robbery','arson'].includes(kind))){this.news('Police investigate a local incident',`${kind} was reported near ${p.zone==='town'?'a town street':building(p.zone)?.name}. The suspect has not been identified.`);}
     const availableOfficer=(n:Actor)=>n.needs.health>30&&!n.hospitalUntil&&!n.jailUntil&&!npcNeedsRecovery(n)&&!this.gangCombat.busy(n)&&!this.state.incidents.some(i=>i.responderId===n.id&&!['resolved','treated','extinguished'].includes(i.status));
     const nearbyPolice=localBurglary&&p.zone==='town'?Object.values(this.state.npcs).filter(n=>this.canRespondToBurglary(n)&&distance(n,p)<=BURGLARY_NOTICE_RADIUS):[];
     const localOfficers=nearbyPolice.filter(availableOfficer);
     const responder=(police.filter(availableOfficer).length?police.filter(availableOfficer):localBurglary?localOfficers:[]).sort((a,b)=>distance(a,p)-distance(b,p))[0];
     const memoryId=uid('case');
-    const memory:CrimeMemory={id:memoryId,kind,at:this.state.minutes,identified,witnessIds:witnesses.map(n=>n.id)};
-    p.crimeMemory=[...(p.crimeMemory||[]),memory].slice(-80);
+    const memory:CrimeMemory={id:memoryId,kind,at:this.state.minutes,identified,witnessIds:witnesses.map(n=>n.id),wantedPoints:severity};
+    const history=[...(p.crimeMemory||[]),memory];
+    // Active evidence cannot disappear just because old personal history rolls over.
+    const active=history.filter(item=>item.identified&&item.resolvedAt===undefined),archive=history.filter(item=>!active.includes(item));
+    const archiveCount=Math.max(0,80-active.length);
+    p.crimeMemory=[...(archiveCount?archive.slice(-archiveCount):[]),...active].sort((a,b)=>a.at-b.at);
     // A burglary is a personal record until a real officer sees it or is
     // close enough to investigate. Do not create a town-wide dispatch for an
     // attempt no officer has encountered.
     if(localBurglary&&!identified&&!nearbyPolice.length)return false;
-    const old=this.state.incidents.find(i=>i.kind==='crime'&&i.suspectId===p.id&&i.status==='investigating'&&i.crimeKind===kind);
-    if(!old)this.state.incidents.push({id:uid('crime'),kind:'crime',x:p.x,y:p.y,zone:p.zone,status:identified?'pursuit':'investigating',suspectId:p.id,actorId:targetId,identified,responderId:responder?.id,crimeKind:kind,crimeMemoryId:memoryId,progress:0,at:this.state.minutes});
-    else {old.crimeMemoryId=memoryId;if(identified){old.identified=true;old.status='pursuit';if(responder)old.responderId=responder.id;}}
+    const prior=this.state.incidents.find(i=>i.kind==='crime'&&i.suspectId===p.id&&i.identified&&!['resolved','treated'].includes(i.status));
+    if(prior&&identified){prior.crimeKind=kind;prior.x=p.x;prior.y=p.y;prior.zone=p.zone;return true;}
+    this.state.incidents.push({id:uid('crime'),kind:'crime',x:p.x,y:p.y,zone:p.zone,status:identified?'pursuit':'investigating',suspectId:p.id,actorId:targetId,identified,responderId:responder?.id,crimeKind:kind,crimeMemoryId:memoryId,progress:0,at:this.state.minutes});
     return identified;
   }
   private reportObservedBurglaryAttempts(){
     for(const [suspectId,attempt] of Object.entries(this.state.underworld?.attempts||{})){
       const suspect=this.state.players[suspectId],memory=suspect?.crimeMemory?.find(row=>row.id===attempt.crimeMemoryId);
-      if(!suspect||suspect.online===false||!memory||suspect.zone!=='town')continue;
+      if(!suspect||suspect.online===false||!memory||memory.resolvedAt!==undefined||suspect.zone!=='town')continue;
       if(this.state.incidents.some(row=>row.kind==='crime'&&row.crimeMemoryId===memory.id&&!['resolved','treated','extinguished'].includes(row.status)))continue;
       const officers=Object.values(this.state.npcs).filter(actor=>this.canRespondToBurglary(actor)&&distance(actor,suspect)<=BURGLARY_NOTICE_RADIUS).sort((a,b)=>distance(a,suspect)-distance(b,suspect));
       if(!officers.length)continue;
@@ -987,11 +1119,11 @@ export class Simulation {
     }
   }
   private reacquireKnownWantedSuspects(availableOfficer:(actor:Actor)=>boolean){
-    for(const suspect of Object.values(this.state.players)){
-      if(suspect.online===false||suspect.wanted<1||this.state.incidents.some(row=>row.kind==='crime'&&row.suspectId===suspect.id&&row.identified&&!['resolved','treated','extinguished'].includes(row.status)))continue;
-      const memory=[...(suspect.crimeMemory||[])].reverse().find(row=>row.identified&&row.witnessIds.length>0);
+    for(const suspect of this.actors()){
+      if(suspect.online===false||suspect.jailUntil>this.state.minutes||suspect.hospitalUntil>this.state.minutes||suspect.wanted<1||this.state.incidents.some(row=>row.kind==='crime'&&row.suspectId===suspect.id&&row.identified&&!['resolved','treated','extinguished'].includes(row.status)))continue;
+      const memory=[...(suspect.crimeMemory||[])].reverse().find(row=>row.identified&&row.resolvedAt===undefined&&row.witnessIds.length>0);
       if(!memory)continue;
-      const officer=memory.witnessIds.map(id=>this.state.npcs[id]).find(actor=>actor?.job==='Police officer'&&availableOfficer(actor)&&this.visible(actor,suspect));
+      const officer=Object.values(this.state.npcs).find(actor=>actor.job==='Police officer'&&availableOfficer(actor)&&this.visible(actor,suspect));
       if(!officer)continue;
       const existing=this.state.incidents.find(row=>row.kind==='crime'&&row.suspectId===suspect.id&&row.crimeMemoryId===memory.id);
       if(existing){existing.x=suspect.x;existing.y=suspect.y;existing.zone=suspect.zone;existing.status='pursuit';existing.identified=true;existing.responderId=officer.id;existing.progress=0;existing.at=this.state.minutes;}
@@ -999,10 +1131,11 @@ export class Simulation {
     }
   }
   private identifyCrime(incident:Incident,suspect:Actor,officer:Actor){
-    if(incident.identified)return;
-    incident.identified=true;incident.status='pursuit';incident.responderId=officer.id;
-    suspect.wanted=clamp(suspect.wanted+1,1,5);
+    if(incident.identified||suspect.jailUntil>this.state.minutes||suspect.hospitalUntil>this.state.minutes)return;
     const memory=suspect.crimeMemory?.find(record=>record.id===incident.crimeMemoryId);
+    if(memory?.resolvedAt!==undefined){incident.status='resolved';return;}
+    incident.identified=true;incident.status='pursuit';incident.responderId=officer.id;
+    suspect.wanted=clamp(suspect.wanted+(memory?.wantedPoints||this.crimeSeverity(incident.crimeKind||'')),1,5);
     if(memory){memory.identified=true;memory.witnessIds=[...new Set([...memory.witnessIds,officer.id])];}
     this.remember(officer,suspect.id,`I identified them while checking ${incident.crimeKind||'a reported crime'}.`);
     this.relation(officer,suspect.id).trust=clamp(this.relation(officer,suspect.id).trust-25);
@@ -1031,120 +1164,265 @@ export class Simulation {
       const stock=this.state.stock.bank,amount=Math.min(350,stock.cash??2500);if(amount<=0)return 'The ATM is empty. Wait for a cash delivery.';stock.cash=(stock.cash??2500)-amount;p.lastCrime=this.state.minutes;this.transaction(p,amount,'ATM robbery');this.recordCrime(p,'atm robbery');return `Took ₹${amount}. The ATM alarm triggered an investigation.`;
     }
     if(kind==='robbery'||kind==='home'||kind==='shop'){
-      if(target){if(target.zone!==p.zone||distance(target,p)>2.8)return 'Move close to the person.';if(this.state.players[target.id]&&!this.state.pvp)return 'Player-target theft is disabled.';const amount=Math.min(target.cash,200);if(amount<=0)return 'They have no cash.';target.cash-=amount;this.transaction(p,amount,'Mugging');p.lastCrime=this.state.minutes;this.recordCrime(p,'robbery',target.id);this.remember(target,p.id,'They robbed me.');this.relation(target,p.id).trust=0;return `Stole ₹${Math.round(amount)} from ${target.name}.`;}
+       if(target){if(target.zone!==p.zone||distance(target,p)>2.8)return 'Move close to the person.';if(this.state.players[target.id]&&!this.state.pvp)return 'Player-target theft is disabled.';const amount=Math.min(target.cash,200);if(amount<=0)return 'They have no cash.';target.cash-=amount;this.transaction(p,amount,'Mugging');p.lastCrime=this.state.minutes;const seen=this.recordCrime(p,'robbery',target.id);this.remember(target,p.id,'They robbed me.');this.relation(target,p.id).trust=0;return `Stole ₹${Math.round(amount)} from ${target.name}. ${seen?'Police witnessed it and are pursuing you.':'Your identity is not known to police.'}`;}
       if(!b||['landmark','playerhome'].includes(b.kind)||p.zone===p.home)return 'Enter another home or a shop to attempt a robbery.';
       if(isNight(this.state.minutes))return this.underworld.command(p,{type:'searchLoot'});
-      const stash=this.state.stock[b.id];const amount=Math.min(500,stash?.cash??350);if(amount<=0)return 'There is no cash left here.';p.lastCrime=this.state.minutes;if(stash)stash.cash=(stash.cash??350)-amount;this.transaction(p,amount,'Robbery at '+b.name);this.recordCrime(p,'robbery');return `Stole ₹${amount} from ${b.name}. Nearby witnesses may distrust you; police need direct sight to identify you.`;
+       const stash=this.state.stock[b.id];const amount=Math.min(500,stash?.cash??350);if(amount<=0)return 'There is no cash left here.';p.lastCrime=this.state.minutes;if(stash)stash.cash=(stash.cash??350)-amount;this.transaction(p,amount,'Robbery at '+b.name);const seen=this.recordCrime(p,'robbery');return `Stole ₹${amount} from ${b.name}. ${seen?'Police witnessed it and are pursuing you.':'Nearby witnesses may distrust you; police need direct sight to identify you.'}`;
     }
     return 'Choose robbery, ATM robbery, assault, vehicle theft or arson.';
   }
-  private injure(a:Actor,damage:number,reason:string){
-    a.needs.health=clamp(a.needs.health-damage);if(a.needs.health>25)return;a.activity='Injured · awaiting ambulance';this.goals.delete(a.id);this.inputs.delete(a.id);
-    if(this.state.incidents.some(i=>i.kind==='injury'&&i.actorId===a.id&&!['treated','resolved'].includes(i.status)))return;
-    this.state.incidents.push({id:uid('medical'),kind:'injury',x:a.x,y:a.y,zone:a.zone,actorId:a.id,status:'reported',identified:false,progress:0,at:this.state.minutes});if(this.state.players[a.id])this.say(a.id,`Emergency medical call: ${reason}. Ambulance dispatched when available.`);
+  private emergencyCall(caller:Actor,c:Command):string {
+    const service=c.service;if(service!=='police'&&service!=='ambulance')return 'Choose Police or Ambulance.';
+    const target=c.targetId?this.actor(String(c.targetId)):caller;
+    if(!target||target!==caller&&(target.zone!==caller.zone||distance(caller,target)>12||!lineOfSight(caller.zone,caller,target,this.props(caller.zone))))return 'Select someone within 12 tiles in the same zone and line of sight.';
+    if(target.hospitalUntil>this.state.minutes)return 'Hospital care is already in progress.';
+    if(target.jailUntil>this.state.minutes)return 'Police custody includes medical care; contact station staff.';
+    const calls=this.state.emergencyCalls||=[];
+    const existing=calls.find(call=>call.service===service&&call.status!=='resolved'&&(service==='ambulance'?call.actorId===target.id:call.zone===target.zone&&distance(call.point,target)<12));
+    if(existing){
+      if(service==='ambulance'){const incident=this.state.incidents.find(i=>i.id===existing.incidentId);if(incident)incident.hospitalTransport=true;}
+      return `${service==='police'?'Police':'Ambulance'} already responding; ${existing.status}.`;
+    }
+    if((caller.emergencyCooldowns?.[service]||0)>this.state.minutes)return 'Please wait for the 30-minute service call cooldown.';
+    if(service==='ambulance'&&target.needs.health>=80)return 'No medical treatment is needed.';
+    caller.emergencyCooldowns||={};caller.emergencyCooldowns[service]=this.state.minutes+30;
+    let incident:Incident;
+    if(service==='ambulance'){this.injure(target,0,'requested medical assistance');incident=this.state.incidents.find(i=>i.kind==='injury'&&i.actorId===target.id&&!['treated','resolved'].includes(i.status))!;incident.hospitalTransport=true;}
+    else {incident={id:uid('report'),kind:'crime',zone:target.zone,x:target.x,y:target.y,identified:false,status:'investigating',crimeKind:'reported violence',progress:0,at:this.state.minutes};this.state.incidents.push(incident);}
+    const auto=calls.find(call=>call.service===service&&call.incidentId===incident.id);
+    if(auto){auto.callerId=caller.id;return 'Ambulance queued for dispatch.';}
+    calls.push({id:uid('call'),callerId:caller.id,service,actorId:service==='ambulance'?target.id:undefined,zone:target.zone,point:{x:target.x,y:target.y},at:this.state.minutes,status:'queued',incidentId:incident.id,severity:100-target.needs.health});
+    return `${service==='police'?'Police':'Ambulance'} queued for dispatch.`;
   }
-  /** Handcuffing takes 5 game minutes of close contact; breaking away resets progress. */
-  private tryHandcuff(officer: Actor, suspect: Actor, gm: number) {
-    if (officer.zone !== suspect.zone || distance(officer, suspect) > 2.2) { suspect.handcuffProgress = 0; return; }
-    suspect.handcuffProgress = (suspect.handcuffProgress || 0) + gm;
-    officer.activity = 'Handcuffing…'; suspect.activity = 'Being handcuffed';
-    if (suspect.handcuffProgress >= 5) { suspect.handcuffProgress = 0; this.arrest(suspect); }
+  private injure(a:Actor,damage:number,reason:string){
+    a.needs.health=clamp(a.needs.health-damage);
+    if(a.hospitalUntil>this.state.minutes||a.jailUntil>this.state.minutes)return;
+    if(a.needs.health>25&&damage<=0&&a.needs.health>=80)return;
+    if(a.needs.health<=25){a.activity='Injured · awaiting ambulance';this.goals.delete(a.id);this.inputs.delete(a.id);delete a.target;delete a.targetZone;}
+    let incident=this.state.incidents.find(i=>i.kind==='injury'&&i.actorId===a.id&&!['treated','resolved'].includes(i.status));
+    if(!incident){incident={id:uid('medical'),kind:'injury',x:a.x,y:a.y,zone:a.zone,actorId:a.id,status:'reported',identified:false,progress:0,at:this.state.minutes};this.state.incidents.push(incident);}
+    const calls=this.state.emergencyCalls||=[];const call=calls.find(call=>call.incidentId===incident!.id);
+    if(call)call.severity=Math.max(call.severity,100-a.needs.health);
+    else calls.push({id:uid('call'),callerId:a.id,service:'ambulance',actorId:a.id,zone:a.zone,point:{x:a.x,y:a.y},at:this.state.minutes,status:'queued',incidentId:incident.id,severity:100-a.needs.health});
+    if(this.state.players[a.id]&&!call)this.say(a.id,`Emergency medical call: ${reason}. Ambulance dispatched when available.`);
   }
   private arrest(a:Actor){
+    if(a.medicalIncidentId||a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes||a.needs.health<=25||a.online===false)return;
     const duiCase=this.state.incidents.find(i=>i.suspectId===a.id&&i.crimeKind==='drink-driving'&&i.identified&&i.status==='pursuit'&&i.id!==a.dui?.chargedCaseId);
     let fine=200,sentence=90+a.wanted*40;
     if(duiCase){const record=a.dui||={offences:0};record.offences++;record.chargedCaseId=duiCase.id;record.chargedEpisode=record.episode;fine=Math.min(3000,record.offences*1000);sentence=record.offences===1?720:1440;}
+    for(const team of this.state.policeTeams||[])if(team.suspectId===a.id)for(const id of team.officerIds){const officer=this.state.npcs[id];if(officer)this.releaseResponder(officer);}
+    this.state.policeTeams=this.state.policeTeams?.filter(t=>t.suspectId!==a.id);
     a.inventory.gang_drugs=0;if(a.gangMission)this.gangs.cancel(a,'Police confiscated your contraband and cancelled the unpaid gang job.');
-    a.jailUntil=this.state.minutes+sentence;a.wanted=0;a.zone='police';a.x=19;a.y=9;a.activity='In police custody';this.goals.delete(a.id);this.inputs.delete(a.id);this.nightlife.cancel(a);
+    a.jailUntil=this.state.minutes+sentence;a.wanted=0;a.zone='police';
+    if(a.vehicle){const vehicle=this.state.vehicles.find(item=>item.id===a.vehicle);if(vehicle?.driver===a.id)delete vehicle.driver;delete a.vehicle;}
+    Object.assign(a,safePosition('police',{x:20.5,y:6.5},this.props('police')));a.activity='In police custody';this.goals.delete(a.id);this.inputs.delete(a.id);this.nightlife.cancel(a);
+    delete a.target;delete a.targetZone;
+    // A recovered suspect may still have a saved ambulance pickup in progress.
+    // Settle that call now so it cannot move them out of custody or restart later.
+    for(const incident of this.state.incidents)if(incident.kind==='injury'&&incident.actorId===a.id&&!['treated','resolved'].includes(incident.status)){
+      incident.status='resolved';const responder=this.state.npcs[incident.responderId||''];delete incident.responderId;delete incident.vehicleId;
+      if(responder&&!this.state.incidents.some(other=>other!==incident&&other.responderId===responder.id&&!['resolved','treated','extinguished'].includes(other.status)))this.releaseResponder(responder);
+    }
+    for(const memory of a.crimeMemory||[])memory.resolvedAt??=this.state.minutes;
     const paid=Math.min(fine,Math.max(0,a.cash));if(paid)this.transaction(a,-paid,duiCase?'Drink-driving fine':'Court fine');a.debt=(a.debt||0)+fine-paid;
     if(duiCase)recordPlayerBill(a,{id:`traffic-${duiCase.id}`,category:'traffic_fine',title:'Drink-driving fine',amount:fine,paidAmount:paid,outstanding:fine-paid,createdAt:this.state.minutes,status:paid===fine?'paid':'unpaid',...(paid===fine?{paidAt:this.state.minutes}:{}),debtBacked:paid<fine});
     if(a.vehicle){const v=this.state.vehicles.find(v=>v.id===a.vehicle);if(v){delete v.driver;delete v.parkingTarget;}delete a.vehicle;}
     this.say(a.id,`Arrested. Fine ₹${fine}${duiCase?`; ${sentence/60} game hours in custody. Open Bills to view your traffic fine`:''}. Your sentence follows the shared clock.`);
-    for(const i of this.state.incidents)if(i.suspectId===a.id&&i.status==='pursuit')i.status='resolved';
+    for(const i of this.state.incidents)if(i.kind==='crime'&&i.suspectId===a.id){
+      i.status='resolved';const officer=this.state.npcs[i.responderId||''];delete i.responderId;
+      if(officer&&!this.gangCombat.busy(officer)&&!this.state.incidents.some(other=>other!==i&&other.responderId===officer.id&&!['resolved','treated','extinguished'].includes(other.status)))this.releaseResponder(officer);
+    }
+  }
+  private policeResponse(i:Incident,suspect:Actor,gm:number,used:Set<string>){
+    const teams=this.state.policeTeams||=[];
+    let team=teams.find(t=>t.suspectId===suspect.id);
+    if(team&&team.incidentId!==i.id){i.status='resolved';delete i.responderId;return;}
+    if(!team){team={suspectId:suspect.id,incidentId:i.id,officerIds:[],vehicleIds:[],desiredOfficers:1};teams.push(team);}
+    team.desiredOfficers=suspect.wanted>=5?6:suspect.wanted>=4?4:suspect.wanted>=3?2:1;
+    team.armedAggression=!!suspect.crimeMemory?.some(m=>m.identified&&m.resolvedAt===undefined&&/gun|shoot/.test(m.kind));
+    team.officerIds=team.officerIds.filter(id=>{const a=this.state.npcs[id];if(a&&this.capableOfficer(a)&&!this.gangCombat.busy(a))return true;if(a)this.releaseResponder(a);return false;});
+    const available=Object.values(this.state.npcs).filter(a=>this.capableOfficer(a)&&this.activeShift(a)&&!this.gangCombat.busy(a)&&!teams.some(t=>t.officerIds.includes(a.id))&&!this.state.incidents.some(other=>other!==i&&other.responderId===a.id&&!['resolved','treated'].includes(other.status)))
+      .sort((a,b)=>(a.activity.includes('Patrolling')?-1000:0)+distance(a,i)-((b.activity.includes('Patrolling')?-1000:0)+distance(b,i)));
+    const lead=this.state.npcs[i.responderId||''];if(lead&&this.capableOfficer(lead)&&!team.officerIds.includes(lead.id)&&!teams.some(t=>t!==team&&t.officerIds.includes(lead.id)))team.officerIds.push(lead.id);
+    while(team.officerIds.length<team.desiredOfficers&&available.length){const a=available.shift()!;if(!team.officerIds.includes(a.id))team.officerIds.push(a.id);}
+    for(const id of team.officerIds.slice(team.desiredOfficers)){const a=this.state.npcs[id];if(a)this.releaseResponder(a);}
+    team.officerIds=team.officerIds.slice(0,team.desiredOfficers);
+    i.responderId=team.officerIds[0];
+    const maxCars=Math.ceil(team.desiredOfficers/2);
+    team.vehicleIds=team.vehicleIds.filter(id=>this.state.vehicles.some(v=>v.id===id&&v.health>=5&&v.fuel>0)).slice(0,maxCars);
+    for(const v of this.state.vehicles.filter(v=>v.kind==='police'&&v.health>=5&&v.fuel>0&&(!v.driver||team!.officerIds.includes(v.driver))&&!teams.some(t=>t!==team&&t.vehicleIds.includes(v.id))).sort((a,b)=>distance(a,i)-distance(b,i)))if(team.vehicleIds.length<maxCars&&!team.vehicleIds.includes(v.id))team.vehicleIds.push(v.id);
+    const officers=team.officerIds.map(id=>this.state.npcs[id]).filter(Boolean);
+    const observer=officers.find(a=>this.visible(a,suspect));
+    if(observer){i.x=suspect.x;i.y=suspect.y;i.zone=suspect.zone;i.progress=0;team.lastKnown={zone:i.zone,point:{x:i.x,y:i.y},at:this.state.minutes};}
+    for(const [index,a] of officers.entries()){
+      used.add(a.id);const point=observer?suspect:i;
+      if(a.vehicle&&(point.zone!=='town'||a.zone===point.zone&&distance(a,point)<4))this.releaseResponder(a);
+      if(!a.vehicle&&a.zone==='town'&&point.zone==='town'&&distance(a,point)>10&&index%2===0){const car=this.state.vehicles.find(v=>v.id===team!.vehicleIds[Math.floor(index/2)]);if(car&&(!car.driver||car.driver===a.id)){if(distance(a,car)<2){a.vehicle=car.id;car.driver=a.id;}else{this.setGoal(a,'town',car,'Collecting patrol car');continue;}}}
+      this.setGoal(a,point.zone,point,observer?'Pursuing identified suspect':'Investigating last known location');
+      if(observer&&!a.vehicle&&a.zone===suspect.zone&&distance(a,suspect)<1.4&&lineOfSight(a.zone,a,suspect,this.props(a.zone))){this.arrest(suspect);break;}
+    }
+    if(!observer&&officers.some(a=>a.zone===i.zone&&distance(a,i)<3)){i.progress+=gm;if(i.progress>20){i.status='resolved';for(const a of officers)this.releaseResponder(a);}}
   }
   private incidents(gm:number){
-    const assigned=(a:Actor)=>this.gangCombat.busy(a)||this.state.incidents.some(i=>i.responderId===a.id&&!['resolved','treated','extinguished'].includes(i.status));
-    const availableOfficer=(a:Actor)=>a.job==='Police officer'&&!npcNeedsRecovery(a)&&a.needs.health>30&&!a.hospitalUntil&&!a.jailUntil&&!assigned(a);
-    const available=(job:string)=>Object.values(this.state.npcs).filter(a=>a.job===job&&!npcNeedsRecovery(a)&&a.needs.health>30&&!a.hospitalUntil&&!a.jailUntil&&this.activeShift(a)&&alcoholLevel(a)<20&&!assigned(a));
+    const assigned=(a:Actor)=>this.gangCombat.busy(a)||!!this.state.policeTeams?.some(t=>t.officerIds.includes(a.id))||this.state.incidents.some(i=>i.responderId===a.id&&!['resolved','treated','extinguished'].includes(i.status));
+    const availableOfficer=(a:Actor)=>this.capableOfficer(a)&&!assigned(a);
+    const available=(job:string)=>Object.values(this.state.npcs).filter(a=>a.job===job&&this.capableEmergencyResponder(a)&&this.activeShift(a)&&!assigned(a));
+    this.state.policeTeams=(this.state.policeTeams||[]).filter(team=>{const i=this.state.incidents.find(i=>i.id===team.incidentId);if(i&&!['resolved','treated'].includes(i.status))return true;for(const id of team.officerIds){const a=this.state.npcs[id];if(a)this.releaseResponder(a);}return false;});
     this.reportObservedBurglaryAttempts();
     this.reacquireKnownWantedSuspects(availableOfficer);
+    const crimeResponders=new Set<string>();
     for(const i of this.state.incidents){
       if(['resolved','treated','extinguished'].includes(i.status))continue;
       if(i.kind==='crime'){
         // Old saves can contain an officer assigned to both a raid and a case.
         // Keep the evidence, but let a free officer take the ordinary case.
         const assignedOfficer=this.state.npcs[i.responderId||''];
-        if(assignedOfficer&&this.gangCombat.busy(assignedOfficer))delete i.responderId;
+        if(assignedOfficer&&(!this.capableOfficer(assignedOfficer)||this.gangCombat.busy(assignedOfficer)||crimeResponders.has(assignedOfficer.id))){
+          delete i.responderId;
+          if(!crimeResponders.has(assignedOfficer.id)&&!this.gangCombat.busy(assignedOfficer)){
+            const activity=assignedOfficer.activity;this.releaseResponder(assignedOfficer);assignedOfficer.activity=activity;
+          }
+        }
         if(i.status==='gang'){
           const a=this.actor(i.actorId||''),b=this.actor(i.suspectId||'');if(!a||!b){i.status='resolved';continue;}if(a.zone===b.zone&&distance(a,b)<3){a.activity=b.activity='Gang fight';this.injure(a,gm*1.8,'gang fight');this.injure(b,gm*1.8,'gang fight');i.progress+=gm;if(a.needs.health<25||b.needs.health<25||i.progress>45){i.status='resolved';this.news('Gang clash leaves residents injured','Emergency services responded after a confrontation near Sarafa. Police have not identified a suspect unless they directly witnessed the crime.');}else if(i.progress<gm*2)this.recordCrime(a,'gang assault',b.id);}continue;
         }
-        const suspect=this.actor(i.suspectId||'');if(i.identified&&suspect&&suspect.wanted){
-          let officer=this.state.npcs[i.responderId||''];if(!officer){
-            // An identified suspect can be pursued by another duty officer
-            // dispatched to the saved sighting. Anonymous burglary reports
-            // remain local-only in the branch below.
-            const candidates=available('Police officer');
-            officer=candidates.sort((a,b)=>distance(a,i)-distance(b,i))[0];if(officer)i.responderId=officer.id;
-          }
-          if(officer){
-            const seen=suspect.online!==false&&this.visible(officer,suspect);
-            if(seen){
-              // Only advance the pursuit marker while the officer has a
-              // current sighting. Crossing a doorway or breaking line of
-              // sight leaves the case at its last observed point.
-              i.x=suspect.x;i.y=suspect.y;i.zone=suspect.zone;i.progress=0;
-              const car=this.state.vehicles.find(v=>v.kind==='police'&&!v.driver);if(car&&officer.zone==='town'&&suspect.zone==='town'&&distance(officer,suspect)>10&&!officer.vehicle){if(distance(officer,car)<2){officer.vehicle=car.id;car.driver=officer.id;}else{this.setGoal(officer,'town',car,'Collecting patrol car');continue;}}
-              this.setGoal(officer,suspect.zone,suspect,'Pursuing identified suspect');if(officer.zone===suspect.zone&&distance(officer,suspect)<1.4&&lineOfSight(officer.zone,officer,suspect,this.props(officer.zone)))this.tryHandcuff(officer,suspect,gm);
-            }else{
-              this.setGoal(officer,i.zone,i,'Investigating last known location');
-              if(officer.zone===i.zone&&distance(officer,i)<3){i.progress+=gm;if(i.progress>20){i.status='resolved';this.releaseResponder(officer);}}
-            }
-          }
+        const suspect=this.actor(i.suspectId||'');
+        const memory=suspect?.crimeMemory?.find(record=>record.id===i.crimeMemoryId);
+        if(memory?.resolvedAt!==undefined||suspect&&suspect.jailUntil>this.state.minutes){i.status='resolved';delete i.responderId;continue;}
+        if(suspect?.online===false){
+          const officer=this.state.npcs[i.responderId||''];delete i.responderId;if(officer)this.releaseResponder(officer);continue;
+        }
+        if(suspect&&(suspect.hospitalUntil>this.state.minutes||suspect.needs.health<=25)){
+          const officer=this.state.npcs[i.responderId||''];delete i.responderId;if(officer)this.releaseResponder(officer);continue;
+        }
+        if(i.identified&&suspect&&suspect.wanted){
+          this.policeResponse(i,suspect,gm,crimeResponders);
         }else{
           let officer=this.state.npcs[i.responderId||''];if(!officer){const localBurglary=i.crimeKind?.startsWith('burglary');const position=(a:Actor)=>a.zone==='town'?a:building(a.zone)?.door||a;
             const candidates=localBurglary?Object.values(this.state.npcs).filter(a=>a.job==='Police officer'&&a.zone==='town'&&availableOfficer(a)&&distance(a,i)<=BURGLARY_NOTICE_RADIUS):available('Police officer');
             officer=candidates.sort((a,b)=>(a.zone===i.zone?-1000:0)+distance(position(a),i)-((b.zone===i.zone?-1000:0)+distance(position(b),i)))[0];if(officer)i.responderId=officer.id;}
           if(officer){
-            const gangEvidence=!/drug|gang contraband/.test(i.crimeKind||'')||(suspect?.inventory.gang_drugs||0)>0||suspect?.gangMission?.kind==='lab';
-            if(suspect&&suspect.online!==false&&gangEvidence&&this.visible(officer,suspect)){i.x=suspect.x;i.y=suspect.y;i.zone=suspect.zone;i.progress=0;this.identifyCrime(i,suspect,officer);}
-            if(i.identified&&suspect){this.setGoal(officer,suspect.zone,suspect,'Pursuing identified suspect');if(officer.zone===suspect.zone&&distance(officer,suspect)<1.4&&lineOfSight(officer.zone,officer,suspect,this.props(officer.zone)))this.tryHandcuff(officer,suspect,gm);}
+            crimeResponders.add(officer.id);
+            if(suspect&&this.activeCrimeEvidence(i,suspect)&&this.visible(officer,suspect)){i.x=suspect.x;i.y=suspect.y;i.zone=suspect.zone;i.progress=0;this.identifyCrime(i,suspect,officer);}
+            if(i.identified&&suspect){this.setGoal(officer,suspect.zone,suspect,'Pursuing identified suspect');if(officer.zone===suspect.zone&&distance(officer,suspect)<1.4&&lineOfSight(officer.zone,officer,suspect,this.props(officer.zone)))this.arrest(suspect);}
             else{this.setGoal(officer,i.zone,i,'Investigating anonymous incident');if(officer.zone===i.zone&&distance(officer,i)<3)i.progress+=gm;}
           }
-          if(i.progress>20||this.state.minutes-i.at>180)i.status='resolved';
+          if(i.progress>20||this.state.minutes-i.at>180){i.status='resolved';const officer=this.state.npcs[i.responderId||''];delete i.responderId;if(officer)this.releaseResponder(officer);}
         }continue;
       }
       if(i.kind==='fire'){
         for(const a of this.actors())if(a.zone===i.zone&&distance(a,i)<4&&!a.hospitalUntil)this.injure(a,gm*.35,'smoke and fire');
       }
       const victim=i.actorId?this.actor(i.actorId):undefined;
-      if(i.kind==='injury'&&!victim){i.status='resolved';continue;}
-      let responder=this.state.npcs[i.responderId||''];
-      const vehicle=this.state.vehicles.find(v=>v.id===(i.vehicleId||(i.kind==='fire'?'fireengine':'ambulance')));
-      if(!responder){responder=available(i.kind==='fire'?'Firefighter':'Paramedic')[0];if(!responder||!vehicle||vehicle.driver)continue;i.responderId=responder.id;i.vehicleId=vehicle.id;i.status='dispatching';this.setGoal(responder,'town',vehicle,'Collecting emergency vehicle');}
+      if(i.kind==='injury'&&!victim){i.status='resolved';const medic=this.state.npcs[i.responderId||''];if(medic)this.releaseResponder(medic);delete i.responderId;delete i.vehicleId;continue;}
+      if(i.kind==='injury'&&victim&&(victim.online===false||victim.jailUntil>this.state.minutes)){
+        this.releasePatient(victim);
+        const responder=this.state.npcs[i.responderId||''];delete i.responderId;delete i.vehicleId;i.progress=0;
+        i.status=victim.jailUntil>this.state.minutes?'resolved':'reported';
+        if(responder)this.releaseResponder(responder);continue;
+      }
+      if(victim&&['reported','dispatching','responding','arrived','loading','firstaid'].includes(i.status)){i.zone=victim.zone;i.x=victim.x;i.y=victim.y;}
+      let responder:Actor|undefined=this.state.npcs[i.responderId||''];
+      let vehicle=this.state.vehicles.find(v=>v.id===i.vehicleId);
+      const freeVehicle=()=>this.state.vehicles.filter(v=>v.kind===(i.kind==='fire'?'fireengine':'ambulance')&&!v.driver&&v.fuel>0&&v.health>=5&&!this.state.incidents.some(other=>other!==i&&other.vehicleId===v.id&&!['treated','resolved','extinguished'].includes(other.status))).sort((a,b)=>distance(a,i)-distance(b,i))[0];
+      if(!i.vehicleId)vehicle??=freeVehicle();
+      if(i.responderId&&(!responder||!vehicle||vehicle.health<5||vehicle.fuel<=0||!this.capableEmergencyResponder(responder))){
+        if(vehicle?.driver===i.responderId)delete vehicle.driver;
+        if(responder)this.releaseResponder(responder);
+        delete i.responderId;delete i.vehicleId;i.status='reported';i.progress=0;responder=undefined;
+        if(i.kind==='injury'&&victim){
+          this.releasePatient(victim);
+          this.restorePosition(victim);
+          // A patient already on a stretcher may be far from the original call.
+          // The replacement crew must collect them at their current location.
+          i.zone=victim.zone;i.x=victim.x;i.y=victim.y;
+        }
+        vehicle=freeVehicle();
+      }
+      if(!responder){responder=available(i.kind==='fire'?'Firefighter':'Paramedic').sort((a,b)=>distance(a,vehicle||i)-distance(b,vehicle||i))[0];if(!responder||!vehicle||vehicle.driver)continue;i.responderId=responder.id;i.vehicleId=vehicle.id;i.status='dispatching';this.setGoal(responder,'town',vehicle,'Collecting emergency vehicle');}
       if(!vehicle)continue;
       if(i.status==='dispatching'){
         if(!this.goals.has(responder.id))this.setGoal(responder,'town',vehicle,'Collecting emergency vehicle');
         if(responder.zone==='town'&&distance(responder,vehicle)<2){responder.vehicle=vehicle.id;vehicle.driver=responder.id;i.status='responding';this.setGoal(responder,i.zone,i,i.kind==='fire'?'Responding to fire':'Responding to medical call');}
       }else if(i.status==='responding'){
-        if(!this.goals.has(responder.id))this.setGoal(responder,i.zone,i,i.kind==='fire'?'Responding to fire':'Responding to medical call');
-        if(responder.zone===i.zone&&distance(responder,i)<2.5){i.status=i.kind==='fire'?'extinguishing':'loading';i.progress=0;responder.activity=i.kind==='fire'?'Fighting fire with hose':'Loading patient on stretcher';}
+        if(victim&&this.activeGunfire(victim)){this.goals.delete(responder.id);this.setGoal(responder,'town',{x:i.x-12,y:i.y},'Staging ambulance away from active gunfire');continue;}
+        this.setGoal(responder,i.zone,i,i.kind==='fire'?'Responding to fire':'Responding to medical call');
+        if(responder.zone===i.zone&&distance(responder,i)<2.5&&lineOfSight(i.zone,responder,i,this.props(i.zone))){if(responder.vehicle)this.releaseResponder(responder);this.goals.delete(responder.id);delete responder.target;delete responder.targetZone;i.status=i.kind==='fire'?'extinguishing':victim&&victim.needs.health>25&&!i.hospitalTransport?'firstaid':'arrived';i.progress=i.status==='firstaid'?gm:0;responder.activity=i.kind==='fire'?'Fighting fire with hose':'Loading patient on stretcher';}
       }else if(i.status==='extinguishing'){
         i.progress+=gm;if(i.progress>35){i.status='extinguished';this.news('Firefighters extinguish local fire',`A fire at ${building(i.zone)?.name||'a town location'} was brought under control. Repairs and replacement supplies are needed.`);const stock=this.state.stock[i.zone];if(stock)stock.ingredients=Math.max(0,stock.ingredients-30);this.releaseResponder(responder);}
-      }else if(i.status==='loading'){
-        i.progress+=gm;if(i.progress>6&&victim){i.status='returning';this.setGoal(responder,'town',vehicle,'Carrying patient to ambulance');victim.activity='Being carried on a stretcher';}
+      }else if(['arrived','loading','firstaid'].includes(i.status)){
+        const gunfire=!!victim&&this.activeGunfire(victim);
+        if(!victim||responder.zone!==victim.zone||distance(responder,victim)>2.5||!lineOfSight(victim.zone,responder,victim,this.props(victim.zone))||gunfire){i.progress=0;i.status='responding';if(gunfire){this.setGoal(responder,'town',{x:i.x-12,y:i.y},'Staging ambulance away from active gunfire');}else this.setGoal(responder,i.zone,i,'Approaching patient for first aid');continue;}
+        this.goals.delete(responder.id);delete responder.target;delete responder.targetZone;
+        const transport=i.hospitalTransport||victim.needs.health<=25||i.status==='loading';
+        i.status=transport?'loading':'firstaid';
+        if(!transport){i.progress+=gm;responder.activity='Providing physical first aid';if(i.progress>=5){victim.needs.health=Math.max(80,victim.needs.health);i.status='treated';this.releaseResponder(responder);}continue;}
+        i.progress+=gm;if(i.progress>6){
+          this.taxis.handoverToMedic(victim);this.releaseResponder(victim);this.inputs.delete(victim.id);this.endConversationPanel(victim.id);
+          this.underworld.cancelAttempt(victim.id);this.nightlife.cancel(victim);this.restaurant.leaveTable(victim);
+          if(victim.taskUntil)this.cancelWork(victim,'Medical transport interrupted your work.');
+          delete victim.urgentNeed;delete victim.following;
+          victim.medicalIncidentId=i.id;i.status='returning';this.setGoal(responder,'town',vehicle,'Carrying patient to ambulance');victim.activity='Being carried on a stretcher';
+        }
       }else if(i.status==='returning'){
         if(!this.goals.has(responder.id))this.setGoal(responder,'town',vehicle,'Carrying patient to ambulance');
-        if(victim){victim.zone=responder.zone;victim.x=responder.x+.5;victim.y=responder.y+.5;}
-        if(responder.zone==='town'&&distance(responder,vehicle)<2){responder.vehicle=vehicle.id;vehicle.driver=responder.id;i.status='transporting';this.setGoal(responder,'hospital',{x:10,y:9},'Transporting patient to hospital');}
-      }else if(i.status==='transporting'){
-        if(!this.goals.has(responder.id))this.setGoal(responder,'hospital',{x:10,y:9},'Transporting patient to hospital');
-        if(victim){victim.zone=responder.zone;victim.x=responder.x+.5;victim.y=responder.y+.5;victim.activity='Ambulance transport';}
-        if(responder.zone==='hospital'&&distance(responder,{x:10,y:9})<2.5&&victim){i.status='treated';victim.hospitalUntil=this.state.minutes+180;victim.needs.health=Math.max(8,victim.needs.health);victim.activity='Hospital recovery';victim.x=10;victim.y=9;this.goals.delete(victim.id);if(!i.treatmentPrepaid){if(victim.cash>=250)this.transaction(victim,-250,'Emergency ambulance and treatment');else victim.debt=(victim.debt||0)+250;}this.releaseResponder(responder);this.setGoal(this.state.npcs.neha,'hospital',{x:9,y:9},'Treating emergency patient');this.say(victim.id,'You reached the hospital. Treatment is underway.');}
+        if(victim){victim.medicalIncidentId=i.id;victim.zone=responder.zone;victim.x=responder.x;victim.y=responder.y;victim.activity='Being carried on a stretcher';}
+        if(responder.zone==='town'&&distance(responder,vehicle)<2&&!vehicle.driver){
+          responder.vehicle=vehicle.id;vehicle.driver=responder.id;Object.assign(responder,{x:vehicle.x,y:vehicle.y});i.status='transporting';
+          if(victim){victim.ridingVehicleId=vehicle.id;Object.assign(victim,{zone:vehicle.zone,x:vehicle.x,y:vehicle.y,activity:'Ambulance transport'});this.say(victim.id,'You are aboard the ambulance. The medic is driving you to hospital.');}
+          this.setGoal(responder,'hospital',{x:10,y:9},'Transporting patient to hospital');
+        }
+      }else if(i.status==='transporting'||i.status==='escorting'){
+        if(!this.goals.has(responder.id))this.setGoal(responder,'hospital',{x:10,y:9},i.status==='escorting'?'Taking patient to hospital treatment':'Transporting patient to hospital');
+        const aboard=i.status==='transporting'&&responder.vehicle===vehicle.id&&vehicle.driver===responder.id;
+        if(aboard&&responder.zone==='town'&&distance(responder,building('hospital')!.door)<3.5){
+          const hd=building('hospital')!.door;
+          const slot=[-3,3,-6,6,-9,9,0].map(dx=>({x:hd.x+dx,y:hd.y+1.4})).find(pt=>!this.state.vehicles.some(v=>v.id!==vehicle.id&&v.zone==='town'&&distance(v,pt)<2.4));
+          if(slot){vehicle.x=slot.x;vehicle.y=slot.y;vehicle.facing='right';}
+          delete vehicle.driver;delete responder.vehicle;responder.zone='hospital';Object.assign(responder,building('hospital')!.interior.spawn);i.status='escorting';
+        }
+        if(i.status==='transporting'&&!aboard&&responder.zone!=='hospital'&&!(vehicle.parking?.buildingId==='hospital'&&distance(vehicle,vehicle.parking)<2)){
+          // A failed route or stolen/broken van is a new pickup, never a walk
+          // across town disguised as an ambulance journey.
+          if(victim){this.releasePatient(victim);this.restorePosition(victim);i.zone=victim.zone;i.x=victim.x;i.y=victim.y;}
+          this.releaseResponder(responder);delete i.responderId;delete i.vehicleId;i.status='reported';i.progress=0;continue;
+        }
+        if(!aboard)i.status='escorting';
+        if(victim){
+          victim.medicalIncidentId=i.id;
+          if(aboard){victim.ridingVehicleId=vehicle.id;Object.assign(victim,{zone:vehicle.zone,x:vehicle.x,y:vehicle.y,facing:vehicle.facing,activity:'Ambulance transport'});}
+          else {delete victim.ridingVehicleId;Object.assign(victim,{zone:responder.zone,x:responder.x,y:responder.y,activity:'Being carried on a stretcher'});}
+          i.zone=victim.zone;i.x=victim.x;i.y=victim.y;
+        }
+        if(responder.zone==='hospital'&&distance(responder,{x:10,y:9})<2.5&&victim){i.status='treated';this.releasePatient(victim);victim.hospitalUntil=this.state.minutes+180;victim.needs.health=Math.max(8,victim.needs.health);victim.activity='Hospital recovery';Object.assign(victim,safePosition('hospital',{x:10,y:9},this.props('hospital')));this.goals.delete(victim.id);if(!i.treatmentPrepaid){const paid=Math.min(250,Math.max(0,victim.cash));if(paid)this.transaction(victim,-paid,'Emergency ambulance and treatment');victim.debt=(victim.debt||0)+250-paid;recordPlayerBill(victim,{id:`medical-${i.id}`,category:'medical',title:'Emergency ambulance and treatment',amount:250,paidAmount:paid,outstanding:250-paid,createdAt:this.state.minutes,status:paid===250?'paid':'unpaid',...(paid===250?{paidAt:this.state.minutes}:{}),debtBacked:paid<250});i.treatmentPrepaid=true;}this.releaseResponder(responder);const doctor=this.state.npcs.neha;if(doctor)this.setGoal(doctor,'hospital',{x:9,y:9},'Treating emergency patient');this.say(victim.id,'You reached the hospital. Treatment is underway.');}
       }
     }
+    for(const call of this.state.emergencyCalls||[]){const i=this.state.incidents.find(i=>i.id===call.incidentId);call.status=!i||['resolved','treated','extinguished'].includes(i.status)?'resolved':i.responderId?i.status==='dispatching'?'dispatched':'responding':'queued';if(i){call.zone=i.zone;call.point={x:i.x,y:i.y};}}
     if(this.state.incidents.length>100)this.state.incidents=this.state.incidents.filter(i=>!['resolved','treated','extinguished'].includes(i.status)).concat(this.state.incidents.filter(i=>['resolved','treated','extinguished'].includes(i.status)).slice(-30));
   }
-  private releaseResponder(a:Actor){if(a.vehicle){const v=this.state.vehicles.find(v=>v.id===a.vehicle);if(v)delete v.driver;delete a.vehicle;}this.goals.delete(a.id);a.activity='Returning to duty';}
+  private activeGunfire(victim:Actor){
+    return victim.zone==='town'&&!!this.state.gangs?.clashes?.some(c=>c.lastGunfireAt!==undefined&&this.state.minutes>=c.lastGunfireAt&&this.state.minutes-c.lastGunfireAt<=5
+      &&(distance(victim,c.point)<12||c.actorIds.some(id=>{const a=this.actor(id);return a&&a.zone===victim.zone&&distance(a,victim)<10;})));
+  }
+  private capableEmergencyResponder(a:Actor){return a.online!==false&&a.needs.health>30&&a.jailUntil<=this.state.minutes&&a.hospitalUntil<=this.state.minutes&&!npcNeedsRecovery(a)&&alcoholLevel(a)<20&&(a.intoxication?.blackoutUntil||0)<=this.state.minutes;}
+  private releasePatient(a:Actor){if(a.medicalIncidentId||this.state.vehicles.some(v=>v.id===a.ridingVehicleId&&v.kind==='ambulance'))delete a.ridingVehicleId;delete a.medicalIncidentId;this.inputs.delete(a.id);this.goals.delete(a.id);}
+  private releaseResponder(a:Actor){if(a.vehicle){const v=this.state.vehicles.find(v=>v.id===a.vehicle);if(v?.driver===a.id)delete v.driver;delete a.vehicle;}this.goals.delete(a.id);delete a.target;delete a.targetZone;a.activity='Returning to duty';}
+  eventPlanningContext(): import('./types').EventProposalContext {
+    return {minutes:this.state.minutes,actorIds:Object.values(this.state.npcs).filter(a=>a.needs.health>30&&a.jailUntil<=this.state.minutes&&a.hospitalUntil<=this.state.minutes&&!a.urgentNeed&&!a.gangMission&&!a.delivery&&!a.vehicle&&!residentAssigned(this.state,a.id)&&(!this.activeShift(a)||a.gangResident?.duty==='enforcer')).map(a=>a.id),buildingIds:TOWN.buildings.filter(b=>b.id!=='playerhome'&&b.kind!=='home').map(b=>b.id)};
+  }
+  applyEventProposal(event:import('./types').EventProposal,plannedAt:number):boolean {
+    if(!this.state.eventsEnabled||!isNight(this.state.minutes)||this.state.minutes-plannedAt>60||this.state.minutes<plannedAt)return false;
+    const context=this.eventPlanningContext();
+    if(event.kind==='injury'&&!event.targetId)return false;
+    if(event.targetId&&!context.actorIds.includes(event.targetId)||event.actorIds?.some(id=>!context.actorIds.includes(id))||event.buildingId&&!context.buildingIds.includes(event.buildingId))return false;
+    if(this.state.incidents.filter(i=>!['resolved','treated','extinguished'].includes(i.status)).length>=4)return false;
+    const revision=this.state.incidents.length,clashes=this.state.gangs?.clashes?.length||0;
+    if(event.kind==='gang'){if(!event.actorIds?.length||!event.buildingId)return false;return !!this.gangCombat.startClash(undefined,{actorIds:event.actorIds,point:building(event.buildingId)!.door});}
+    if(event.kind==='gathering'){const ids=event.actorIds?.length?event.actorIds:context.actorIds.slice(0,3),zone=event.buildingId||'rajwada';if(!ids.length)return false;for(const id of ids){const a=this.actor(id)!;a.engagedUntil=this.state.minutes+45;this.setGoal(a,zone,building(zone)!.interior.spawn,'Community gathering');}this.news('Neighbours gather',event.summary||'Off-duty neighbours are meeting.');return true;}
+    const result=this.proposeEvent(event);
+    return this.state.incidents.length>revision||(this.state.gangs?.clashes?.length||0)>clashes||result.startsWith('Available residents');
+  }
   proposeEvent(event:WorldEvent):string{
     const active=this.state.incidents.filter(i=>!['resolved','treated','extinguished'].includes(i.status));if(active.length>=4)return 'Town emergency capacity is occupied; event postponed.';
     const b=building(event.buildingId||'garage');if(!b)return 'No valid event location.';
@@ -1165,21 +1443,15 @@ export class Simulation {
     }
     return 'Unsupported world event.';
   }
-  private animals(gm:number){
-    for(const pet of this.state.animals){
-      pet.hunger=clamp(pet.hunger-gm*.025);const owner=pet.owner?this.actor(pet.owner):undefined;
-      let goal:Point=pet.home,zone='town';if(owner&&owner.online!==false){goal={x:owner.x-1.5,y:owner.y+.6};zone=owner.zone;pet.activity=pet.hunger<25?'Hungry · following':'Following '+owner.name;if(owner.zone!==pet.zone){if(owner.zone!=='town'){const d=building(owner.zone)!.door;if(pet.zone==='town'&&distance(pet,d)<4){pet.zone=owner.zone;pet.x=12;pet.y=15;}else goal=d;}else{const b=building(pet.zone);if(b){pet.zone='town';Object.assign(pet,b.door);}}}}
-      else {const phase=Math.floor(this.state.minutes/50);goal={x:pet.home.x+Math.sin(phase+pet.id.length)*3,y:pet.home.y+Math.cos(phase*.7)*3};pet.activity=mod(this.state.minutes,1440)<360?'Sleeping':pet.hunger<25?'Looking for food':'Exploring';}
-      if(pet.zone===zone&&pet.activity!=='Sleeping'&&distance(pet,goal)>1){const d=distance(pet,goal),step=Math.min(d,gm*1.8),nx=pet.x+(goal.x-pet.x)/d*step,ny=pet.y+(goal.y-pet.y)/d*step;if(isOpen(pet.zone,nx,ny,this.props(pet.zone))){pet.facing=Math.abs(goal.x-pet.x)>Math.abs(goal.y-pet.y)?goal.x>pet.x?'right':'left':goal.y>pet.y?'down':'up';pet.x=nx;pet.y=ny;}}
-    }
-  }
-  private traffic(_gm:number){
+  private animals(gm:number){this.pets.tick(gm);}
+  private traffic(gm:number){
     const car=this.state.vehicles.find(v=>v.id==='traffic1');if(!car||car.driver)return;const road=TOWN.roads[0].points,t=mod(this.state.minutes*.03,road.length-1),i=Math.floor(t),f=t-i,a=road[i],b=road[i+1];car.x=a.x+(b.x-a.x)*f;car.y=a.y+(b.y-a.y)*f;car.facing=b.x>a.x?'right':'left';
   }
   private furniture(p:Actor,c:Command){
-    if(p.zone!==p.home)return 'You can arrange furniture only inside your own home.';const props=this.props(p.zone),action=String(c.action),id=String(c.propId||'');const old=props.find(v=>v.id===id);
+    if(p.zone!==p.home)return 'You can arrange furniture only inside your own home.';const props=this.props(p.zone),action=String(c.action),id=String(c.propId||'');if(!['buy','move','remove'].includes(action))return 'Choose buy, move or remove for furniture.';const old=action==='buy'?undefined:props.find(v=>v.id===id);
     if(old&&old.kind==='door')return 'The exit cannot be moved or removed.';
     if(old&&['toilet','shower','stove','fridge'].includes(old.kind)&&action==='remove')return 'Essential sanitation and cooking facilities must remain available.';
+    if(old?.kind==='desk'&&old.id.includes(':freelance-')&&action==='remove')return 'Keep the household freelance laptop available. You can move its desk.';
     if(old?.kind==='bed'&&action==='remove'&&props.filter(v=>v.kind==='bed').length<=Math.max(1,this.actors().filter(a=>a.home===p.home).length))return 'Keep one bed for every household member, including residents who are offline.';
     if(old?.kind==='bed'&&action==='remove'){
       const household=this.actors().filter(a=>a.home===p.home),remaining=props.filter(v=>v.id!==id);
@@ -1213,8 +1485,49 @@ export class Simulation {
         recruitment:p.gangRecruitment?.[n.gangResident?.gang||n.gang as 'malwa'|'sarafa']?.status||'no invitation',
         rules:'Gang membership replaces legal employment only after the player explicitly accepts an earned invitation in Underworld. Existing home, rent, debts and police record remain. Conversation cannot grant membership, stock, wages, immunity or mission completion. Discuss fictional game mechanics only; no real drug-production instructions.'}:undefined,
       knownMemories:r.memories,knownNews:this.state.news.filter(v=>!v.suspect||v.suspect===p.id&&r.memories.some(t=>t.includes('personally saw'))).slice(0,3),
+      knownCrimeHistory:(p.crimeMemory||[]).filter(record=>record.witnessIds.includes(n.id)||n.job==='Police officer'&&record.identified).slice(-12)
+        .map(record=>({kind:record.kind,at:record.at,personallyWitnessed:record.witnessIds.includes(n.id),status:record.resolvedAt!==undefined?'Case settled; personal memory remains':record.identified?'Unresolved identified case':'Unidentified report; no confirmed suspect'})),
       appointments:this.state.appointments.filter(v=>v.npcId===n.id&&['scheduled','arrived'].includes(v.status)),places:TOWN.buildings.map(v=>({id:v.id,name:v.name})),
       rules:'Only propose actions. The game validates them. Never claim a meeting, purchase, relationship or physical act has happened without validation. No hidden world knowledge. A phone message cannot physically kiss, eat or teleport. Opposite-sex adult romance only, consent required. Be a person with a schedule, not an assistant.'};
+  }
+  socialPlanningContext(){
+    const now=this.state.minutes,rotation=Math.floor(now/30),adults=this.actors().filter(a=>(a.age??0)>=18&&a.online!==false).sort((a,b)=>a.id.localeCompare(b.id));
+    // Bound context by plausible pairs, rather than cutting serialized actors in half.
+    const ranked:{a:Actor;b:Actor;partner:boolean;rank:number}[]=[];
+    const anchor=adults.filter(a=>!!this.state.npcs[a.id]);
+    for(let index=0;index<anchor.length;index++){
+      const a=anchor[index];
+      for(const b of adults){
+        if(a.id===b.id||this.state.npcs[b.id]&&b.id<a.id)continue;
+        const partner=['dating','married'].includes(a.relationships[b.id]?.status||'')||['dating','married'].includes(b.relationships[a.id]?.status||'');
+        if(!partner&&(a.zone!==b.zone||distance(a,b)>10))continue;
+        const eligible=socialEligibility(this.state,a,b,'date',false);
+        if(!eligible.ready&&!/unavailable|work|urgent needs/.test(eligible.reason))continue;
+        ranked.push({a,b,partner,rank:mod(index-rotation,Math.max(1,anchor.length))});
+      }
+    }
+    ranked.sort((a,b)=>Number(b.partner)-Number(a.partner)||a.rank-b.rank||a.b.id.localeCompare(b.b.id));
+    const selected=ranked.slice(0,6),ids=new Set(selected.flatMap(pair=>[pair.a.id,pair.b.id]));
+    const actors=adults.filter(a=>ids.has(a.id)).map(a=>{
+      const duty=shiftAt(a,now),next=nextShift(a,now);
+      return {id:a.id,age:a.age,gender:a.gender,zone:a.zone,home:a.home,job:a.job.slice(0,60),workplace:a.workplace,shift:a.shift,workdays:a.workdays,
+        duty:duty?{start:duty.start,end:duty.end}:null,nextShift:next?{start:next.start,end:next.end}:null,
+        activity:a.activity.slice(0,80),householdId:a.householdId,needs:{energy:Math.round(a.needs.energy),hunger:Math.round(a.needs.hunger),health:Math.round(a.needs.health)},
+        relationships:Object.fromEntries(selected.filter(pair=>pair.a.id===a.id||pair.b.id===a.id).map(pair=>{const id=pair.a.id===a.id?pair.b.id:pair.a.id,r=a.relationships[id];return [id,{trust:r?.trust??35,affection:r?.affection??5,status:r?.status||'acquaintance'}];}))};
+    });
+    const pairs=selected.map(({a,b,partner})=>({fromId:a.id,toId:b.id,partner,nearby:a.zone===b.zone&&distance(a,b)<=4,
+      available:socialEligibility(this.state,a,b,'date',false).ready,
+      reason:socialEligibility(this.state,a,b,'date',false).reason,
+      soberForIntimacy:socialEligibility(this.state,a,b,'private',false).ready}));
+    const homes=[...new Set(actors.map(a=>a.home))];
+    return {minutes:now,actors,pairs,places:[{id:'cafe',hours:'06:00–24:00'},{id:'bar',hours:'16:00–24:00'},{id:'pub',hours:'18:00–02:00'},{id:'nightclub',hours:'20:00–04:00'},...homes.map(id=>({id,kind:'participant home'}))],rules:'Propose at most one available pair activity. Respect jobs and next shift; never move a player. Home/private activities require explicit invitation acceptance. No immediate relationship or money mutations.'};
+  }
+
+  applySocialPlan(proposal:{fromId:string;toId:string;kind:string;buildingId?:string},plannedAt:number):boolean{
+    if(!Number.isFinite(plannedAt)||plannedAt>this.state.minutes||this.state.minutes-plannedAt>15)return false;
+    const from=this.actor(proposal.fromId),to=this.actor(proposal.toId);if(!from||!to||!this.state.npcs[from.id]||!['dating','casual','kiss','makeout','private','date','cohabit','shareFinances'].includes(proposal.kind))return false;
+    const night=socialNight(this.state.minutes);if(this.state.players[to.id]&&(from.approachNights?.[to.id]??-999)===night)return false;
+    const before=this.state.invitations?.length||0;this.relationships.propose(from,to,proposal.kind as import('./types').InvitationKind,proposal.buildingId);const proposed=(this.state.invitations?.length||0)>before;if(proposed&&this.state.players[to.id])(from.approachNights||={})[to.id]=night;return proposed;
   }
   applyAI(playerId:string,npcId:string,proposal:AIProposal,channel:'nearby'|'phone'='nearby',text=''):string{
     const p=this.actor(playerId),n=this.state.npcs[npcId];if(!p||!n)return 'This resident is unavailable.';
@@ -1227,7 +1540,9 @@ export class Simulation {
     const action=proposal.action||'none';
     if(action==='appointment'||action==='meet'||action==='schedule')return this.schedule(p,n,proposal.buildingId||'cafe',Number(proposal.at));
     if(action==='contact'){const answer=this.command(p.id,{type:'contact',npcId:n.id});return answer||'We exchanged numbers.';}
-    if(['kiss','makeout','flirt','date','marry','cohabit','breakup'].includes(action))return this.social(p,n,action);
+    if(['kiss','makeout','dating','casual','private','date','cohabit','shareFinances'].includes(action))return this.relationships.propose(n,p,action as import('./types').InvitationKind,proposal.buildingId);
+    if(action==='outing')return this.relationships.propose(n,p,'date',proposal.buildingId);
+    if(action==='flirt')return this.social(p,n,action);
     if(action==='follow'){if(n.zone!==p.zone||distance(n,p)>4)return 'Meet me in person first.';if(this.activeShift(n)||r.trust<55)return 'I cannot come along right now; I have work or need to know you better.';n.following=p.id;(n as RichActor).followUntil=this.state.minutes+120;return `I'll walk with you for a while, ${p.name}.`;}
     if(action==='eat'){if(n.zone!==p.zone)return 'Let’s meet somewhere before we eat together.';const result=this.eat(n);return result.startsWith('No food')?'Let’s order something from the counter first.':proposal.reply||'Let’s eat together.';}
     const conversation=this.conversationAvailability(playerId,npcId),reply=String(proposal.reply||'Haan, bolo.');

@@ -1,6 +1,6 @@
 import type { Actor, Point, Vehicle, WorldState } from '../shared/types';
 import { alcoholLevel, venueOpen } from '../shared/nightlife';
-import { onShift } from '../shared/work';
+import { onShift, propDistance } from '../shared/work';
 import { createClubLoop } from './club-audio';
 
 export interface AudioSettings { music:number; effects:number; mute:boolean }
@@ -139,9 +139,11 @@ export class GameAudio {
     if(this.destroyed)return;
     const now=performance.now();if(state!==this.lastState){
       this.lastState=state;this.snapshotAt=now;
+      const booth=state.furniture.nightclub?.find(prop=>prop.kind==='dj');
       this.clubMusic=player.zone==='nightclub'&&venueOpen('nightclub',state.minutes)&&Object.values(state.npcs).some((staff,index)=>
-        staff.workplace==='nightclub'&&staff.zone==='nightclub'&&(staff.job==='DJ'||staff.activity==='Covering the nightclub DJ booth')
-        &&staff.needs.health>=30&&staff.jailUntil<=state.minutes&&staff.hospitalUntil<=state.minutes&&alcoholLevel(staff,state.minutes)<20&&onShift(staff,state.minutes,index));
+        staff.workplace==='nightclub'&&staff.zone==='nightclub'&&!!booth&&propDistance(staff,booth)<=3
+        &&(staff.job==='DJ'&&staff.activity==='Mixing music at the nightclub DJ booth'||staff.activity==='Covering the nightclub DJ booth')
+        &&!staff.urgentNeed&&(staff.diningUntil||0)<=state.minutes&&staff.needs.health>=30&&staff.jailUntil<=state.minutes&&staff.hospitalUntil<=state.minutes&&alcoholLevel(staff,state.minutes)<20&&onShift(staff,state.minutes,index));
     }
     this.activeWanted=connected&&state.speed>0&&player.online!==false&&now-this.snapshotAt<1500;
     this.synchronize();

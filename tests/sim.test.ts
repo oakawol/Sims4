@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Simulation } from '../shared/sim';
 import { building, createState, TOWN } from '../shared/world';
-import { findPath, isOpen, townWalkCost } from '../shared/pathfinding';
+import { findPath, isOpen, isOpenHoldingCell, townWalkCost } from '../shared/pathfinding';
 import { clothingKey, OUTFITS } from '../shared/clothing';
 
 function sim(){const s=new Simulation();s.addPlayer('p1','Aviral','male');return s;}
@@ -78,7 +78,7 @@ describe('persistent Indore simulation',()=>{
     const s=sim();s.addPlayer('p2','Priya','female');const p=s.state.players.p1,needs={...p.needs},due=p.rentDue!;s.setOnline(p.id,false);advance(s,90);expect(p.needs).toEqual(needs);s.setOnline(p.id,true);expect(p.rentDue).toBeCloseTo(due+90);s.setOnline('p1',false);s.setOnline('p2',false);const at=s.state.minutes;s.tick(5);expect(s.state.minutes).toBe(at);
   });
   it('requires explicit mutual consent for player-player romance',()=>{
-    const s=sim();s.addPlayer('p2','Priya','female');expect(s.command('p1',{type:'relationship',npcId:'p2',action:'kiss'})).toMatch(/Invitation sent/);expect(s.state.players.p1.activity).not.toContain('kiss');expect(s.command('p2',{type:'relationship',npcId:'p1',action:'kiss'})).toContain('Sharing a kiss');
+    const s=sim();s.addPlayer('p2','Priya','female');expect(s.command('p1',{type:'relationship',npcId:'p2',action:'kiss'})).toMatch(/Invitation sent/);expect(s.state.players.p1.activity).not.toContain('kiss');const invitation=s.state.invitations!.find(i=>i.fromId==='p1'&&i.toId==='p2')!;expect(s.command('p2',{type:'invitationRespond',invitationId:invitation.id,accept:true,requestId:'mutual-kiss'})).toContain('accepted kiss');expect(s.state.players.p1.activity).toContain('consensual kiss');
   });
   it('rejects furniture blocking exits without taking money',()=>{
     const s=sim(),p=s.state.players.p1,cash=p.cash;expect(s.command(p.id,{type:'furniture',action:'buy',kind:'bed',x:11,y:14})).toMatch(/beyond/);expect(p.cash).toBe(cash);expect(s.command(p.id,{type:'furniture',action:'buy',kind:'chair',x:11,y:8})).toMatch(/purchased/);expect(p.cash).toBe(cash-100);
@@ -91,6 +91,18 @@ describe('persistent Indore simulation',()=>{
   });
   it('pursues a witnessed criminal, arrests them and releases them after the sentence',()=>{
     const s=sim(),p=outside(s),victim=s.state.npcs.sunita,cop=s.state.npcs.rajesh;victim.zone='town';victim.x=51;victim.y=30;cop.zone='town';cop.x=48;cop.y=30;cop.facing='right';s.command(p.id,{type:'crime',kind:'robbery',targetId:victim.id});advance(s,15);expect(p.zone).toBe('police');expect(p.jailUntil).toBeGreaterThan(s.state.minutes);advance(s,160);expect(p.jailUntil).toBe(0);expect(p.wanted).toBe(0);expect(p.zone).toBe('town');
+  });
+  it('allows walking inside the holding cell but keeps jailed players inside until release',()=>{
+    const s=sim(),p=s.state.players.p1,cell=building('police')!.interior.props.find(prop=>prop.kind==='cell')!;
+    p.zone='police';p.wanted=1;p.x=12;p.y=16;
+    expect(s.command(p.id,{type:'surrender'})).toContain('surrendered');
+    expect(p.zone).toBe('police');expect(p.jailUntil).toBeGreaterThan(s.state.minutes);
+    expect(p.x).toBeGreaterThanOrEqual(cell.x);expect(p.x).toBeLessThan(cell.x+(cell.w||1));expect(p.y).toBeGreaterThanOrEqual(cell.y);expect(p.y).toBeLessThan(cell.y+(cell.h||1));
+    const startY=p.y;s.command(p.id,{type:'move',dx:0,dy:1});s.tick(.2);expect(p.y).toBeGreaterThan(startY);
+    for(let i=0;i<30;i++){if(i%2===0)s.command(p.id,{type:'move',dx:0,dy:1});s.tick(.1);}
+    expect(p.y).toBeLessThanOrEqual(cell.y+(cell.h||1)-.25);expect(isOpenHoldingCell(p.x,p.y,s.state.furniture.police));
+    expect(p.zone).toBe('police');
+    s.state.minutes=p.jailUntil;s.tick(.1);expect(p.jailUntil).toBe(0);expect(p.zone).toBe('town');
   });
   it('does not let an AI acceptance fabricate an unavailable meeting',()=>{
     const s=sim(),p=s.state.players.p1,n=s.state.npcs.sunita;p.contacts.push(n.id);const reply=s.applyAI(p.id,n.id,{reply:'Yes I will be there.',action:'appointment',buildingId:'rajwada',at:900},'phone');expect(reply).toContain('working');expect(s.state.appointments).toHaveLength(0);

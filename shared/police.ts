@@ -40,6 +40,11 @@ export class PolicePatrols {
       actor.needs.health > 30 && !actor.hospitalUntil && !actor.jailUntil && !npcNeedsRecovery(actor) && this.hooks.onDuty(actor)).sort((a, b) => a.id.localeCompare(b.id));
     const rank = officers.findIndex(actor => actor.id === officer.id);
     if (rank < 0) return false;
+    const cars=this.state.vehicles.filter(v=>v.kind==='police').slice(0,3);
+    for(const [index,car] of cars.entries()){
+      if(this.state.policeTeams?.some(t=>t.vehicleIds.includes(car.id)))continue;
+      if(!car.driver)car.assignedTo=officers[index]?.id;
+    }
     // Rotate sparse overnight crews too, so no neighborhood is permanently skipped.
     const rotation = Math.floor(this.state.minutes / 180);
     const beat = POLICE_BEATS[(rank + rotation) % POLICE_BEATS.length];
@@ -54,6 +59,7 @@ export class PolicePatrols {
     if (officer.zone === 'town' && distance(officer, stop) < .9) {
       round.checkingUntil ??= this.state.minutes + 3;
       if (this.state.minutes < round.checkingUntil) {
+        if(officer.vehicle){const car=this.state.vehicles.find(v=>v.id===officer.vehicle);if(car?.driver===officer.id)delete car.driver;delete officer.vehicle;}
         this.hooks.stop(officer.id);
         officer.activity = `Patrolling ${beat.name} · Checking ${stop.name}`;
         // Check both sides of the street instead of staring in the direction of arrival.

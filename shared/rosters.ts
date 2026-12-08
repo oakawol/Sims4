@@ -1,6 +1,6 @@
 import type { Actor, WorldState } from './types';
 
-export const NPC_ROSTER_VERSION = 1;
+export const NPC_ROSTER_VERSION = 2;
 type Week = Array<[number, number] | null>;
 type ShiftName = 'E' | 'L' | 'N' | null;
 /** Five duties, two consecutive rest days and at least sixteen hours between duties. */
@@ -27,7 +27,19 @@ function install(actor: Actor, roster: Week) {
 
 /** Explicit identity groups keep new residents from moving everyone else's rest days. */
 export function applyNpcRosters(state: WorldState): boolean {
-  let changed = false;
+  // Enforcer duty changes are independent of civilian and emergency roster versions.
+  const enforcers=Object.values(state.npcs).filter(a=>a.gangResident?.duty==='enforcer');
+  const gangChanged=enforcers.some(a=>a.npcGangRosterVersion!==1);
+  if(gangChanged){
+    for(const actor of enforcers)if(actor.npcGangRosterVersion!==1){
+      const rank=Math.max(0,Number(actor.id.match(/(\d+)$/)?.[1]||1)-1)%4;
+      install(actor,fixed(rank%2?1320:1200,[[0,1],[2,3],[4,5],[5,6]][rank]));actor.npcGangRosterVersion=1;
+    }
+    state.gangRosterVersion=1;
+  }
+
+  if(state.npcRosterVersion===NPC_ROSTER_VERSION&&Object.values(state.npcs).every(a=>a.npcRosterVersion===NPC_ROSTER_VERSION))return gangChanged;
+  let changed = gangChanged;
   const set = (id: string, roster: Week) => {
     const actor = state.npcs[id];
     if (!actor || actor.npcRosterVersion === NPC_ROSTER_VERSION && actor.npcRoster?.length === 7) return;
@@ -71,6 +83,15 @@ export function applyNpcRosters(state: WorldState): boolean {
       set(actor.id, fixed(Math.min(1200, actor.shift?.[0] ?? 540), [first, (first + 1) % 7]));
     } else set(actor.id, Array.from({ length: 7 }, () => null));
   }
+  // Fixed shifts and balanced, non-consecutive rest days keep daily coverage.
+  const balanced=(actors:Actor[],starts:number[])=>actors.forEach((a,index)=>{const team=index%starts.length,rank=Math.floor(index/starts.length),size=actors.filter((_,i)=>i%starts.length===team).length;
+    const off=[rank*2%7,(rank*2+1)%7];install(a,fixed(starts[team],off));});
+  const all=Object.values(state.npcs);
+  if(all.filter(a=>a.job==='Police officer').length===27)balanced(all.filter(a=>a.job==='Police officer'),[360,840,1320]);
+  if(all.filter(a=>a.job==='Paramedic').length===15)balanced(all.filter(a=>a.job==='Paramedic'),[360,840,1320]);
+  const riders=all.filter(a=>a.job==='Food delivery rider');
+  const teams=[riders.slice(0,6),riders.slice(6,9),riders.slice(9,15)];
+  if(riders.length===15)teams.forEach((actors,team)=>actors.forEach((a,i)=>install(a,fixed([360,600,960][team],[i*2%7,(i*2+1)%7]))));
   state.npcRosterVersion=NPC_ROSTER_VERSION;
   return changed;
 }

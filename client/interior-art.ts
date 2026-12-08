@@ -54,7 +54,7 @@ export function drawInteriorArt(scene: Phaser.Scene, b: Building, addStatic: (ob
       home_sale: { sleep: [[1,2,6,6],[16,2,7,6]], living: [3,10,10,5], study: [3,6,4,4] },
     };
     const plan = zones[b.id] || zones.playerhome;
-    wood(0, 0, 24, 18, [0xb79268, 0xa98765, 0xb39178, 0xc1a078][index % 4]);
+    wood(0, 0, b.interior.width, b.interior.height, [0xb79268, 0xa98765, 0xb39178, 0xc1a078][index % 4]);
     for (const area of plan.sleep) wood(...area, [0x96765b,0xa78665,0xb39072][index % 3]);
     wood(...plan.study, index % 2 ? 0xb9a17d : 0xab926d);
     const fridge = b.interior.props.find(prop => prop.kind === 'fridge')!;

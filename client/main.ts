@@ -10,6 +10,8 @@ import { gameAudio } from './audio';
 import { Connection } from './connection';
 
 let game: Phaser.Game | undefined;
+let gameUI: GameUI | undefined;
+let connection: Connection | undefined;
 async function connect(mode: 'create' | 'join' | 'resume', data: Record<string, string>) {
   gameAudio.unlock();
   const saved = readSavedSession();
@@ -22,9 +24,15 @@ async function connect(mode: 'create' | 'join' | 'resume', data: Record<string, 
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Could not connect to the town.');
   const session = { ...saved, ...result };
-  localStorage.setItem('indore-session', JSON.stringify(session));
+  // Storage may be disabled or full. A successful server session should still
+  // enter the game even when it cannot be persisted for the next visit.
+  try { localStorage.setItem('indore-session', JSON.stringify(session)); } catch { /* Continue this session without resume support. */ }
+  gameUI?.destroy();
+  game?.destroy(true);
+  connection?.destroy();
   const api = new Connection(session);
-  new GameUI(api);
+  connection=api;
+  gameUI = new GameUI(api);
   game = new Phaser.Game({
     type: Phaser.WEBGL, parent: 'game', backgroundColor: '#607f54', pixelArt: true, antialias: false,
     roundPixels: true, scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
@@ -36,4 +44,4 @@ async function connect(mode: 'create' | 'join' | 'resume', data: Record<string, 
 }
 
 mountStartup(connect);
-window.addEventListener('beforeunload', () => { gameAudio.destroy(); game?.destroy(true); });
+window.addEventListener('beforeunload', () => { gameUI?.destroy(); connection?.destroy(); gameAudio.destroy(); game?.destroy(true); });

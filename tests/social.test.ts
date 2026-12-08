@@ -94,7 +94,7 @@ describe('nearby conversation presence', () => {
   it('holds an off-duty resident’s leisure routine through the network reply and eight seconds of wall-clock grace', () => {
     vi.useFakeTimers();
     const { sim, player, npc } = neighbours();
-    sim.state.minutes = 420;
+    sim.state.minutes = 5 * 1440 + 960; // Saturday afternoon: off duty and past morning meal errands.
     Object.assign(npc, { x: 12, y: 15 });
     sim.tick(2);
     Object.assign(player, { zone: npc.zone, x: npc.x, y: npc.y });

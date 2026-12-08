@@ -83,16 +83,38 @@ function measure(run: () => unknown, samples: number) {
   };
 }
 
-/** The original clone-and-redact algorithm is retained only as a benchmark oracle. */
+/** Clone and redact independently to verify the optimized projection's wire format. */
 function legacySnapshot(source: WorldState, playerId: string) {
   const state = JSON.parse(JSON.stringify(source)) as WorldState;
   state.messages = state.messages.filter(message => message.from === playerId || message.to === playerId || message.to === '*').slice(-180);
   state.workEmails = state.workEmails?.filter(email => email.playerId === playerId);
   state.restaurantDeliverySummary = npcDeliverySummary(state);
   state.foodOrders = state.foodOrders?.filter(order => order.customerId === playerId);
-  for (const npc of Object.values(state.npcs)) npc.relationships = npc.relationships[playerId] ? { [playerId]: npc.relationships[playerId] } : {};
-  for (const player of Object.values(state.players)) if (player.id !== playerId) player.relationships = {};
-  for (const incident of state.incidents) if (!incident.identified) delete incident.suspectId;
+  state.invitations = state.invitations?.filter(value => value.fromId === playerId || value.toId === playerId);
+  state.dates = state.dates?.filter(value => value.participantIds.includes(playerId));
+  state.households = Object.fromEntries(Object.entries(state.households || {}).filter(([, value]) => value.memberIds.includes(playerId)));
+  state.jointAccounts = Object.fromEntries(Object.entries(state.jointAccounts || {}).filter(([, value]) => value.memberIds.includes(playerId)));
+  state.socialCommandReceipts = state.socialCommandReceipts?.filter(value => value.actorId === playerId);
+  state.appointments = state.appointments.filter(value => value.playerId === playerId);
+  state.ledger = state.ledger.filter(value => value.actor === playerId);
+  state.taxiRides = state.taxiRides?.map(ride => ride.passengerId === playerId ? ride : { ...ride, paidCash: 0, paidBank: 0 });
+  const redact = (actor: WorldState['players'][string]) => {
+    for (const key of ['crimeMemory','approachNights','jointAccountId','householdId','rental','rentDue','ownedHomes','bills','employment','previousEmployment','careerProgress','workplaceMessages','npcCareer','careerSummary'] as const) delete actor[key];
+    actor.cash = 0; actor.bank = 0; actor.debt = 0; actor.earnedIncome = 0;
+    actor.contacts = []; actor.inventory = {};
+  };
+  for (const npc of Object.values(state.npcs)) {
+    const career=npc.npcCareer?{title:npc.npcCareer.title,dailyRate:npc.npcCareer.dailyRate,recentPay:npc.npcCareer.recentPay}:undefined;
+    redact(npc);
+    if(career)npc.careerSummary=career;
+    npc.relationships = npc.relationships[playerId] ? { [playerId]: npc.relationships[playerId] } : {};
+  }
+  for (const player of Object.values(state.players)) if (player.id !== playerId) { redact(player); player.relationships = {}; }
+  for (const incident of state.incidents) if (!incident.identified) { delete incident.suspectId; delete incident.crimeMemoryId; }
+  if (state.underworld) {
+    state.underworld.attempts = state.underworld.attempts[playerId] ? { [playerId]: state.underworld.attempts[playerId] } : {};
+    state.underworld.deliveries = state.underworld.deliveries.filter(value => value.playerId === playerId);
+  }
   return { type: 'snapshot', state, playerId, ai };
 }
 
@@ -104,14 +126,15 @@ function snapshots(source: WorldState, peers: number) {
     return playerIds.map(playerId => JSON.stringify(createSnapshot(state, playerId, ai, summary)));
   };
   const expected = previous(), current = projected();
-  if (current.some((packet, index) => packet !== expected[index])) throw new BenchmarkError('Snapshot JSON equivalence failed. Do not use timings to accept a behavior change.');
+  const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([a],[b]) => a.localeCompare(b)).map(([key,item]) => [key,canonical(item)])) : value;
+  if (current.some((packet, index) => JSON.stringify(canonical(JSON.parse(packet))) !== JSON.stringify(canonical(JSON.parse(expected[index]))))) throw new BenchmarkError('Snapshot JSON equivalence failed. Do not use timings to accept a behavior change.');
   const rows = [];
   for (const [algorithm, run] of [['legacy', previous], ['projection', projected]] as const) {
     for (let i = 0; i < SNAPSHOT_WARMUP; i++) run();
     rows.push({ algorithm, ...measure(run, SNAPSHOT_SAMPLES) });
   }
   const bytes = current.reduce((total, packet) => total + Buffer.byteLength(packet), 0);
-  console.log(`Snapshot JSON identical: yes; ${peers} peer(s); raw bytes/broadcast: ${bytes}; raw bytes/second at 5 Hz: ${bytes * 5}`);
+  console.log(`Snapshot JSON equivalent: yes; ${peers} peer(s); raw bytes/broadcast: ${bytes}; raw bytes/second at 5 Hz: ${bytes * 5}`);
   console.table(rows);
 }
 

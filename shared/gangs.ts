@@ -42,7 +42,7 @@ export function gangStatus(state:WorldState,actor:Actor) {
 export interface GangHooks {
   goal(actor:Actor,zone:string,point:Point,activity:string):void;
   stop(id:string):void;
-  transaction(actor:Actor,amount:number,reason:string):void;
+  transaction(actor:Actor,amount:number,reason:string,incomeKind?:'mission'):void;
   say(id:string,text:string):void;
   crime(actor:Actor,kind:string,targetId?:string):boolean;
   heat(gang:GangId,amount:number):void;
@@ -57,6 +57,10 @@ export class GangService {
   private actors(){return [...Object.values(this.state.players),...Object.values(this.state.npcs)];}
   private props(zone:string){return this.state.furniture[zone] || building(zone)?.interior.props || [];}
   private near(actor:Actor,other:Actor|undefined,radius=3){return !!other&&actor.zone===other.zone&&distance(actor,other)<=radius&&healthy(other,this.state.minutes)&&lineOfSight(actor.zone,actor,other,this.props(actor.zone));}
+  private atRecruiter(actor:Actor,gang:GangId){
+    const leader=this.state.npcs[GANGS[gang].leaderId];
+    return this.near(actor,leader)||gangNight(this.state.minutes)&&actor.zone==='town'&&distance(actor,GANGS[gang].entrance)<=3;
+  }
   private atContact(actor:Actor,gang:GangId){
     if(this.near(actor,this.state.npcs[GANGS[gang].leaderId]))return true;
     return actor.zone===GANGS[gang].roomId&&this.props(actor.zone).some(prop=>prop.id.endsWith(':stash')&&propDistance(actor,prop)<=2.5);
@@ -102,7 +106,7 @@ export class GangService {
     const record=actor.gangRecruitment?.[gang];
     if(action==='start'){
       if(!gangNight(this.state.minutes))return 'Meet the recruiter at the secret hatch after 20:00.';
-      if(!this.near(actor,leader))return 'Meet the recruiter in person beside the secret hatch.';
+      if(!this.atRecruiter(actor,gang))return 'Meet the recruiter in person at the marked street meeting point after 20:00.';
       if(record?.status==='invited')return 'Your invitation is ready. Joining ends your legal job; rent and existing debts remain.';
       if(record&&record.expiresAt>this.state.minutes)return 'Finish your introductory delivery first.';
       if(Object.values(actor.gangRecruitment||{}).some(entry=>entry&&entry.status!=='invited'&&entry.expiresAt>this.state.minutes))return 'Finish the introductory delivery you already accepted first.';
@@ -123,19 +127,21 @@ export class GangService {
     if(action==='deliver'){
       if(record.status==='accepted'){
         const target=this.state.npcs[record.targetId];
-        if(!this.near(actor,target))return 'Meet the marked contact in person to hand over the introductory parcel.';
+        // Recruitment contacts can stand beside large furniture; proximity is
+        // enough for a handoff even when the prop blocks the LOS ray.
+        if(!target||actor.zone!==target.zone||distance(actor,target)>3||!healthy(target,this.state.minutes))return 'Meet the marked contact in person to hand over the introductory parcel.';
         if(!(actor.inventory[INTRO_PACKAGE]>0))return 'The introductory parcel is missing. Return to the recruiter after this job expires.';
         actor.inventory[INTRO_PACKAGE]--;record.status='delivered';
         return 'Parcel handed over. Return to your recruiter for an invitation.';
       }
-      if(!this.near(actor,leader))return 'Return to your recruiter in person.';
+      if(!this.atRecruiter(actor,gang))return 'Return to your recruiter at the marked street meeting point.';
       record.status='invited';actor.discoveredGangs ||= [];
       if(!actor.discoveredGangs.includes(gang))actor.discoveredGangs.push(gang);
       return `Invitation earned: ${group.name}. Joining ends your normal job, but your home, rent, debt and police record remain. Accept Join gang to start this full-time career.`;
     }
     if(action==='join'){
       if(record.status!=='invited')return 'Complete the introduction and earn an invitation first.';
-      if(!this.near(actor,leader))return 'Meet your recruiter in person to accept membership.';
+      if(!this.atRecruiter(actor,gang))return 'Meet your recruiter at the marked street meeting point to accept membership.';
       // Career progress and sanctions remain available when returning to legal work.
       if(actor.employment){actor.previousEmployment=structuredClone(actor.employment);if(actor.employment.rewards){actor.careerProgress ||= {};actor.careerProgress[actor.employment.role]=actor.employment.rewards;}}
       delete actor.role;delete actor.employment;delete actor.workplaceMessages;
@@ -253,7 +259,7 @@ export class GangService {
     delete actor.gangMission;actor.taskProgress=0;actor.activity='Gang job completed';
     const faction=ensureGangState(this.state).factions[mission.gang];
     faction.reservedBudget=Math.max(0,faction.reservedBudget-mission.reward);
-    this.hooks.transaction(actor,mission.reward,`Gang ${mission.kind} job completed`);
+    this.hooks.transaction(actor,mission.reward,`Gang ${mission.kind} job completed`,'mission');
     const message=`Gang job complete. Earned ₹${mission.reward}.`;this.hooks.say(actor.id,message);return message;
   }
   cancel(actor:Actor,reason='Gang task cancelled.'):string {
@@ -344,7 +350,10 @@ export class GangService {
       this.hooks.goal(actor,'town',group.entrance,'Meeting gang recruits');return true;
     }
     if(resident.duty==='enforcer'){
-      this.hooks.goal(actor,'town',{x:group.entrance.x+(actor.id.endsWith('2')?2:-2),y:group.entrance.y+2},'Guarding gang territory');return true;
+      const rank=Number(actor.id.match(/(\d+)$/)?.[1]||1)-1;
+      const stops=gang==='malwa'?[{x:100,y:43},{x:95,y:47},{x:88,y:48},{x:96,y:43}]:[{x:67,y:49},{x:72,y:48},{x:80,y:48},{x:73,y:55}];
+      const stop=stops[(Math.floor(this.state.minutes/8)+rank)%stops.length];
+      this.hooks.goal(actor,'town',standAt('town',stop),'Patrolling gang territory');return true;
     }
     const quota=this.quota(actor),kind=resident.duty==='lab'?'lab':'sale';
     if(quota[kind]>=GANG_JOBS[kind].limit){this.hooks.goal(actor,group.roomId,{x:12,y:12},'Resting at the gang base');return true;}

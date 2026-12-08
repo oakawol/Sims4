@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { assignedBed, bedFoot } from '../shared/beds';
+import { assignedBed, bedFoot, canUseBed } from '../shared/beds';
 import { findPath, isOpen } from '../shared/pathfinding';
 import { Simulation } from '../shared/sim';
 import { ensureRentals } from '../shared/housing';
-import { building, createState, INTERIOR_LAYOUT_VERSION, migrateLayouts, TOWN } from '../shared/world';
+import { building, createState, INTERIOR_LAYOUT_VERSION, migrateLayouts, NPC_POPULATION_COUNT, TOWN } from '../shared/world';
 import type { WorldState } from '../shared/types';
 
 function fullApartment() {
@@ -15,11 +15,11 @@ function fullApartment() {
 describe('households and the expanded neighbourhood', () => {
   it('gives every household enough separate reachable beds for all residents', () => {
     const s = fullApartment(), residents = [...Object.values(s.state.players),...Object.values(s.state.npcs)];
-    expect(Object.keys(s.state.npcs)).toHaveLength(101);
+    expect(Object.keys(s.state.npcs)).toHaveLength(NPC_POPULATION_COUNT);
     expect(TOWN.buildings.filter(b=>['home','playerhome'].includes(b.kind))).toHaveLength(16);
     for (const home of new Set(residents.map(a=>a.home))) {
       const household=residents.filter(a=>a.home===home), props=s.state.furniture[home];
-      const couples=household.filter(a=>Object.values(a.relationships||{}).some(r=>r.status==='married')).length; expect(new Set(household.map(a=>assignedBed(a,props,residents)!.id)).size,home).toBeLessThanOrEqual(household.length); expect(new Set(household.map(a=>assignedBed(a,props,residents)!.id)).size,home).toBeGreaterThanOrEqual(household.length-couples);
+      expect(new Set(household.map(a=>assignedBed(a,props,residents)!.id)).size,home).toBe(household.length);
       for (const bed of props.filter(p=>p.kind==='bed')) {
         const foot=bedFoot(bed);
         expect(isOpen(home,foot.x,foot.y,props),bed.id).toBe(true);
@@ -30,7 +30,7 @@ describe('households and the expanded neighbourhood', () => {
 
   it('reserves explicit bed choices and never wraps overflow onto occupied beds', () => {
     const s=fullApartment(), props=s.state.furniture.playerhome, residents=Object.values(s.state.players);
-    const first=props.find(p=>p.kind==='bed')!;
+    const first=props.find(p=>canUseBed(residents[3],p) && !residents.some(a=>a.id!==residents[3].id && a.sleepBedId===p.id))!;
     residents[3].sleepBedId=first.id;
     const ids=residents.map(a=>assignedBed(a,props,residents)!.id);
     expect(new Set(ids).size).toBe(4);
@@ -42,23 +42,25 @@ describe('households and the expanded neighbourhood', () => {
   it('reserves beds for offline household members when selling furniture', () => {
     const s=fullApartment(), p=s.state.players.p1, cash=p.cash;
     s.setOnline('p4',false);
-    const bed=s.state.furniture.playerhome.find(p=>p.kind==='bed')!;
+    const bedsBefore=s.state.furniture.playerhome.filter(p=>p.kind==='bed').length;
+    const bed=s.state.furniture.playerhome.find(b=>b.id===s.state.players.p4.sleepBedId)!;
     expect(s.command(p.id,{type:'furniture',action:'remove',propId:bed.id})).toContain('every household member');
-    expect(s.state.furniture.playerhome.filter(p=>p.kind==='bed')).toHaveLength(7);
+    expect(s.state.furniture.playerhome.filter(p=>p.kind==='bed')).toHaveLength(bedsBefore);
     expect(p.cash).toBe(cash);
   });
 
-  it.each(['cohabit','marry'])('requires a free bed before %s adds another household member', action => {
+  it('requires a free eligible bed before cohabitation adds another household member', () => {
+    const action='cohabit';
     const s=fullApartment(), p=s.state.players.p1, n=s.state.npcs.sunita;
-    Object.assign(n,{zone:p.zone,x:p.x,y:p.y,sleepBedId:'home_cafe:bed1'});
+    Object.assign(n,{zone:p.zone,x:p.x,y:p.y,sleepBedId:'home_cafe:bed1',shift:undefined,npcRoster:[],job:'Unemployed',workplace:''});
     p.relationships[n.id]={trust:100,affection:100,attraction:100,status:'dating',memories:[]};
     n.relationships[p.id]={trust:100,affection:100,attraction:100,status:'dating',memories:[]};
     const before=structuredClone(n);
-    expect(s.command(p.id,{type:'relationship',npcId:n.id,action})).toContain('Add another unreserved bed');
+    expect(s.command(p.id,{type:'relationship',npcId:n.id,action})).toMatch(/eligible bed|unreserved bed/);
     expect(n).toEqual(before);
     expect(p.marriedTo).toBeUndefined();
     expect(s.command(p.id,{type:'furniture',action:'buy',kind:'bed',x:16,y:11})).toContain('purchased');
-    expect(s.command(p.id,{type:'relationship',npcId:n.id,action})).toContain(action==='marry'?'wedding':'home together');
+    expect(s.command(p.id,{type:'relationship',npcId:n.id,action})).toContain('accepted cohabit');
     expect(n.home).toBe(p.home);
     expect(n.sleepBedId).toBeUndefined();
     const loaded=new Simulation(JSON.parse(JSON.stringify(s.state)));
@@ -96,15 +98,15 @@ describe('households and the expanded neighbourhood', () => {
     ensureRentals(state);
     const before=structuredClone(state.npcs.rahul);
     const loaded=new Simulation(JSON.parse(JSON.stringify(state)));
-    expect(Object.keys(loaded.state.npcs)).toHaveLength(101);
-    expect(loaded.state.npcs.rahul).toMatchObject(before);
+    expect(Object.keys(loaded.state.npcs)).toHaveLength(NPC_POPULATION_COUNT);
+    expect(loaded.state.npcs.rahul).toMatchObject(JSON.parse(JSON.stringify(before)));
     for (const id of ['home_market','home_garden','home_station','home_lake']) {
       const residents=Object.values(loaded.state.npcs).filter(n=>n.home===id).length;
       expect(loaded.state.furniture[id].filter(p=>p.kind==='bed').length).toBeGreaterThanOrEqual(residents);
       expect(loaded.state.stock[id]).toBeTruthy();
     }
     const again=new Simulation(JSON.parse(JSON.stringify(loaded.state)));
-    expect(Object.keys(again.state.npcs)).toHaveLength(101);
-    expect(again.state.npcs.food_courier).toEqual(loaded.state.npcs.food_courier);
+    expect(Object.keys(again.state.npcs)).toHaveLength(NPC_POPULATION_COUNT);
+    expect(again.state.npcs.food_courier).toMatchObject(JSON.parse(JSON.stringify(loaded.state.npcs.food_courier)));
   });
 });

@@ -12,6 +12,7 @@ export interface Waypoint extends Point {
   kind?: 'pin' | 'place' | 'home' | 'work' | 'delivery' | 'resident' | 'vehicle' | 'pet' | 'underworld';
   targetId?: string;
   followJob?: boolean;
+  meetingPoint?: boolean;
 }
 export interface NavigationView {
   zone: string; title: string; width: number; height: number;
@@ -78,7 +79,15 @@ export function resolveWaypoint(input: Waypoint | undefined, state: WorldState, 
       : waypoint.kind === 'vehicle' ? state.vehicles.find(v => v.id === waypoint.targetId)
       : waypoint.kind === 'pet' ? state.animals.find(a => a.id === waypoint.targetId) : undefined;
     if (!target) return;
-    waypoint = { ...waypoint, x: target.x, y: target.y, zone: target.zone, label: target.name, buildingId: undefined };
+    if (!knownGangRoom(player, target.zone)) {
+      // Recruiters have a public street rendezvous even while resting in a
+      // private base. Keep tracking them without disclosing that room.
+      const recruiter = waypoint.kind === 'resident' && Object.values(GANGS).find(gang => gang.recruiterId === target.id);
+      if (!recruiter) return;
+      waypoint = { ...waypoint, ...recruiter.entrance, zone: 'town', label: `${target.name} · street meeting point`, buildingId: undefined, meetingPoint: true };
+    } else {
+      waypoint = { ...waypoint, x: target.x, y: target.y, zone: target.zone, label: target.name, buildingId: undefined, meetingPoint: undefined };
+    }
   }
   const zone = waypoint.zone || 'town', room = place(zone);
   if(!knownGangRoom(player,waypoint.buildingId||zone))return;
@@ -180,5 +189,6 @@ export function navigationView(state: WorldState, player: Actor, input?: Waypoin
   else if(player.zone==='town'&&waypoint.buildingId&&gangRoom(waypoint.buildingId))view.instruction=near?'E · Use the concealed hatch':'Follow the route to the concealed hatch';
   else if(sameBuilding&&waypoint.kind==='underworld'&&gangRoom(player.zone))view.instruction=near?'E · Climb to the concealed street hatch':'Follow the route to exit stairs';
   else if (near && !indoors && waypoint.buildingId && nightLockState(state,waypoint.buildingId,player).locked) view.instruction = 'Locked for the night · E to pick lock with a carried tool';
+  if (waypoint.meetingPoint && player.zone === 'town') view.instruction = 'Street meeting point · recruitment 20:00–06:00';
   return view;
 }

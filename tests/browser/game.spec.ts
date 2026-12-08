@@ -1,6 +1,5 @@
 import { openNewSave, continueSave } from './startup';
 import { test, expect, type Page } from '@playwright/test';
-import { createState } from '../../shared/world';
 
 // Capture a stable canvas frame rather than racing Chromium's mobile compositor.
 async function capture(page: Page, path: string) {
@@ -24,7 +23,7 @@ test('town creation, real Phaser rendering, phone and authoritative co-op reconn
   await page.waitForFunction(() => !!(window as any).__INDORE__?.api.getState(), null, { timeout: 20000 });
   await expect(page.locator('#game canvas')).toBeVisible();
   const initial = await page.evaluate(() => { const api = (window as any).__INDORE__.api; return { count: Object.keys(api.getState().npcs).length, player: api.getState().players[api.getPlayerId()], minutes: api.getState().minutes }; });
-  expect(initial.count).toBe(Object.keys(createState().npcs).length);
+  expect(initial.count).toBe(101);
   expect(initial.player.zone).toBe('playerhome');
   await capture(page, `test-results/${test.info().project.name}-interior.png`);
   await page.evaluate(() => (window as any).__INDORE__.api.send({ type: 'exit' }));
@@ -54,6 +53,7 @@ test('town creation, real Phaser rendering, phone and authoritative co-op reconn
   expect(friendResponse.status()).toBe(201);
   const friend = await friendResponse.json();
   const friendPage = await second.newPage();
+  friendPage.on('pageerror', error => errors.push(`Friend: ${error.message}`));
   await friendPage.goto('/');
   await friendPage.evaluate(value => localStorage.setItem('indore-session', JSON.stringify(value)), friend);
   await friendPage.reload();
@@ -68,6 +68,7 @@ test('town creation, real Phaser rendering, phone and authoritative co-op reconn
   await friendPage.waitForFunction(() => !!(window as any).__INDORE__?.api.getState());
   expect(await friendPage.evaluate(() => (window as any).__INDORE__.api.getPlayerId())).toBe(before);
   const otherTab = await second.newPage();
+  otherTab.on('pageerror', error => errors.push(`Other tab: ${error.message}`));
   await otherTab.goto('/');
   await continueSave(otherTab);
   await otherTab.waitForFunction(() => (window as any).__INDORE__?.api.getConnection() === 'connected');

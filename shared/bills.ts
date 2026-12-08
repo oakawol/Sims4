@@ -5,6 +5,7 @@ const WEEK = 7 * 1440;
 export type BillPaymentSource = 'cash' | 'bank';
 export interface BillView extends PlayerBill { upcoming?: boolean; source?: 'rent_due' | 'legacy_debt' }
 type Transaction = (actor: Actor, amount: number, reason: string) => void;
+const money = (amount: number) => Math.round(amount * 100) / 100;
 
 /** Store a private, save-compatible rent/workplace bill. */
 export function recordPlayerBill(actor: Actor, bill: PlayerBill): void {
@@ -23,9 +24,9 @@ export function recordWorkplaceFine(state: WorldState, actor: Actor, id: string,
   const accounted = actor.workplaceFinesAccounted ?? (actor.bills || [])
     .filter(bill => bill.category === 'workplace_fine').reduce((sum, bill) => sum + bill.amount, 0);
   actor.workplaceFinesAccounted = Math.max(accounted + (actor.bills?.some(bill => bill.id === id) ? 0 : amount), actor.employment?.fines || 0);
-  const paidAmount = Math.max(0, Math.min(amount, Math.floor(paid)));
-  const outstanding = Math.max(0, amount - paidAmount);
-  if (outstanding) actor.employment!.fineDebt = (actor.employment!.fineDebt || 0) + outstanding;
+  const paidAmount = money(Math.max(0, Math.min(amount, paid)));
+  const outstanding = money(Math.max(0, amount - paidAmount));
+  if (outstanding && actor.employment) actor.employment.fineDebt = money((actor.employment.fineDebt || 0) + outstanding);
   recordPlayerBill(actor, {
     id, category: 'workplace_fine', title, amount, paidAmount, outstanding,
     createdAt: state.minutes, status: outstanding ? 'unpaid' : 'paid',
@@ -69,7 +70,7 @@ export function playerBills(state: WorldState, actor: Actor): BillView[] {
   if (Number.isFinite(actor.rentDue)) bills.unshift(makeUpcomingRent(actor.rentDue!));
   const categorizedDebt = (actor.bills || []).filter(item => item.debtBacked && item.status === 'unpaid')
     .reduce((sum, item) => sum + item.outstanding, 0);
-  const legacyDebt = Math.max(0, (actor.debt || 0) - categorizedDebt);
+  const legacyDebt = money(Math.max(0, (actor.debt || 0) - categorizedDebt));
   if (legacyDebt > 0) bills.unshift({ id: `general-debt-${actor.id}`, category: 'workplace_fine', title: 'Other outstanding debt',
     amount: legacyDebt, paidAmount: 0, outstanding: legacyDebt, createdAt: state.minutes, status: 'unpaid', debtBacked: true,
     source: 'legacy_debt' });
@@ -81,13 +82,14 @@ export function playerBills(state: WorldState, actor: Actor): BillView[] {
 }
 
 function charge(state: WorldState, actor: Actor, amount: number, source: BillPaymentSource, reason: string, transaction: Transaction): string | undefined {
-  if (!Number.isSafeInteger(amount) || amount <= 0) return 'This bill has no payable balance.';
+  amount = money(amount);
+  if (!Number.isSafeInteger(Math.round(amount * 100)) || amount <= 0) return 'This bill has no payable balance.';
   if (source === 'cash') {
-    if (actor.cash < amount) return 'Not enough cash to pay this bill.';
+    if (money(actor.cash) < amount) return 'Not enough cash to pay this bill.';
     transaction(actor, -amount, reason);
   } else if (source === 'bank') {
-    if (actor.bank < amount) return 'Not enough money in your bank account to pay this bill.';
-    actor.bank -= amount;
+    if (money(actor.bank) < amount) return 'Not enough money in your bank account to pay this bill.';
+    actor.bank = money(actor.bank - amount);
     state.ledger.push({ at: state.minutes, actor: actor.id, amount: -amount, reason: `${reason} (bank)` });
     state.ledger = state.ledger.slice(-500);
   } else return 'Choose cash or bank as the payment source.';
@@ -99,23 +101,23 @@ function reduceCategorizedDebt(actor: Actor, amount: number, paidAt: number): nu
   const debtBills = (actor.bills || []).filter(bill => bill.debtBacked && bill.status === 'unpaid')
     .sort((a, b) => a.createdAt - b.createdAt);
   for (const bill of debtBills) {
-    const paid = Math.min(remaining, bill.outstanding);
+    const paid = money(Math.min(remaining, bill.outstanding));
     if (!paid) continue;
-    bill.outstanding -= paid;
-    bill.paidAmount += paid;
-    remaining -= paid;
-    if (bill.category === 'workplace_fine' && actor.employment) actor.employment.fineDebt = Math.max(0, (actor.employment.fineDebt || 0) - paid);
+    bill.outstanding = money(bill.outstanding - paid);
+    bill.paidAmount = money(bill.paidAmount + paid);
+    remaining = money(remaining - paid);
+    if (bill.category === 'workplace_fine' && actor.employment) actor.employment.fineDebt = money(Math.max(0, (actor.employment.fineDebt || 0) - paid));
     if (bill.outstanding <= 0) { bill.outstanding = 0; bill.status = 'paid'; bill.paidAt = paidAt; }
     if (!remaining) break;
   }
-  return amount - remaining;
+  return money(amount - remaining);
 }
 
 /** Keep the existing Paisa repay-debt action consistent with named Bills entries. */
 export function payExistingDebt(actor: Actor, amount: number, paidAt: number, transaction: Transaction): string {
-  const payable = Math.min(Math.floor(amount), Math.max(0, actor.cash), Math.max(0, actor.debt || 0));
-  if (payable <= 0) return 'No payable debt or insufficient cash.';
-  actor.debt = Math.max(0, (actor.debt || 0) - payable);
+  const payable = money(Math.min(amount, Math.max(0, actor.cash), Math.max(0, actor.debt || 0)));
+  if (!Number.isSafeInteger(Math.round(payable * 100)) || payable <= 0) return 'No payable debt or insufficient cash.';
+  actor.debt = money(Math.max(0, (actor.debt || 0) - payable));
   reduceCategorizedDebt(actor, payable, paidAt);
   transaction(actor, -payable, 'Debt repayment');
   return `Repaid ₹${payable}.`;
@@ -141,22 +143,22 @@ export function payPlayerBill(state: WorldState, actor: Actor, billId: string, s
   if (billId === `general-debt-${actor.id}`) {
     const categorizedDebt = (actor.bills || []).filter(bill => bill.debtBacked && bill.status === 'unpaid')
       .reduce((sum, bill) => sum + bill.outstanding, 0);
-    const amount = Math.max(0, (actor.debt || 0) - categorizedDebt);
+    const amount = money(Math.max(0, (actor.debt || 0) - categorizedDebt));
     if (amount <= 0) return 'Choose one of your own outstanding bills.';
     const problem = charge(state, actor, amount, source, 'Debt repayment', transaction);
     if (problem) return problem;
-    actor.debt = Math.max(0, (actor.debt || 0) - amount);
+    actor.debt = money(Math.max(0, (actor.debt || 0) - amount));
     return `Repaid ₹${amount} outstanding debt.`;
   }
   const bill = actor.bills?.find(item => item.id === billId && item.status === 'unpaid' && item.outstanding > 0);
   if (!bill) return 'Choose one of your own outstanding bills.';
-  const reason = bill.category === 'rent' ? 'Rent arrears payment' : bill.category === 'traffic_fine' ? 'Traffic fine payment' : 'Workplace fine payment';
-  const amount = bill.outstanding;
+  const reason = bill.category === 'rent' ? 'Rent arrears payment' : bill.category === 'traffic_fine' ? 'Traffic fine payment' : bill.category==='medical'?'Medical bill payment':'Workplace fine payment';
+  const amount = money(bill.outstanding);
   const problem = charge(state, actor, amount, source, reason, transaction);
   if (problem) return problem;
-  bill.paidAmount += amount; bill.outstanding = 0; bill.status = 'paid'; bill.paidAt = state.minutes;
-  if (bill.debtBacked) actor.debt = Math.max(0, (actor.debt || 0) - amount);
-  if (bill.category === 'workplace_fine' && actor.employment) actor.employment.fineDebt = Math.max(0, (actor.employment.fineDebt || 0) - amount);
+  bill.paidAmount = money(bill.paidAmount + amount); bill.outstanding = 0; bill.status = 'paid'; bill.paidAt = state.minutes;
+  if (bill.debtBacked) actor.debt = money(Math.max(0, (actor.debt || 0) - amount));
+  if (bill.category === 'workplace_fine' && actor.employment) actor.employment.fineDebt = money(Math.max(0, (actor.employment.fineDebt || 0) - amount));
   if (bill.category === 'rent') { const landlord=actor.rental?.landlordId?state.npcs[actor.rental.landlordId]:undefined; if(landlord)landlord.bank+=amount; }
   return `Paid ₹${amount.toLocaleString('en-IN')} ${bill.title.toLowerCase()}.`;
 }

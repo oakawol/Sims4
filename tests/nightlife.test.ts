@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { createState } from '../shared/world';
 import { alcoholLevel, DRINKS, drinkInventoryKey, NightlifeService, venueOpen, type NightlifeHooks } from '../shared/nightlife';
+import { Simulation } from '../shared/sim';
 import type { Actor, WorldState } from '../shared/types';
 
 it('keeps staffed bar purchases, alcohol decay, blackout and saved outings authoritative', () => {
@@ -46,4 +47,34 @@ it('keeps staffed bar purchases, alcohol decay, blackout and saved outings autho
   restored.online=false;state.minutes+=60;service.tick(60);expect(alcoholLevel(restored,state.minutes)).toBe(88);
   restored.online=true;state.minutes+=440;service.tick(440);expect(alcoholLevel(restored,state.minutes)).toBe(0);
   expect(restored.intoxication?.hangoverUntil).toBeGreaterThan(state.minutes);
+
+  // The actual ambulance must honour the blackout fee already paid before a reload.
+  const emergency=new Simulation();let patient=emergency.addPlayer('blackout-patient','Patient','female');
+  emergency.state.eventsEnabled=false;emergency.state.minutes=1100;emergency.state.speed=20;
+  patient.cash=100;patient.debt=0;patient.inventory[drinkInventoryKey('spirits')]=4;
+  for(let drink=0;drink<4;drink++)expect(emergency.command(patient.id,{type:'drink',item:'spirits'})).toContain('finished');
+  const call=emergency.state.incidents.find(incident=>incident.kind==='injury'&&incident.actorId===patient.id)!;
+  expect(call).toMatchObject({treatmentPrepaid:true,status:'reported'});
+  expect(patient.cash).toBe(0);expect(patient.debt).toBe(150);
+  for(const legacyPayment of [false,true]){
+    const saved=JSON.parse(JSON.stringify(emergency.state)) as WorldState;
+    if(legacyPayment)delete saved.incidents.find(incident=>incident.id===call.id)!.treatmentPrepaid;
+    const resumed=new Simulation(saved);patient=resumed.state.players[patient.id];
+    const resumedCall=resumed.state.incidents.find(incident=>incident.id===call.id)!;
+    expect(resumedCall.treatmentPrepaid).toBe(true);
+    const medic=Object.values(resumed.state.npcs).find(actor=>actor.job==='Paramedic')!;
+    const ambulance=resumed.state.vehicles.find(vehicle=>vehicle.id==='ambulance')!;
+    // Resume at the physical hospital handoff so this isolates fee settlement from routing.
+    Object.assign(resumedCall,{status:'escorting',responderId:medic.id,vehicleId:ambulance.id});
+    Object.assign(medic,{zone:'hospital',x:10,y:9});
+    delete medic.vehicle;
+    resumed.tick(.25);
+    expect(resumedCall.status,legacyPayment?'legacy prepaid call':'saved prepaid call').toBe('treated');
+    expect(patient.zone).toBe('hospital');expect(patient.hospitalUntil).toBeGreaterThan(resumed.state.minutes);
+    expect(patient.cash).toBe(0);expect(patient.debt).toBe(150);
+    const fees=resumed.state.ledger.filter(entry=>entry.actor===patient.id&&/medical treatment|ambulance and treatment/.test(entry.reason));
+    expect(fees).toHaveLength(1);expect(fees[0].amount).toBe(-100);
+    const recovered=new Simulation(JSON.parse(JSON.stringify(resumed.state))).state.players[patient.id];
+    expect(recovered.cash).toBe(0);expect(recovered.debt).toBe(150);
+  }
 });

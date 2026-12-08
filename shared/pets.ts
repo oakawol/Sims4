@@ -1,0 +1,98 @@
+import type { Actor, Animal, Point, WorldState } from './types';
+import { building, STREET_PROPS } from './world';
+import { findPath, isOpen, lineOfSight } from './pathfinding';
+import { safePosition } from './spawning';
+
+const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
+const clamp=(value:number)=>Math.max(0,Math.min(100,value));
+
+/** Pet routes are rebuilt from saved positions; ownership and home never reset. */
+export class PetService {
+  private routes=new Map<string,{zone:string;goal:Point;path:Point[]}>();
+  constructor(private state:WorldState){
+    state.animals||=[];
+    for(const pet of state.animals){
+      if(pet.zone!=='town'&&!building(pet.zone))pet.zone='town';
+      pet.homeZone||='town';
+      if(pet.homeZone!=='town'&&!building(pet.homeZone))pet.homeZone='town';
+      pet.hunger=Number.isFinite(pet.hunger)?clamp(pet.hunger):80;
+      pet.home=safePosition(pet.homeZone,pet.home||pet,this.props(pet.homeZone));
+      Object.assign(pet,safePosition(pet.zone,pet,this.props(pet.zone)));
+      this.updateHome(pet);
+      const interacting=(pet.interactionUntil||0)>state.minutes&&(pet.activity==='Eating'||pet.activity==='Playing');
+      if(pet.owner&&!interacting)pet.activity=this.homeActivity(pet);
+    }
+  }
+  private actor(id?:string){return id?this.state.players[id]||this.state.npcs[id]:undefined;}
+  private props(zone:string){return zone==='town'?STREET_PROPS:this.state.furniture[zone]||building(zone)?.interior.props||[];}
+  private updateHome(pet:Animal){
+    const owner=this.actor(pet.owner),room=owner&&building(owner.home);
+    if(room){pet.homeZone=room.id;pet.home=safePosition(room.id,room.interior.spawn,this.props(room.id));}
+  }
+  private homeActivity(pet:Animal){return pet.zone===pet.homeZone&&distance(pet,pet.home)<=1?'Waiting at home':'Going home';}
+  interact(player:Actor,id:string):string {
+    const pet=this.state.animals.find(animal=>animal.id===id);
+    if(!pet)return 'Choose a pet.';
+    if(player.zone!==pet.zone||distance(player,pet)>3||!lineOfSight(player.zone,player,pet,this.props(player.zone)))return 'Move closer to the animal with a clear path between you.';
+    if(player.vehicle||player.ridingVehicleId)return 'Leave your vehicle before interacting with an animal.';
+    if(pet.owner&&pet.owner!==player.id)return `${pet.name} already has a home.`;
+    this.routes.delete(pet.id);
+    if(!pet.owner){
+      pet.owner=player.id;this.updateHome(pet);pet.activity=this.homeActivity(pet);
+      return `${pet.name} is now your companion and will stay at home. Visit with pet food to feed them.`;
+    }
+    pet.interactionUntil=this.state.minutes+2;
+    if(Number.isSafeInteger(player.inventory.petfood)&&player.inventory.petfood>=1){player.inventory.petfood--;pet.hunger=100;player.needs.social=clamp(player.needs.social+15);pet.activity='Eating';return `${pet.name} enjoyed the food.`;}
+    pet.activity='Playing';player.needs.social=clamp(player.needs.social+6);
+    return `You spend some time with ${pet.name}. Buy pet food at Gupta Kirana.`;
+  }
+  tick(minutes:number){
+    if(minutes<=0||this.state.speed<=0)return;
+    for(const pet of this.state.animals){
+      const owner=this.actor(pet.owner);this.updateHome(pet);
+      // Preserve care progress while offline, but still let an away pet return home.
+      if(owner?.online!==false)pet.hunger=clamp(pet.hunger-minutes*.025);
+      if((pet.interactionUntil||0)>this.state.minutes)continue;
+      delete pet.interactionUntil;
+      let zone=pet.homeZone||'town',goal:Point=pet.home;
+      if(pet.owner){
+        pet.activity=this.homeActivity(pet);
+      }else{
+        const phase=Math.floor(this.state.minutes/50);
+        goal=safePosition(zone,{x:pet.home.x+Math.sin(phase+pet.id.length)*3,y:pet.home.y+Math.cos(phase*.7)*3},this.props(zone));
+        pet.activity=((this.state.minutes%1440)+1440)%1440<360?'Sleeping':pet.hunger<25?'Looking for food':'Exploring';
+      }
+      if(pet.activity==='Sleeping')continue;
+      if(pet.zone!==zone){
+        if(pet.zone!=='town'){
+          const current=building(pet.zone);
+          if(!current)continue;
+          if(distance(pet,current.interior.spawn)<=.85){pet.zone='town';Object.assign(pet,safePosition('town',current.door,this.props('town')));this.routes.delete(pet.id);}
+          else this.walk(pet,current.interior.spawn,minutes,.3);
+        }else{
+          const destination=building(zone);if(!destination)continue;
+          if(distance(pet,destination.door)<=.85){pet.zone=zone;Object.assign(pet,safePosition(zone,destination.interior.spawn,this.props(zone)));this.routes.delete(pet.id);}
+          else this.walk(pet,destination.door,minutes,.3);
+        }
+      }else this.walk(pet,goal,minutes,1);
+    }
+  }
+  private walk(pet:Animal,target:Point,minutes:number,stopDistance:number){
+    if(distance(pet,target)<=stopDistance){this.routes.delete(pet.id);return;}
+    const props=this.props(pet.zone),goal=safePosition(pet.zone,target,props);
+    let route=this.routes.get(pet.id);
+    if(!route||route.zone!==pet.zone||distance(route.goal,goal)>1.2||!route.path.length){
+      route={zone:pet.zone,goal,path:findPath(pet.zone,pet,goal,props)};this.routes.set(pet.id,route);
+    }
+    let remaining=minutes*1.8;
+    while(route.path.length&&remaining>0&&distance(pet,target)>stopDistance){
+      const next=route.path[0],length=distance(pet,next);
+      if(length<.03){route.path.shift();continue;}
+      const step=Math.min(length,remaining),dx=(next.x-pet.x)/length,dy=(next.y-pet.y)/length;
+      const point={x:pet.x+dx*step,y:pet.y+dy*step};
+      if(!isOpen(pet.zone,point.x,point.y,props)||!lineOfSight(pet.zone,pet,point,props)){this.routes.delete(pet.id);return;}
+      pet.facing=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';
+      Object.assign(pet,point);remaining-=step;if(step>=length-.001)route.path.shift();
+    }
+  }
+}

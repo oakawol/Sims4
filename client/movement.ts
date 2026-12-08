@@ -1,6 +1,6 @@
 import type { Actor, Point, Prop, Vehicle, WorldState } from '../shared/types';
 import { building } from '../shared/world';
-import { isOpen } from '../shared/pathfinding';
+import { isOpen, isOpenHoldingCell } from '../shared/pathfinding';
 import { movementSpeed, impairedDirection } from '../shared/movement';
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -12,8 +12,10 @@ function advance(point: Point, actor: Actor, state: WorldState, dx: number, dy: 
   const mx = dx * speed * state.speed * seconds, my = dy * speed * state.speed * seconds;
   const steps = Math.max(1, Math.ceil(Math.hypot(mx, my) / .3)), props = propsFor(state, actor.zone);
   for (let i = 0; i < steps; i++) {
-    if (isOpen(actor.zone, point.x + mx / steps, point.y, props)) point.x += mx / steps;
-    if (isOpen(actor.zone, point.x, point.y + my / steps, props)) point.y += my / steps;
+    const open = (x:number,y:number) => isOpen(actor.zone,x,y,props)
+      && (actor.jailUntil <= state.minutes || actor.zone === 'police' && isOpenHoldingCell(x,y,props));
+    if (open(point.x + mx / steps, point.y)) point.x += mx / steps;
+    if (open(point.x, point.y + my / steps)) point.y += my / steps;
   }
 }
 
@@ -29,7 +31,7 @@ export class LocalMovement {
   private stoppedAt = 0;
   private correction = { x: 0, y: 0 };
   private allowed(actor: Actor, state: WorldState) {
-    return state.speed > 0 && !actor.ridingVehicleId && (actor.intoxication?.blackoutUntil || 0) <= state.minutes && actor.jailUntil <= state.minutes && actor.hospitalUntil <= state.minutes && actor.needs.health > 5;
+    return state.speed > 0 && !actor.medicalIncidentId && !actor.ridingVehicleId && (actor.intoxication?.blackoutUntil || 0) <= state.minutes && (actor.jailUntil <= state.minutes || actor.zone === 'police' && isOpenHoldingCell(actor.x,actor.y,propsFor(state,'police'))) && actor.hospitalUntil <= state.minutes && actor.needs.health > 5;
   }
   receive(actor: Actor, state: WorldState, now: number) {
     this.actor = actor; this.receivedAt = now;
@@ -59,7 +61,8 @@ export class LocalMovement {
       pose.facing = Math.abs(dx) > Math.abs(dy) ? dx > 0 ? 'right' : 'left' : dy > 0 ? 'down' : 'up';
       const blend = 1 - Math.exp(-seconds / .22);
       const x = pose.x + this.correction.x * blend, y = pose.y + this.correction.y * blend;
-      if (isOpen(actor.zone, x, y, propsFor(state, actor.zone))) { pose.x = x; pose.y = y; }
+      const props = propsFor(state, actor.zone);
+      if (isOpen(actor.zone, x, y, props) && (actor.jailUntil <= state.minutes || actor.zone === 'police' && isOpenHoldingCell(x,y,props))) { pose.x = x; pose.y = y; }
       this.correction.x *= 1 - blend; this.correction.y *= 1 - blend;
     } else if (now - this.stoppedAt > 180 || !available) {
       // Let the final input reach the server before reconciling a released key.

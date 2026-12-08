@@ -43,7 +43,7 @@ function undergroundRoom(gang: GangDefinition): Building {
     prop('stairs','gangStairs','Stairs to the concealed street hatch',15,21.5,2,1),
   ];
   return {id:gang.roomId,name:`${gang.name} · Underground`,kind:'gangHideout',x:gang.entrance.x,y:gang.entrance.y,w:0,h:0,
-    door:{...gang.entrance},interior:{width:32,height:24,spawn:{x:16,y:22},props}};
+    door:{...gang.entrance},interior:{width:32,height:41,spawn:{x:16,y:22},props}};
 }
 
 /** Interior-only rooms never become exterior plots or town collision boxes. */

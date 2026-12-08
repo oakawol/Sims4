@@ -4,6 +4,7 @@ import { openNewSave } from './startup';
 
 test('the real bar counter serves carried drinks, Travel refunds a taxi, and Bills pays a witnessed DUI fine once', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   const initial = new Simulation(), player = initial.addPlayer('nightlife-ui', 'Evening resident', 'female');
   initial.state.minutes = 1000; initial.state.speed = 0; initial.state.eventsEnabled = false;
   const counter = initial.state.furniture.bar.find(prop => prop.kind === 'counter')!;
@@ -23,12 +24,12 @@ test('the real bar counter serves carried drinks, Travel refunds a taxi, and Bil
     const app = (window as any).__INDORE__, load = new Function('path', 'return import(path)');
     const { Simulation } = await load('/shared/sim.ts');
     const sim = new Simulation(structuredClone(app.api.getState())); sim.state.speed = 1;
-    const control = { sim, commands: [] as any[], results: [] as any[], emit: () => {
+    const control = { sim, commands: [] as any[], moves: [] as any[], results: [] as any[], emit: () => {
       app.api.state = sim.state;
       app.api.listeners.forEach((listener: Function) => listener({ state: sim.state, playerId: app.api.getPlayerId() }));
     } };
     app.api.send = (command: any) => {
-      if (command.type === 'move') return;
+      if (command.type === 'move') { control.moves.push(command); return; }
       control.commands.push(command); control.results.push(sim.command(app.api.getPlayerId(), command)); control.emit();
     };
     (window as any).__NIGHTLIFE_TEST__ = control;
@@ -77,6 +78,36 @@ test('the real bar counter serves carried drinks, Travel refunds a taxi, and Bil
     return taxi?.visible && [scene.actors,scene.labels,scene.thoughts,scene.speeches].every(map => map.get(p.id)?.visible === false)
       && Math.abs(scene.cameras.main.midPoint.x - taxi.x) < 2;
   });
+  await page.evaluate(() => { (window as any).__NIGHTLIFE_TEST__.moves.length = 0; });
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (window as any).__NIGHTLIFE_TEST__.moves)).toEqual([]);
+
+  // A blackout blocks both outgoing inputs and client prediction even before hospital admission.
+  await page.evaluate(() => {
+    const t = (window as any).__NIGHTLIFE_TEST__, p = t.sim.state.players['nightlife-ui'];
+    delete p.ridingVehicleId;
+    Object.assign(p, { zone: 'playerhome', x: 10, y: 15, intoxication: { level: 0, lastUpdatedAt: t.sim.state.minutes, blackoutUntil: t.sim.state.minutes + 120 } });
+    p.inventory['drink:beer'] = 1; t.emit();
+  });
+  await page.locator('.phone-home-indicator').click();
+  await page.locator('.app-tile[data-app="inventory"]').click();
+  await expect(page.getByRole('button', { name: 'Drink Beer', exact: true })).toBeDisabled();
+  await expect(page.locator('[data-inventory-item="drink:beer"]')).toContainText('Recover before going out or drinking.');
+  await page.evaluate(() => {
+    const t = (window as any).__NIGHTLIFE_TEST__, scene = (window as any).__INDORE__.game.scene.getScene('town');
+    t.moves.length = 0; t.maxBlackoutMovement = 0;
+    t.recordBlackoutPose = () => {
+      const pose = scene.localMovement.pose;
+      if (pose) t.maxBlackoutMovement = Math.max(t.maxBlackoutMovement, Math.hypot(pose.x - 10, pose.y - 15));
+    };
+    scene.events.on('postupdate', t.recordBlackoutPose);
+  });
+  await page.keyboard.down('d'); await page.waitForTimeout(400); await page.keyboard.up('d');
+  expect(await page.evaluate(() => {
+    const t = (window as any).__NIGHTLIFE_TEST__, scene = (window as any).__INDORE__.game.scene.getScene('town');
+    scene.events.off('postupdate', t.recordBlackoutPose);
+    return { moves: t.moves.length, distance: t.maxBlackoutMovement };
+  })).toEqual({ moves: 0, distance: 0 });
 
   // Produce the traffic bill through actual witnessed movement and surrender.
   await page.evaluate(() => {
@@ -110,5 +141,28 @@ test('the real bar counter serves carried drinks, Travel refunds a taxi, and Bil
     return { bank: p.bank, debt: p.debt, paid: t.commands.filter((command: any) => command.type === 'payBill').length };
   })).toEqual({ bank: 1250, debt: 0, paid: 1 });
   await page.locator('#phone-wrap').screenshot({ path: test.info().outputPath('nightlife-bills.png'), animations: 'disabled' });
+
+  // Friday's day off does not hide a shift that started on Thursday night.
+  await page.evaluate(() => {
+    const t = (window as any).__NIGHTLIFE_TEST__, p = t.sim.state.players['nightlife-ui'];
+    t.sim.state.minutes = 4 * 1440 + 60;
+    t.sim.state.npcs.taxi_night1.npcRoster = [null,null,null,[1320,1800],null,null,null];
+    p.contacts.push('taxi_night1'); t.emit();
+  });
+  await page.locator('.phone-home-indicator').click();
+  await page.locator('.app-tile[data-app="contacts"]').click();
+  await page.locator('.contact-row[data-id="taxi_night1"]').click();
+  const roster = page.locator('#phone-content details.resident-roster[data-resident-id="taxi_night1"]');
+  await expect(roster.locator('summary')).toContainText('On duty until 06:00 · overnight shift');
+  await roster.locator('summary').click();
+  await expect(roster.locator('.roster-days > span')).toHaveCount(7);
+  await expect(roster.locator('.roster-days > span').nth(3)).toHaveText('Thu22:00–06:00');
+  await expect(roster.locator('.roster-days > span').nth(4)).toHaveText('FriDay off');
+  await page.evaluate(() => {
+    const t = (window as any).__NIGHTLIFE_TEST__;
+    t.sim.state.minutes++;t.sim.state.npcs.taxi_night1.activity = 'Finishing overnight taxi duty';t.emit();
+  });
+  await expect(page.locator('.conversation-head')).toContainText('Finishing overnight taxi duty');
+  await expect(roster).toHaveAttribute('open', '');
   expect(errors).toEqual([]);
 });

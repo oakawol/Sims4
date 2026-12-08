@@ -52,6 +52,21 @@ function buyer(h:Fixture,id='rahul',cash=1000){
 }
 
 describe('physical gang recruitment and careers',()=>{
+  it('recruits at the public street meeting point while keeping the private hatch locked until invited',()=>{
+    const h=fixture(),recruiter=h.state.npcs[GANGS.malwa.leaderId];
+    Object.assign(h.player,{zone:'town',...GANGS.malwa.entrance});
+    expect(recruiter.zone).toBe(GANGS.malwa.roomId);
+
+    expect(h.service.command(h.player,{type:'gangGate',gangId:'malwa',action:'enter'})).toContain('invited members');
+    expect(h.service.command(h.player,{type:'gangRecruit',gangId:'malwa',action:'start'})).toContain('Introductory job');
+    const associate=h.state.npcs[h.player.gangRecruitment!.malwa!.targetId];
+    Object.assign(h.player,{zone:associate.zone,x:associate.x,y:associate.y});
+    expect(h.service.command(h.player,{type:'gangRecruit',gangId:'malwa',action:'deliver'})).toContain('Parcel handed over');
+    Object.assign(h.player,{zone:'town',...GANGS.malwa.entrance});
+    expect(h.service.command(h.player,{type:'gangRecruit',gangId:'malwa',action:'deliver'})).toContain('Invitation earned');
+    expect(h.service.command(h.player,{type:'gangRecruit',gangId:'malwa',action:'join'})).toContain('Joined');
+    expect(h.player.gangCareer?.gang).toBe('malwa');
+  });
   it('requires an actual introduction and explicit membership while preserving housing, sanctions and career progress',()=>{
     const h=fixture();
     h.player.employment={role:'coder',day:0,hiredAt:500,attendanceMinutes:30,scheduledMinutes:60,tasks:1,misses:2,fines:80,extraShift:30,extraWorkdays:0,reviewEligible:true};

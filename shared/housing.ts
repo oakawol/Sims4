@@ -6,6 +6,14 @@ import { building } from './world';
 const WEEK = 7 * 1440;
 const NPC_WEEKLY_RENT = 600;
 
+/** Old purchased homes ended rent before explicit ownership was saved. */
+export function ownsHome(actor: Actor, homeId: string): boolean {
+  return !!actor.ownedHomes?.includes(homeId)
+    || typeof actor.online === 'boolean' && actor.home === homeId
+      && !Number.isFinite(actor.rentDue) && !actor.rental
+      && !!building(homeId) && ['home','playerhome'].includes(building(homeId)!.kind);
+}
+
 /** The tenancy supplies a business contact; it does not grant friendship or trust. */
 export const RENTAL_LANDLORDS: Readonly<Record<string, string>> = Object.freeze({
   playerhome: 'isha',

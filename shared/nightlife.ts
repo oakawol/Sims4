@@ -1,6 +1,7 @@
+import { npcPurchaseFunds } from './joint-funds';
 import type { Actor, Command, Point, Prop, WorldState } from './types';
 import { building } from './world';
-import { propDistance, nextShift } from './work';
+import { propDistance, nextShift, onShift } from './work';
 import { isOpen } from './pathfinding';
 
 export interface Intoxication {
@@ -16,6 +17,7 @@ export interface LeisureVisit {
   startedAt: number;
   leaveAt: number;
   seatId?: string;
+  socialPoint?: Point;
   nextDrinkAt: number;
   drinks: number;
 }
@@ -68,6 +70,14 @@ export function intoxicationLabel(actor: Actor, at: number): string {
 export const nightlifeImpaired = (actor: Actor, at: number) => alcoholLevel(actor, at) >= 45 || (actor.intoxication?.blackoutUntil || 0) > at;
 /** A small, stable minority take the bad decision; police and collisions still apply. */
 export const riskyNightlifeDriver = (actor: Actor) => hash(actor.id) % 10 === 0;
+/** Trained floor servers can cover the counter during a bartender's break. */
+export function canServeDrinks(actor: Actor, venueId: string, at: number, onDuty = onShift(actor, at)): boolean {
+  return actor.workplace === venueId && actor.zone === venueId
+    && (['Bartender', 'Bar server', 'Pub server', 'Club server'].includes(actor.job) || actor.role === 'bartender')
+    && actor.online !== false && actor.needs.health >= 30 && !actor.urgentNeed
+    && actor.jailUntil <= at && actor.hospitalUntil <= at && alcoholLevel(actor, at) < 20 && onDuty
+    && (actor.diningUntil || 0) <= at && !/Sleeping|Eating|Cooking a meal|Drinking|Showering|Dancing|Socialising/i.test(actor.activity);
+}
 
 export interface NightlifeHooks {
   goal(actor: Actor, zone: string, point: Point, activity: string): void;
@@ -103,10 +113,7 @@ export class NightlifeService {
     if (!allowTransit && (actor.vehicle || actor.taskUntil)) return 'Park and leave your vehicle, or finish your task first.';
   }
   servingBartender(venueId: string): Actor | undefined {
-    return [...Object.values(this.state.npcs), ...Object.values(this.state.players)].find(actor => actor.workplace === venueId && actor.zone === venueId
-      && (actor.job === 'Bartender' || actor.role === 'bartender') && actor.online !== false && actor.needs.health >= 30
-      && actor.jailUntil <= this.state.minutes && actor.hospitalUntil <= this.state.minutes && alcoholLevel(actor, this.state.minutes) < 20
-      && this.hooks.activeShift(actor));
+    return [...Object.values(this.state.npcs), ...Object.values(this.state.players)].find(actor => canServeDrinks(actor, venueId, this.state.minutes, this.hooks.activeShift(actor)));
   }
   command(actor: Actor, command: Command): string | undefined {
     if (!['buyDrink', 'drink', 'dance', 'leaveVenue'].includes(command.type)) return;
@@ -135,7 +142,7 @@ export class NightlifeService {
     if (drink.alcohol && alcoholLevel(actor, this.state.minutes) >= 75) return 'The bartender refuses more alcohol. Water and soft drinks are available.';
     const key = drinkInventoryKey(id), stock = this.state.stock[actor.zone];
     if (!stock || (stock[key] || 0) < quantity) return 'That drink has sold out for tonight.';
-    const total = drink.price * quantity; if (actor.cash < total) return 'Not enough cash for that order.';
+    const total = drink.price * quantity; if (npcPurchaseFunds(this.state,actor) < total) return 'Not enough cash for that order.';
     stock[key] -= quantity; this.hooks.transaction(actor, -total, `Bar order: ${quantity} ${drink.name}`);
     actor.inventory[key] = (actor.inventory[key] || 0) + quantity;
     bartender.activity = `Serving drinks to ${actor.name}`;
@@ -190,19 +197,20 @@ export class NightlifeService {
       if (now >= actor.leisure.leaveAt || !venueOpen(actor.leisure.venueId, now)) { this.leave(actor); return true; }
       this.visit(actor); return true;
     }
-    if (this.unavailable(actor) || actor.urgentNeed || actor.following) return false;
+    if ((actor.age??21)<18 || npcPurchaseFunds(this.state,actor)<60 || this.unavailable(actor) || actor.urgentNeed || actor.following) return false;
     if (this.hooks.activeShift(actor, now, 90) || this.hooks.restWindow(actor, now)) return false;
     if (actor.needs.energy < 40 || actor.needs.hunger < 35 || actor.needs.water < 35 || actor.needs.hygiene < 30 || nightlifeImpaired(actor, now)) return false;
     const night = Math.floor((now - 720) / 1440), seed = hash(actor.id);
     if (actor.lastNightlifeVisitAt !== undefined && Math.floor((actor.lastNightlifeVisitAt - 720) / 1440) >= night) return false;
     const household = Object.values(this.state.npcs).filter(member => member.home === actor.home).map(member => member.id).sort();
     const group = hash(`${actor.home}:${Math.floor(household.indexOf(actor.id) / 3)}`);
-    if (mod(group + night, 3) !== 0) return false;
+    const busy=[4,5].includes(mod(night,7));
+    if (busy?mod(seed+night,10)>=7:mod(group + night, 3) !== 0) return false;
     // Household groups of up to three choose the same place and evening window.
     const choices = Object.keys(NIGHTLIFE_VENUES), venueId = choices[mod(Math.floor(group / 3) + night, choices.length)];
     const venue = nightlifeVenue(venueId)!;
-    const opensAt = night * 1440 + venue.start + group % 25;
-    if (now < opensAt || now > opensAt + 120 || venueId === actor.workplace || !venueOpen(venueId, now) || !this.servingBartender(venueId)) return false;
+    const opensAt = night * 1440 + venue.start + (busy?seed%180:group%25);
+    if (now < opensAt || now > opensAt + (busy?240:120) || venueId === actor.workplace || !venueOpen(venueId, now) || !this.servingBartender(venueId)) return false;
     const leaveAt = Math.min(now + 65 + group % 20, night * 1440 + venue.end - 5);
     const duty=nextShift(actor,now);
     if (this.hooks.activeShift(actor, leaveAt, 90) || duty && duty.start<leaveAt+540) return false;
@@ -210,15 +218,20 @@ export class NightlifeService {
     const seats = props.filter(prop => prop.kind === 'chair' && !occupied.has(prop.id) && isOpen(venueId, prop.x + .4, prop.y + .4, props));
     const seat = seats[seed % Math.max(1, seats.length)];
     const dancers = Object.values(this.state.npcs).filter(npc => npc.leisure?.venueId === venueId && !npc.leisure.seatId).length;
-    if (!seat && (venueId !== 'nightclub' || dancers >= 4)) return false;
-    actor.leisure = { venueId, night, startedAt: now, leaveAt, seatId: seat?.id, nextDrinkAt: now + 15, drinks: 0 };
+    const capacity=venueId==='nightclub'?28:18;
+    if(Object.values(this.state.npcs).filter(n=>n.leisure?.venueId===venueId).length>=capacity)return false;
+    const occupiedPoints=Object.values(this.state.npcs).filter(n=>n.leisure?.venueId===venueId).map(n=>n.leisure?.socialPoint).filter((p):p is Point=>!!p);
+    const room=building(venueId)!.interior;let socialPoint:Point|undefined;
+    if(!seat){for(let y=3;y<room.height-3&&!socialPoint;y+=2)for(let x=3;x<room.width-3;x+=2){const point={x:x+.4,y:y+.4};if(isOpen(venueId,point.x,point.y,props)&&occupiedPoints.every(p=>distance(p,point)>=1.8)){socialPoint=point;break;}}if(!socialPoint)return false;}
+    void dancers;
+    actor.leisure = { venueId, night, startedAt: now, leaveAt, seatId: seat?.id, socialPoint, nextDrinkAt: now + 15, drinks: 0 };
     actor.lastNightlifeVisitAt = now; this.visit(actor); return true;
   }
   private visit(actor: Actor) {
     const visit = actor.leisure!, props = this.hooks.props(visit.venueId), seat = props.find(prop => prop.id === visit.seatId);
     const floor = props.find(prop => prop.kind === 'dancefloor');
     const dancing = visit.venueId === 'nightclub' && (!seat || visit.drinks > 0 && hash(actor.id) % 3 === 0);
-    const target = dancing && floor ? {x:floor.x+2+hash(actor.id)%5,y:floor.y+2+Math.floor(hash(actor.id)/5)%4} : seat ? { x: seat.x + .4, y: seat.y + .4 } : building(visit.venueId)!.interior.spawn;
+    const target = visit.socialPoint || (dancing && floor ? {x:floor.x+2+hash(actor.id)%5,y:floor.y+2+Math.floor(hash(actor.id)/5)%4} : seat ? { x: seat.x + .4, y: seat.y + .4 } : building(visit.venueId)!.interior.spawn);
     this.hooks.goal(actor, visit.venueId, target, dancing ? 'Dancing at Pulse Nightclub' : `Socialising at ${building(visit.venueId)?.name || 'the bar'}`);
     if (actor.zone !== visit.venueId || distance(actor, target) > 2 || this.state.minutes < visit.nextDrinkAt) return;
     const seed = hash(actor.id), heavier = seed % 8 === 0;
@@ -228,7 +241,7 @@ export class NightlifeService {
     const drink = DRINKS[drinkId], key = drinkInventoryKey(drinkId), stock = this.state.stock[visit.venueId];
     const rentSoon = actor.rentDue !== undefined && actor.rentDue - this.state.minutes < 1440 ? 1100 : 0;
     const reserve = 500 + Math.max(0, rentSoon - actor.bank);
-    if ((stock?.[key] || 0) < 1 || actor.cash < drink.price + reserve) { visit.drinks = 3; return; }
+    if ((stock?.[key] || 0) < 1 || npcPurchaseFunds(this.state,actor) < drink.price + reserve) { visit.drinks = 3; return; }
     stock[key]--; this.hooks.transaction(actor, -drink.price, `Evening drink: ${drink.name}`);
     actor.inventory[key] = (actor.inventory[key] || 0) + 1; this.drink(actor, drinkId);
     visit.drinks++; visit.nextDrinkAt = this.state.minutes + (heavier ? 20 : 30);

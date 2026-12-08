@@ -47,11 +47,20 @@ export interface RentalState {
   lastBill?: { at: number; amount: number; status: 'paid' | 'missed' };
 }
 export interface PlayerBill {
-  id: string; category: 'rent' | 'workplace_fine' | 'traffic_fine'; title: string;
+  id: string; category: 'rent' | 'workplace_fine' | 'traffic_fine' | 'medical'; title: string;
   amount: number; paidAmount: number; outstanding: number; createdAt: number; dueAt?: number;
   status: 'paid' | 'unpaid' | 'recorded'; paidAt?: number; debtBacked: boolean;
 }
+export type InvitationKind = 'dating' | 'casual' | 'kiss' | 'makeout' | 'private' | 'date' | 'cohabit' | 'shareFinances';
+export interface SocialInvitation { id:string; fromId:string; toId:string; kind:InvitationKind; createdAt:number; expiresAt:number; night:number; status:'pending'|'accepted'|'declined'|'expired'; buildingId?:string }
+export interface DateActivity { encounterKind?:'casual'|'private'; id:string; participantIds:[string,string]; buildingId:string; phase:'travel'|'meet'|'socialize'|'finished'|'cancelled'; startedAt:number; updatedAt:number; endsAt:number; reason?:string }
+export interface Household { id:string; homeId:string; memberIds:string[]; previousHousing:Record<string,{home:string;rentDue?:number;rental?:RentalState}> }
+export interface JointTransaction { id:string; at:number; actorId:string; amount:number; reason:string }
+export interface JointAccount { id:string; memberIds:[string,string]; balance:number; active:boolean; createdAt:number; transactions:JointTransaction[] }
+export interface SocialCommandReceipt { actorId:string; requestId:string; text:string; ok?:boolean }
 export interface Actor extends Point {
+  age?:number; householdId?:string; jointAccountId?:string; approachNights?:Record<string,number>;
+
   id: string; name: string; gender: Gender; zone: string; home: string; job: string; workplace: string;
   color: number; skin: number; hair: number; facing: string; activity: string; cash: number; bank: number;
   needs: Record<Need, number>; inventory: Record<string, number>; relationships: Record<string, Relationship>;
@@ -59,15 +68,23 @@ export interface Actor extends Point {
   shift?: [number, number]; workdays?: number; gang?: string; online?: boolean; vehicle?: string;
   /** Monday-first roster; overnight ends may exceed 1440. */
   npcRoster?: ([number, number] | null)[];
-  npcRosterVersion?: number;
+  npcRosterVersion?: number; npcGangRosterVersion?:number;
   intoxication?: Intoxication;
   leisure?: LeisureVisit;
   lastNightlifeVisitAt?: number;
   leisureReturnUntil?: number;
   taxiRideId?: string; ridingVehicleId?: string;
+  /** Patient is in the medic's care, including stretcher and hospital handoff. */
+  medicalIncidentId?: string;
   dui?: { offences: number; episode?: number; chargedEpisode?: number; chargedCaseId?: string; lastMovedAt?: number };
   target?: Point; targetZone?: string; salary?: number; taskProgress?: number; lastPaidDay?: number;
   npcWork?: { day: number; minutes: number };
+  npcCareer?: NpcCareer;
+  careerSummary?:{title:string;dailyRate:number;recentPay:number};
+  freelance?: { day:number; tasks:number; progress:number; deskId?:string };
+  homeActivity?: { day:number; watched:number; until?:number; televisionId?:string; seat?:Point; sessionMinutes?:number };
+  homeDeskId?:string;
+  emergencyCooldowns?: Partial<Record<EmergencyService,number>>;
   lastSupportDay?: number;
   npcFoodBudget?: { day: number; spent: number };
   outfitId?: string; casualOutfitId?: string; baseOutfitColor?: number; autoWorkOutfit?: boolean;
@@ -81,6 +98,8 @@ export interface Actor extends Point {
   remoteWork?: { week:number; days:number[]; verifiedDays:number[] };
   careerProgress?: Partial<Record<Role,EmploymentRewards>>;
   rental?: RentalState;
+  /** Purchased homes remain owned when the resident moves elsewhere. */
+  ownedHomes?: string[];
   workplaceMessages?: { role: Role; workplace: string; joinedAt: number; lastMessageDay: number; coworkerIds: string[] };
   workDay?: number; workCount?: number; taskUntil?: number; workStarted?: number; delivery?: string; taskZone?: string; taskStationId?: string; taskTargetId?: string;
   lastMeal?: number; mealSlot?: number; diningUntil?: number;
@@ -107,7 +126,7 @@ export interface Appointment { id: string; npcId: string; playerId: string; buil
 export interface Message { id: string; from: string; to: string; text: string; at: number; channel: 'nearby' | 'phone' | 'system'; source?: 'ai' | 'offline'; requestId?: string }
 export interface News { id: string; title: string; body: string; at: number; suspect?: string }
 export interface CrimeMemory { id: string; kind: string; at: number; identified: boolean; witnessIds: string[]; wantedPoints?: number; resolvedAt?: number }
-export interface Incident extends Point { id: string; kind: 'injury' | 'fire' | 'crime'; zone: string; status: string; actorId?: string; suspectId?: string; identified: boolean; responderId?: string; vehicleId?: string; crimeKind?: string; crimeMemoryId?: string; treatmentPrepaid?: boolean; progress: number; at: number }
+export interface Incident extends Point { id: string; kind: 'injury' | 'fire' | 'crime'; zone: string; status: string; actorId?: string; suspectId?: string; identified: boolean; responderId?: string; vehicleId?: string; crimeKind?: string; crimeMemoryId?: string; treatmentPrepaid?: boolean; hospitalTransport?: boolean; progress: number; at: number }
 export interface FoodOrder {
   id: string; customerId: string; playerId: string; item: string; quantity: number; total: number;
   /** Optional multi-item cart; item/quantity remain for older saves and NPC orders. */
@@ -117,6 +136,8 @@ export interface FoodOrder {
   status: 'queued' | 'preparing' | 'delivering' | 'delivered' | 'cancelled';
   createdAt: number; updatedAt: number; expiresAt: number; courierId?: string; eta?: number;
   destinationZone?: string; destination?: Point; routedAt?: number; mealSlot?: number;
+  address?: { kind:'home'|'work'; zone:string; point:Point; availableUntil:number };
+  refundedAt?:number;
 }
 export interface FoodOrderLine { item: string; quantity: number }
 /** Public, anonymous counts of NPC orders; player deliveries stay private. */
@@ -157,11 +178,20 @@ export interface UnderworldState {
   attempts: Record<string, BreakInAttempt>;
   deliveries: UnderworldDelivery[];
 }
+export type EmergencyService = 'police'|'ambulance';
+export interface EmergencyCall { id:string; callerId:string; service:EmergencyService; actorId?:string; zone:string; point:Point; at:number; status:'queued'|'dispatched'|'responding'|'resolved'; incidentId?:string; severity:number }
+export interface PoliceTeam { suspectId?:string; incidentId:string; officerIds:string[]; vehicleIds:string[]; desiredOfficers:number; lastKnown?:{zone:string;point:Point;at:number}; armedAggression?:boolean }
+export interface NpcCareer { level:number; points:number; qualifyingShifts:number; perfectShifts:number; title:string; dailyRate:number; recentPay:number; day:number; tasks:number; productiveMinutes:number; attendance:number; uniformMinutes:number; missingUniform:number; uniformFined:boolean; misses:number; reviewed?:boolean; excused?:boolean; perfectDays:number[]; scheduledMinutes?:number; reviewEligible?:boolean; uniformTasks?:number; excusedMinutes?:number; baseRate?:number; paidWeek?:number }
+export interface EventProposalContext { minutes:number; actorIds:string[]; buildingIds:string[] }
+export interface EventProposal { kind:'fire'|'injury'|'gathering'|'gang'; targetId?:string; actorIds?:string[]; buildingId?:string; summary?:string; proposedAt?:number }
 export interface WorldState {
   roomId: string; name: string; hostId: string; minutes: number; speed: number; revision: number;
   players: Record<string, Actor>; npcs: Record<string, Actor>; vehicles: Vehicle[]; communityAid?: any; townLife?: any; animals: Animal[];
   vehicleEconomyVersion?: number; lastVehicleEconomyDay?: number;
-  populationVersion?: number; npcRosterVersion?: number;
+  populationVersion?: number; npcRosterVersion?: number; gangRosterVersion?:number;
+  lifeExpansionVersion?:number; emergencyCalls?:EmergencyCall[]; policeTeams?:PoliceTeam[];
+  clashCooldowns?:Record<string,number>; lastRivalCheckAt?:number;
+  invitations?:SocialInvitation[]; dates?:DateActivity[]; households?:Record<string,Household>; jointAccounts?:Record<string,JointAccount>; socialCommandReceipts?:SocialCommandReceipt[]; socialSequence?:number;
   taxiRides?: TaxiRide[];
   businesses?: Record<string, { ownerId: string; purchasedAt: number; price: number; revenueCursor?: number }>;
   workEmails?: WorkEmail[];
@@ -172,15 +202,19 @@ export interface WorldState {
   gangs?: GangState;
   appointments: Appointment[]; messages: Message[]; news: News[]; incidents: Incident[];
   furniture: Record<string, Prop[]>; stock: Record<string, Record<string, number>>;
-  ledger: { at: number; actor: string; amount: number; reason: string }[];
+  ledger: { at: number; actor: string; amount: number; reason: string; incomeKind?:'work'|'freelance'|'tip'|'commission'|'mission' }[];
   eventsEnabled: boolean; lastEventDay: number; pvp: boolean;
 }
 export type Command = { type: string; [key: string]: unknown };
+export type AcknowledgedCommand = Command & { type: 'emergencyCall' | 'foodOrder' | 'workEmailReply' | 'invitationRespond' | 'relationship' | 'dateCancel' | 'moveOut' | 'financialSharing' | 'jointTransfer' };
+export interface CommandResult { type: 'commandResult'; requestId: string; ok: boolean; text?: string }
 export interface AIProposal { reply: string; action?: string; target?: string; buildingId?: string; at?: number; memory?: string; trustDelta?: number; affectionDelta?: number }
 export interface Notice { playerId: string; text: string; kind?: string }
-export interface WorldSnapshot { state: WorldState; playerId: string; notices?: Notice[]; ai?: { enabled: boolean; queued: number; models: string[]; status?: 'unverified' | 'connected' | 'fallback' | 'disabled'; reason?: string; lastModel?: string } }
+export interface AIRouteStatus { enabled:boolean; model:string; provider:'zai'|'google'|'kilo'; status:'disabled'|'unverified'|'connected'|'fallback'; reason?:string }
+export interface WorldSnapshot { state: WorldState; playerId: string; notices?: Notice[]; ai?: { enabled: boolean; queued: number; models: string[]; status?: 'unverified' | 'connected' | 'fallback' | 'disabled'; reason?: string; lastModel?: string; routes?: Record<'nearby'|'phone'|'background',AIRouteStatus> } }
 export interface ClientApi {
   getState(): WorldState | undefined; getPlayerId(): string; send(command: Command): void;
+  request?(command: AcknowledgedCommand): Promise<CommandResult>;
   onSnapshot(listener: (snapshot: WorldSnapshot) => void): void;
   onNotice(listener: (text: string) => void): void;
   chat(npcId: string, text: string, channel: 'nearby' | 'phone'): Promise<void>;

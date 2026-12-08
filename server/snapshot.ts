@@ -1,6 +1,6 @@
 import { WebSocket } from 'ws';
 import { npcDeliverySummary } from '../shared/delivery-status.js';
-import type { RestaurantDeliverySummary, WorldSnapshot, WorldState } from '../shared/types.js';
+import type { Actor, RestaurantDeliverySummary, WorldSnapshot, WorldState } from '../shared/types.js';
 
 type SnapshotSocket = Pick<WebSocket, 'readyState' | 'bufferedAmount' | 'send'>;
 type AIStatus = WorldSnapshot['ai'];
@@ -15,22 +15,49 @@ export function canSendSnapshot(socket: Pick<SnapshotSocket, 'readyState' | 'buf
  */
 export function createSnapshot(state: WorldState, playerId: string, ai: AIStatus, summary = npcDeliverySummary(state)) {
   const view = { ...state };
+  view.invitations = state.invitations?.filter(v=>v.fromId===playerId||v.toId===playerId);
+  view.dates = state.dates?.filter(v=>v.participantIds.includes(playerId));
+  view.households = Object.fromEntries(Object.entries(state.households||{}).filter(([,v])=>v.memberIds.includes(playerId)));
+  view.jointAccounts = Object.fromEntries(Object.entries(state.jointAccounts||{}).filter(([,v])=>v.memberIds.includes(playerId)));
+  view.socialCommandReceipts = state.socialCommandReceipts?.filter(v=>v.actorId===playerId);
+  view.appointments = state.appointments.filter(v=>v.playerId===playerId);
+  view.ledger = state.ledger.filter(v=>v.actor===playerId);
+  const redact = (actor:Actor) => {
+    const {crimeMemory,approachNights,jointAccountId,householdId,rental,rentDue,ownedHomes,bills,employment,previousEmployment,careerProgress,npcCareer,careerSummary,workplaceMessages,...publicActor}=actor;
+    return {...publicActor,cash:0,bank:0,debt:0,earnedIncome:0,contacts:[],inventory:{}};
+  };
   view.messages = state.messages.filter(message => message.from === playerId || message.to === playerId || message.to === '*').slice(-180);
   view.workEmails = state.workEmails?.filter(email => email.playerId === playerId);
   view.restaurantDeliverySummary = summary;
   view.foodOrders = state.foodOrders?.filter(order => order.customerId === playerId);
   view.taxiRides = state.taxiRides?.map(ride => ride.passengerId === playerId ? ride : { ...ride, paidCash: 0, paidBank: 0 });
-  view.npcs = Object.fromEntries(Object.entries(state.npcs).map(([id, npc]) => [id, {
-    ...npc, x: Math.round(npc.x*100)/100, y: Math.round(npc.y*100)/100, relationships: npc.relationships[playerId] ? { [playerId]: npc.relationships[playerId] } : {},
-  }]));
-  view.players = Object.fromEntries(Object.entries(state.players).map(([id, player]) => [
-    id, id === playerId ? player : { ...player, relationships: {} },
-  ]));
+  view.npcs = Object.fromEntries(Object.entries(state.npcs).map(([id, npc]) => {
+    const publicNpc = redact(npc);
+    const careerSummary=npc.npcCareer?{title:npc.npcCareer.title,dailyRate:npc.npcCareer.dailyRate,recentPay:npc.npcCareer.recentPay}:undefined;
+    return [id, { ...publicNpc,...(careerSummary?{careerSummary}:{}), relationships: npc.relationships[playerId] ? { [playerId]: npc.relationships[playerId] } : {} }];
+  }));
+  view.players = Object.fromEntries(Object.entries(state.players).map(([id, player]) => {
+    if (id === playerId) return [id, player];
+    const publicPlayer = redact(player);
+    return [id, { ...publicPlayer, relationships: {} }];
+  }));
   view.incidents = state.incidents.map(incident => {
     if (incident.identified) return incident;
-    const { suspectId, ...anonymous } = incident;
+    const { suspectId, crimeMemoryId, ...anonymous } = incident;
     return anonymous;
   });
+  if (state.underworld) {
+    // Break-in attempts and courier deliveries are player-private. Keeping
+    // another player's attempt here would let clients join it to an
+    // otherwise anonymous crime incident.
+    view.underworld = {
+      ...state.underworld,
+      attempts: state.underworld.attempts[playerId]
+        ? { [playerId]: state.underworld.attempts[playerId] }
+        : {},
+      deliveries: state.underworld.deliveries.filter(delivery => delivery.playerId === playerId),
+    };
+  }
   return { type: 'snapshot' as const, state: view, playerId, ai };
 }
 

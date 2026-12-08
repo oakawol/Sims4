@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 test('E and touch interactions select a real workstation for every career', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/'); await openNewSave(page); await page.getByRole('button', { name: 'Start a new life' }).click();
+  await expect(page.locator('.game-ui')).toBeVisible({ timeout: 15000 });
   await page.waitForFunction(() => {
     const app = (window as any).__INDORE__;
     return app?.game.scene.getScene('town')?.actors.has(app.api.getPlayerId());
@@ -24,7 +25,10 @@ test('E and touch interactions select a real workstation for every career', asyn
     const player = sim.state.players[api.getPlayerId()];
     const fixture: any = {
       sim, player, result: '',
-      emit: () => api.listeners.forEach((listener: Function) => listener({ state: sim.state, playerId: player.id })),
+      emit: () => {
+        const scene = app.game.scene.getScene('town');
+        scene.state = sim.state; scene.zone = player.zone;
+      },
       prepare: (role: string) => {
         sim.command(player.id, { type: 'job', role }); sim.state.minutes = 800;
         Object.assign(player.needs, { energy: 90, hunger: 90, health: 100 });
@@ -52,6 +56,18 @@ test('E and touch interactions select a real workstation for every career', asyn
     // A closer chair, customer counter, or neighbour must not intercept the work action.
     expect(context.propId, `${role}: ${context.text}`).toBe(stationId);
     expect(context.text).toMatch(role === 'courier' ? /Collect parcel/ : /Work/);
+    if (role === 'coder') {
+      const position = await page.evaluate(() => {
+        const player = (window as any).__WORKSTATION_CONTEXT__.player;
+        const start = { x: player.x, y: player.y };
+        Object.assign(player, { x: 0.2, y: 0.2 });
+        return start;
+      });
+      const farContext = await page.evaluate(() => (window as any).__INDORE__.game.scene.getScene('town').context());
+      expect(farContext.propId, farContext.text).not.toBe(stationId);
+      expect(farContext.text).not.toMatch(/Work|Collect parcel/);
+      await page.evaluate(position => Object.assign((window as any).__WORKSTATION_CONTEXT__.player, position), position);
+    }
     if (test.info().project.name === 'mobile') await page.getByRole('button', { name: 'Interact', exact: true }).tap();
     else await page.keyboard.press('e');
     expect(await page.evaluate(() => (window as any).__WORKSTATION_CONTEXT__.result)).toMatch(role === 'courier' ? /Parcel collected/ : /Task started/);

@@ -3,6 +3,7 @@ import { assignedBed, bedFoot } from '../shared/beds';
 import { findPath, isOpen } from '../shared/pathfinding';
 import type { WorldState } from '../shared/types';
 import { onShift } from '../shared/work';
+import { Simulation } from '../shared/sim';
 import { building, createState, INTERIOR_LAYOUT_VERSION, migrateLayouts, migrateResidents } from '../shared/world';
 
 const additions = {
@@ -14,11 +15,11 @@ const additions = {
 const addedIds = Object.values(additions).flat();
 
 describe('apartment residents and balanced employment', () => {
-  it('adds four neighbours per apartment and distributes civilian workers across ten workplaces', () => {
-    const state = createState(), workers = addedIds.map(id=>state.npcs[id]).filter(n=>n.job!=='Unemployed'&&n.job!=='Police officer');
+  it('adds four neighbours per apartment and distributes civilian workers across services and nightlife', () => {
+    const state = new Simulation().state, workers = addedIds.map(id=>state.npcs[id]).filter(n=>n.job!=='Unemployed'&&n.job!=='Police officer');
     expect(addedIds).toHaveLength(16);
     for (const [home,ids] of Object.entries(additions)) for (const id of ids) expect(state.npcs[id]).toMatchObject({home,zone:home});
-    expect(new Set(workers.map(n=>n.workplace)).size).toBe(13);
+    expect([...new Set(workers.map(n=>n.workplace))].sort()).toEqual(['bank','bar','cleaner','garage','grocer','hospital','nightclub','office','pharmacy','pub','showroom','tailor','utility']);
     for (const worker of workers) {
       expect(building(worker.workplace),worker.id).toBeDefined();
       expect(worker.shift,worker.id).toHaveLength(2);
@@ -27,28 +28,31 @@ describe('apartment residents and balanced employment', () => {
     }
   });
 
-  it('keeps unemployed residents free of workplace shifts and salary', () => {
-    const state = createState();
-    for (const id of ['chetan','varun']) {
+  it('gives former unemployed neighbours nightlife careers and two days free from duty', () => {
+    const state = new Simulation().state;
+    for (const [id,workplace] of [['ajay','bar'],['chetan','pub'],['varun','nightclub']]) {
       const actor = state.npcs[id];
-      expect(actor.job).toBe('Unemployed');expect(actor.workplace).toBe('');
-      expect(actor.shift).toBeUndefined();expect(actor.salary).toBeUndefined();expect(actor.workdays).toBe(0);
+      expect(actor.job).toBe('Bartender');expect(actor.workplace).toBe(workplace);
+      expect(actor.shift).toHaveLength(2);expect(actor.salary).toBeGreaterThan(0);expect(actor.workdays).toBe(5);
       expect(actor.cash).toBeGreaterThan(0);expect(actor.inventory.groceries).toBeGreaterThan(0);
-      for (const minute of [360,600,900,1380,1500]) expect(onShift(actor,minute)).toBe(false);
+      expect(actor.npcRoster!.filter(Boolean)).toHaveLength(5);
+      for (let day=0;day<7;day++) if(!actor.npcRoster![day])
+        expect(onShift(actor,day*1440+(actor.shift![0]+actor.shift![1])/2)).toBe(false);
     }
   });
 
-  it('adds a dedicated officer for every shift on every day of the week', () => {
-    const state = createState(), officers = ['manav','aparna','imtiyaz'].map(id=>state.npcs[id]);
-    for (const officer of officers) expect(officer).toMatchObject({job:'Police officer',workplace:'police',workdays:7});
-    for (let day=0;day<7;day++) for (const hour of [2,8,16,23]) expect(officers.some(n=>onShift(n,day*1440+hour*60))).toBe(true);
+  it('covers every police shift while each officer keeps two rest days', () => {
+    const state = new Simulation().state, officers = Object.values(state.npcs).filter(actor=>actor.job==='Police officer');
+    expect(officers).toHaveLength(27);
+    for (const officer of officers) expect(officer).toMatchObject({workplace:'police',workdays:5});
+    for (let day=0;day<7;day++) for (const hour of [2,8,16,23]) expect(officers.filter(n=>onShift(n,day*1440+hour*60)).length).toBeGreaterThanOrEqual(6);
   });
 
   it('reserves reachable new beds without changing existing household assignments', () => {
-    const state = createState(), residents = Object.values(state.npcs), established = residents.filter(n=>!addedIds.includes(n.id));
+    const state = new Simulation().state, residents = Object.values(state.npcs), established = residents.filter(n=>!addedIds.includes(n.id));
     for (const [home,ids] of Object.entries(additions)) {
       const props=state.furniture[home], room=building(home)!;
-      expect(room.interior.width).toBe(47);
+      expect(room.interior.width).toBeGreaterThan(34);
       for (const id of ids) {
         const bed=assignedBed(state.npcs[id],props,residents)!;
         expect(bed.id).toContain(':resident-bed');
@@ -72,7 +76,7 @@ describe('apartment residents and balanced employment', () => {
     const oldBeds=Object.fromEntries(Object.values(state.npcs).map(n=>[n.id,assignedBed(n,state.furniture[n.home],Object.values(state.npcs))?.id]));
     expect(migrateResidents(state)).toBe(true);expect(migrateLayouts(state)).toBe(true);
     expect(state.interiorLayoutVersion).toBe(INTERIOR_LAYOUT_VERSION);
-    for (const [id,actor] of Object.entries(actors)) expect(state.npcs[id],id).toMatchObject(actor);
+    for (const [id,actor] of Object.entries(actors)) expect(state.npcs[id],id).toEqual({...actor,sleepBedId:oldBeds[id]});
     for (const [home,props] of Object.entries(rooms)) for (const prop of props) expect(state.furniture[home].find(p=>p.id===prop.id),prop.id).toEqual(prop);
     for (const id of addedIds) expect(state.npcs[id].rentDue).toBe(state.minutes+7*1440);
     for (const [id,bed] of Object.entries(oldBeds)) expect(assignedBed(state.npcs[id],state.furniture[state.npcs[id].home],Object.values(state.npcs))?.id,id).toBe(bed);

@@ -8,7 +8,8 @@ export function movementSpeed(actor: Actor, vehicle?: Vehicle, running = false):
   if (actor.ridingVehicleId || actor.activity === 'Recovering from an alcohol blackout' || actor.activity === 'Injured · awaiting ambulance') return 0;
   if (vehicle && (vehicle.fuel <= 0 || vehicle.health < 5)) return 0;
   const level = actor.intoxication?.level || 0;
-  const speed = vehicle ? vehicleSpeed(vehicle.kind) : running && actor.needs.energy >= 12 && level < 45 ? 5.2 : 3.1;
+  const bigHouse = !vehicle && ['playerhome', 'home_market', 'home_garden', 'home_station', 'home_lake'].includes(actor.zone);
+  const speed = (vehicle ? vehicleSpeed(vehicle.kind) : running && actor.needs.energy >= 12 && level < 45 ? 5.2 : 3.1) * (bigHouse ? 1.5 : 1);
   return speed * (actor.needs.energy < 12 ? .5 : 1) * impairmentFactor(actor, !!vehicle);
 }
 export function impairmentFactor(actor: Actor, driving = false): number {

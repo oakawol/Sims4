@@ -1,10 +1,12 @@
+import { npcPurchaseFunds } from './joint-funds';
 import { assignedCompanyVehicle, beginDeliveryTrip, deliveryVehicleProblem } from './vehicle-economy';
 import type { Actor, DineInOrder, FoodOrder, FoodOrderLine, Point, Prop, WorldState } from './types';
 import { building } from './world';
-import { findPath, isOpen, standAt } from './pathfinding';
+import { findPath, isOpen, lineOfSight, standAt } from './pathfinding';
 import { SECRET_ENTRANCE } from './underworld';
 import { npcNeedKind, npcNeedsRecovery } from './npc-needs';
 import { nextShift, shiftAt } from './work';
+import { npcRestWindow, npcSleepPeriod } from './sleep-schedule';
 
 export const RESTAURANT_ID = 'cafe';
 export interface FoodMenuItem { id: string; name: string; category: string; price: number; hunger: number; water?: number }
@@ -65,9 +67,9 @@ export const FOOD_STAFF: Record<string, { job: string; shift: [number, number]; 
   food_courier_relief: { job: 'Food delivery rider', shift: [960, 1440], delivery: true },
 };
 export const MEAL_WINDOWS = [
-  { name: 'breakfast', start: 540, end: 780 },
-  { name: 'lunch', start: 780, end: 900 },
-  { name: 'dinner', start: 1020, end: 1260 },
+  { name: 'breakfast', start: 450, end: 600 },
+  { name: 'lunch', start: 720, end: 900 },
+  { name: 'dinner', start: 1140, end: 1320 },
 ] as const;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const activeOrder = (order: FoodOrder) => !['delivered', 'cancelled'].includes(order.status);
@@ -106,7 +108,7 @@ type Hooks = {
   goal: (actor: Actor, zone: string, point: Point, activity: string) => void;
   stop: (id: string) => void;
   activeShift: (actor: Actor) => boolean;
-  transaction: (actor: Actor, amount: number, reason: string) => void;
+  transaction: (actor: Actor, amount: number, reason: string, incomeKind?:'tip') => void;
   eat: (actor: Actor, item: string) => string;
   say: (id: string, text: string) => unknown;
   props: (zone: string) => Prop[];
@@ -166,7 +168,7 @@ export class RestaurantService {
     return this.rosterCache = { at:this.state.minutes,source:this.state.npcs,ids:all.map(actor=>actor.id),all,staff,
       chefs:staff.filter(actor => actor.job === 'Restaurant chef'),
       waiters:staff.filter(actor => actor.job === 'Restaurant server' || actor.job === 'Barista'),
-      couriers:all.filter(actor => FOOD_STAFF[actor.id]?.delivery) };
+      couriers:all.filter(actor => actor.job==='Food delivery rider') };
   }
   private index(actor: Actor) {
     const ids = this.roster().ids;
@@ -256,7 +258,7 @@ export class RestaurantService {
     // Keep 40% of daily income for the household, and a basic meal for each
     // remaining meal window. An unpaid table bill is already committed money.
     const reserved = (this.activeOrders().diners.get(actor.id) || []).filter(o => o !== current && o.paidAt === undefined).reduce((sum,o) => sum + o.price,0);
-    const available = Math.min(actor.cash - reserved, Math.floor(income * .6) - budget.spent - reserved);
+    const available = Math.min(npcPurchaseFunds(this.state,actor) - reserved, Math.floor(income * .6) - budget.spent - reserved);
     return Math.max(0, available - Math.max(0, 2 - slot % 3) * BASIC_MEAL_PRICE);
   }
   private recordFoodSpend(actor: Actor, amount: number, purchasedAt = this.state.minutes) {
@@ -388,7 +390,6 @@ export class RestaurantService {
     if (restWindow || actor.needs.energy < 15) return false;
     const day = Math.floor(this.state.minutes / 1440), minute = this.state.minutes % 1440, offset = (this.index(actor) % 8) * 9;
     const duty=shiftAt(actor,this.state.minutes,40), breakWindow=this.workMealWindow(actor);
-    if(duty&&(!breakWindow||this.state.minutes<breakWindow.start||this.state.minutes>=breakWindow.end))return false;
     // Breakfast cannot consume the morning commute or continue through clock-in.
     const coming=nextShift(actor,this.state.minutes);
     if(!duty&&coming&&coming.start-this.state.minutes<75)return false;
@@ -396,13 +397,30 @@ export class RestaurantService {
     const due = MEAL_WINDOWS.map((window, slot) => ({ ...window, slot: day * 3 + slot })).find(window => minute >= window.start + offset && minute < window.end && (actor.lastMeal ?? -1) < window.slot);
     const slot = actor.mealSlot ?? (duty&&breakWindow?day*3+1:due?.slot);
     if (slot === undefined || (actor.lastMeal ?? -1) >= slot || !this.canOrder()) return false;
-    if (due && !duty && actor.zone !== RESTAURANT_ID && mealDeliveryResidents(this.state,slot).includes(actor.id)) {
+    if (due && actor.zone !== RESTAURANT_ID && [actor.home,actor.workplace].includes(actor.zone) && mealDeliveryResidents(this.state,slot).includes(actor.id)) {
+      const kind=actor.zone===actor.home?'home':'work';
+      const orders=(this.state.foodOrders||[]).filter(o=>o.createdAt>=day*1440&&o.address);
+      const own=orders.filter(o=>o.address!.kind===kind).length,other=orders.length-own;
+      const opposite=mealDeliveryResidents(this.state,slot).some(id=>{const n=this.state.npcs[id];return n&&n.id!==actor.id&&!this.hasPending(id)&&(kind==='home'?n.zone===n.workplace&&n.zone!=='town':n.zone===n.home);});
       const item = this.itemFor(actor,slot,foodDeliveryQuote(actor).fee);
-      if (item) {
+      if (item && (own<=other||!opposite)) {
         const response = this.order(actor,item,1,slot);
-        if (response.startsWith('Order placed')) { this.hooks.stop(actor.id); actor.activity = `Waiting for a restaurant ${MEAL_WINDOWS[slot % 3].name} delivery`; return true; }
+        if (response.startsWith('Order placed')) {
+          if(kind==='work')return false;
+          this.hooks.stop(actor.id); actor.activity = `Waiting for a restaurant ${MEAL_WINDOWS[slot % 3].name} delivery`; return true;
+        }
+        if(/capacity|unavailable/.test(response)){
+          if(actor.inventory.groceries>0){this.hooks.eat(actor,'groceries');actor.lastMeal=slot;return true;}
+          if(actor.zone===actor.home){
+            actor.inventory.groceries=(actor.inventory.groceries||0)+1;actor.debt=(actor.debt||0)+25;actor.lastMeal=slot;
+            const props=this.hooks.props(actor.home),stove=props.find(p=>p.kind==='stove');
+            this.hooks.goal(actor,actor.home,standAt(actor.home,stove?{x:stove.x+.5,y:stove.y+(stove.h||1)+.7}:building(actor.home)!.interior.spawn,props),'Cooking a meal');return true;
+          }
+          if(actor.cash>=25){this.hooks.transaction(actor,-25,'Packed workplace lunch');actor.needs.hunger=Math.min(100,actor.needs.hunger+45);actor.lastMeal=slot;return true;}
+        }
       }
     }
+    if(duty)return false;
     return this.startDining(actor,slot);
   }
   /** Older hunger-driven arrivals join the same table service, with no instant doorway meal. */
@@ -565,7 +583,7 @@ export class RestaurantService {
       if(diner.id in this.state.npcs) {
         const duty=shiftAt(diner,now,40), window=this.workMealWindow(diner);
         const foodUrgent=npcNeedKind(diner)==='food';
-    const workExpired=!!window&&now>=window.end&&order.eatenAt===undefined&&order.foodGivenAt===undefined;
+        const workExpired=!!duty&&(!window||now>=window.end||now<window.start||now-order.createdAt>=45);
         if(workExpired||foodUrgent&&(diner.needs.hunger<8||now-order.createdAt>=30)) {
           if(order.foodGivenAt!==undefined&&order.eatenAt===undefined) {
             for(const line of dineInOrderLines(order))for(let portion=0;portion<line.quantity;portion++)this.hooks.eat(diner,line.item);
@@ -619,7 +637,7 @@ export class RestaurantService {
         const point = this.servicePoint(order,waiter); if (!point) continue;
         this.hooks.goal(waiter,RESTAURANT_ID,point,'Taking a table food order');
         if (waiter.zone !== RESTAURANT_ID || distance(waiter,point) > .6) continue;
-        if (diner.cash < order.price) { this.reject(order,'There is not enough cash for this meal. The order has been cancelled.'); continue; }
+        if (npcPurchaseFunds(this.state,diner) < order.price) { this.reject(order,'There is not enough cash for this meal. The order has been cancelled.'); continue; }
         const lines = dineInOrderLines(order);
         if (lines.some(line => !(this.state.stock[RESTAURANT_ID][line.item] >= line.quantity))) { this.reject(order,'Sorry, that dish has sold out.'); continue; }
         for (const line of lines) this.state.stock[RESTAURANT_ID][line.item] -= line.quantity;
@@ -662,7 +680,7 @@ export class RestaurantService {
         this.hooks.goal(waiter,RESTAURANT_ID,point,`Serving ${FOOD_MENU.find(m=>m.id===order.item)!.name} at the table`);
         if (waiter.zone !== RESTAURANT_ID || distance(waiter,point) > .6) continue;
         if (order.paidAt === undefined) {
-          if (diner.cash < order.price) { this.reject(order,'There is not enough cash for this meal. The order has been cancelled.'); continue; }
+          if (npcPurchaseFunds(this.state,diner) < order.price) { this.reject(order,'There is not enough cash for this meal. The order has been cancelled.'); continue; }
           if (!(diner.id in this.state.players) && order.price > this.mealAllowance(diner,order.mealSlot,order)) { this.reject(order,'This meal is outside today’s food budget. The order has been cancelled.'); continue; }
           this.hooks.transaction(diner,-order.price,'Meal at Aangan Family Restaurant');
           this.recordFoodSpend(diner,order.price);
@@ -696,6 +714,17 @@ export class RestaurantService {
     }
     this.compactDiningHistory();
   }
+  private fitCourier(a:Actor):boolean {
+    const v=assignedCompanyVehicle(this.state,a),now=this.state.minutes;
+    return !!(this.hooks.activeShift(a)&&!this.recovering(a)&&a.needs.health>=20&&a.needs.energy>=15&&a.needs.hunger>=15&&a.jailUntil<=now&&a.hospitalUntil<=now&&v&&v.health>=5&&v.fuel>0&&(!v.driver||v.driver===a.id));
+  }
+  private collectionMinutes(a:Actor):number {
+    const v=assignedCompanyVehicle(this.state,a);if(!v)return Infinity;
+    const location=a.zone==='town'?a:building(a.zone)?.door||a,pickup=building(RESTAURANT_ID)!.door;
+    const route=(from:Point,to:Point)=>{const path=findPath('town',from,to);if(!path.length&&distance(from,to)>2)return Infinity;let d=0,last=from;for(const p of path){d+=distance(last,p);last=p;}return d;};
+    const fetch=distance(location,v)>3?route(location,v)*.5:0;
+    return fetch+route(fetch?v:location,pickup)*.45+(a.deliveryReturn?10:0)+(a.zone==='town'?0:4);
+  }
   order(customer: Actor, item: string | FoodOrderLine[], quantity = 1, mealSlot?: number): string {
     const requested = typeof item === 'string' ? [{item,quantity}] : item;
     if (!Array.isArray(requested) || !requested.length || requested.length > FOOD_MENU.length) return 'Choose one or more dishes from the restaurant menu.';
@@ -709,8 +738,19 @@ export class RestaurantService {
     const primary=items[0],menu=FOOD_MENU.find(m=>m.id===primary.item)!;
     if (this.hasPending(customer.id)) return 'Your restaurant order is already on its way.';
     if (!this.canOrder()) return 'The restaurant is closed. Order between 06:00 and midnight.';
-    if (!Object.keys(FOOD_STAFF).some(id => FOOD_STAFF[id].delivery && this.state.npcs[id])) return 'Restaurant delivery is unavailable.';
+    if (!this.roster().couriers.length) return 'Restaurant delivery is unavailable.';
+    const npc=!!this.state.npcs[customer.id];
+    if(npc&&customer.zone!==customer.home&&customer.zone!==customer.workplace||npc&&customer.zone==='town')return 'NPC orders need a home or workplace address.';
     const quote=foodDeliveryQuote(customer);
+    const fit=this.roster().couriers.filter(a=>this.fitCourier(a));
+    const queued=this.state.foodOrders!.filter(o=>activeOrder(o)&&!!this.state.npcs[o.customerId]).length;
+    const backlog=this.state.foodOrders!.filter(activeOrder).length;
+    const nowAt=this.state.minutes;
+    const estimates=fit.map(a=>{const ownOrders=this.state.foodOrders!.filter(o=>activeOrder(o)&&o.courierId===a.id);return {a,at:nowAt+8+this.collectionMinutes(a)+quote.distance*.45+ownOrders.reduce((sum,o)=>sum+Math.max(8,(o.eta||nowAt+20)-nowAt)+Math.max(8,(o.deliveryDistance||20)*.45),0)+Math.floor(Math.max(0,backlog-ownOrders.length)/Math.max(1,fit.length))*20};}).filter(v=>v.at<(shiftAt(v.a,nowAt)?.end??nowAt));
+    const predicted=estimates.length?Math.min(...estimates.map(v=>v.at)):Infinity;
+    const next=nextShift(customer,nowAt),restAt=npcRestWindow(customer,nowAt)?nowAt:npcSleepPeriod(customer,Math.floor(nowAt/1440)).bedtime;
+    const availableUntil=customer.zone===customer.workplace?shiftAt(customer,nowAt)?.end??nowAt:Math.min(nowAt+120,next?next.start-40:Infinity,restAt);
+    if(npc&&(!fit.length||queued>=fit.length*2||predicted>=availableUntil))return 'No feasible delivery capacity; use a home meal or packed food.';
     if(!Number.isFinite(quote.fee))return 'The restaurant cannot reach this delivery address. Move to an accessible street or building.';
     const waterQuantity = items.reduce((sum,line)=>sum+this.mealWaterQuantity(customer,FOOD_MENU.find(m=>m.id===line.item)!,line.quantity),0);
     const stock = this.state.stock[RESTAURANT_ID];
@@ -729,16 +769,17 @@ export class RestaurantService {
     const now = this.state.minutes;
     this.state.foodOrders!.push({ id: `meal-${Date.now().toString(36)}-${(++sequence).toString(36)}`, customerId: customer.id, playerId: customer.id, item:primary.item,
       quantity:primary.quantity,...(typeof item==='string'?{}:{items}),waterQuantity:waterQuantity || undefined,total,deliveryFee:quote.fee,
-      deliveryDistance:quote.distance,status: 'queued',createdAt: now,updatedAt: now,expiresAt: now + 360,mealSlot });
+      deliveryDistance:quote.distance,status: 'queued',createdAt: now,updatedAt: now,expiresAt: npc?availableUntil:now + 360,mealSlot,eta:predicted,...(npc?{address:{kind:customer.zone===customer.home?'home' as const:'work' as const,zone:customer.zone,point:standAt(customer.zone,{x:customer.x,y:customer.y},this.hooks.props(customer.zone)),availableUntil}}:{}) });
     const pending = this.state.foodOrders!.filter(activeOrder), history = this.state.foodOrders!.filter(o=>!activeOrder(o) && now-o.updatedAt<1440).slice(-120);
     this.state.foodOrders = [...history,...pending];
     return `Order placed: ${description}${waterQuantity ? ` + ${waterQuantity} water bottle${waterQuantity > 1 ? 's' : ''}` : ''}. A restaurant rider will bring it to you. ₹${total} paid, including ₹${quote.fee} delivery (${quote.distance} street steps).`;
   }
   private cancel(order: FoodOrder, reason: string) {
+    if(order.status==='cancelled'||order.status==='delivered'||order.refundedAt!==undefined)return;
+    order.refundedAt=this.state.minutes;
     const customer = this.actor(order.customerId), courier = this.actor(order.courierId || '');
     if (customer) { this.hooks.transaction(customer, order.total, 'Restaurant delivery refund'); this.recordFoodSpend(customer,-order.total,order.createdAt); }
     for(const line of foodOrderLines(order))this.state.stock[RESTAURANT_ID][line.item]+=line.quantity;
-    this.state.stock[RESTAURANT_ID].water += order.waterQuantity || 0;
     if (courier) { if (!this.recovering(courier)) this.hooks.stop(courier.id); delete courier.deliveryTrip; delete courier.deliveryVehicleId; this.returnScooter(courier); }
     this.setFoodStatus(order,'cancelled'); order.updatedAt = this.state.minutes;
     this.hooks.say(order.customerId, reason + ' Your order was refunded.');
@@ -798,6 +839,8 @@ export class RestaurantService {
       if (!activeOrder(order)) continue;
       const customer = this.actor(order.customerId);
       if (!customer) { this.cancel(order, 'The recipient is unavailable.'); continue; }
+      if(order.address&&(customer.zone!==order.address.zone||now>order.address.availableUntil||npcNeedsRecovery(customer)||npcRestWindow(customer,now)||customer.jailUntil>now||customer.hospitalUntil>now)){this.cancel(order,'The fixed delivery address is no longer available.');continue;}
+      if(order.address?.kind==='home'){this.hooks.stop(customer.id);delete customer.target;delete customer.targetZone;customer.activity='Waiting at home for meal delivery';}
       if (customer.id in this.state.players && customer.online === false) { order.expiresAt += gameMinutes; continue; }
       if(customer.id in this.state.npcs&&npcNeedKind(customer)==='food'
         &&(customer.needs.hunger<8||now-order.createdAt>=30)) {
@@ -810,8 +853,10 @@ export class RestaurantService {
         this.hooks.stop(courier.id); delete courier.deliveryTrip; delete courier.deliveryVehicleId;this.returnScooter(courier);delete order.courierId; this.setFoodStatus(order,'queued'); courier = undefined;
       }
       if (!courier) {
-        courier = this.roster().couriers.find(a => !a.deliveryReturn && !this.recovering(a) && a.needs.health >= 20 && a.needs.hunger >= 15 && a.needs.energy >= 15 && !a.hospitalUntil && !a.jailUntil && this.hooks.activeShift(a) && !this.manages(a.id));
+        const candidates=this.roster().couriers.filter(a=>!a.deliveryReturn&&this.fitCourier(a)&&!this.manages(a.id)).map(a=>({a,eta:now+8+this.collectionMinutes(a)+(order.deliveryDistance||30)*.45})).filter(c=>c.eta<(shiftAt(c.a,now)?.end??now)&&(!order.address||c.eta<order.address.availableUntil)).sort((a,b)=>a.eta-b.eta);
+        courier=candidates[0]?.a;
         if (!courier) continue;
+        order.eta=candidates[0].eta;
         order.courierId = courier.id; this.setFoodStatus(order,'preparing'); order.updatedAt = now;
       }
       if (order.status === 'preparing') {
@@ -826,8 +871,8 @@ export class RestaurantService {
         }
         this.hooks.goal(courier, RESTAURANT_ID, pickup, 'Collecting a restaurant meal delivery');
         if (courier.zone !== RESTAURANT_ID || distance(courier, pickup) > 1.5 || !this.vendor() || now < order.createdAt + 4) continue;
-        const readyOrders=(this.state.foodOrders||[]).filter(o=>o.status==='preparing'); if (!shouldDispatchDelivery(readyOrders.length, now-order.createdAt-4)) { courier.activity='Waiting for more delivery orders'; continue; } if (beginDeliveryTrip(this.state,courier)) continue;
-        this.setFoodStatus(order,'delivering'); order.updatedAt = now; order.eta = now + 25;
+        if (beginDeliveryTrip(this.state,courier)) continue;
+        this.setFoodStatus(order,'delivering'); order.updatedAt = now; order.eta = now + Math.max(5,(order.deliveryDistance||30)*.45);
         delete order.routedAt;
       }
       if (order.status === 'delivering') {
@@ -836,13 +881,16 @@ export class RestaurantService {
         if (customer.id in this.state.npcs && !customer.vehicle && courier.zone === customer.zone && distance(courier,customer) < 8
           && !this.state.incidents.some(i => !['resolved','treated','extinguished','complete'].includes(i.status)
             && (i.responderId === customer.id || i.actorId === customer.id || i.suspectId === customer.id))) {
-          this.hooks.stop(customer.id); customer.diningUntil = now + 2; customer.activity = 'Waiting for a food handoff';
+          this.hooks.stop(customer.id);delete customer.target;delete customer.targetZone;
+          if(order.address?.kind==='work'&&distance(customer,order.address.point)>1.2)this.hooks.goal(customer,customer.zone,order.address.point,'Meeting the meal delivery rider');
+          else customer.activity='Waiting for a food handoff';
+          customer.diningUntil = now + 2;
         }
         const deliveryDestination=customer.zone==='town'?customer:customer.zone;
-        if (!courier.vehicle && courier.zone === customer.zone && distance(courier, customer) < 2.4 && !deliveryVehicleProblem(this.state,courier,deliveryDestination)) {
+        if (!courier.vehicle && courier.zone === customer.zone && distance(courier, customer) < 2.4 && lineOfSight(customer.zone,courier,customer,this.hooks.props(customer.zone)) && !deliveryVehicleProblem(this.state,courier,deliveryDestination)) {
           for(const line of foodOrderLines(order))customer.inventory[line.item]=(customer.inventory[line.item]||0)+line.quantity;
           this.setFoodStatus(order,'delivered'); order.updatedAt = now; order.eta = now;
-          this.hooks.stop(courier.id); delete courier.deliveryTrip; delete courier.deliveryVehicleId; this.hooks.transaction(courier, 7, 'Restaurant delivery completed');this.returnScooter(courier);
+          this.hooks.stop(courier.id); delete courier.deliveryTrip; delete courier.deliveryVehicleId; this.hooks.transaction(courier, 7, 'Restaurant delivery completed','tip');this.returnScooter(courier);
           if (customer.id in this.state.npcs) {
             for(const line of foodOrderLines(order))for(let portion=0;portion<line.quantity;portion++)this.hooks.eat(customer,line.item);
             if (order.mealSlot !== undefined) customer.lastMeal = order.mealSlot;
@@ -850,18 +898,15 @@ export class RestaurantService {
           }
           this.hooks.say(customer.id, `${foodOrderLines(order).map(line=>`${FOOD_MENU.find(m=>m.id===line.item)?.name||line.item}${line.quantity>1?` ×${line.quantity}`:''}`).join(', ')} delivered! Find it in your food inventory.`);
         } else if (order.routedAt === undefined || now - order.routedAt >= 4 || order.destinationZone !== customer.zone) {
-          order.destinationZone = customer.zone; order.destination = { x: customer.x, y: customer.y }; order.routedAt = now;
-          this.hooks.goal(courier, customer.zone, order.destination, 'Delivering a restaurant meal');
+          order.destinationZone = order.address?.zone||customer.zone; order.destination = order.address?.point||{ x: customer.x, y: customer.y }; order.routedAt = now;
+          if(order.address?.kind==='work'&&courier.zone===customer.zone&&distance(courier,order.destination)<5)this.hooks.goal(customer,order.address.zone,order.address.point,'Meeting food delivery rider');
+          this.hooks.goal(courier, order.destinationZone, order.destination, 'Delivering a restaurant meal');
         }
       }
     }
   }
 }
 
-/** Batched delivery: wait for 3 ready orders, but never hold a lone order over 15 game minutes. */
-export const DELIVERY_BATCH_MIN = 3;
-export const DELIVERY_BATCH_MAX_WAIT = 15;
-export function shouldDispatchDelivery(readyCount: number, oldestWaitMinutes: number): boolean { return readyCount >= DELIVERY_BATCH_MIN || oldestWaitMinutes >= DELIVERY_BATCH_MAX_WAIT; }
-/** About 60% dine in, 40% order delivery, staggered deterministically by person and day. */
-export function mealChoice(actorId: string, day: number): 'dine' | 'delivery' { let h = day * 31; for (const c of actorId) h = (h * 33 + c.charCodeAt(0)) % 100; return h < 60 ? 'dine' : 'delivery'; }
-export function canSeatDiner(seated: number, chairs: number): boolean { return seated < chairs; }
+export function mealChoice(id:string,day:number){let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))%100;return (h+day)%100<60?'dine':'delivery'}
+export const DELIVERY_BATCH_MIN=3;export const DELIVERY_BATCH_MAX_WAIT=15;export function shouldDispatchDelivery(n:number,w:number){return n>=3||w>=15}
+export function canSeatDiner(s:number,c:number){return s<c}

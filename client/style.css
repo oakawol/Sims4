@@ -17,6 +17,6 @@
 @media(max-width:480px){.context-hint{bottom:140px;max-width:calc(100vw - 35px);font-size:8px}.phone-wrap{border-radius:35px}.phone-content .contact-row strong{font-size:12px}.phone-content .contact-row small{font-size:9px}}
 @media(max-height:620px) and (min-width:600px){.context-hint{bottom:20px;max-width:calc(100vw - 320px)}.phone-wrap{border-radius:27px}}
 .job-card .job-meta{font-size:7px;color:#a8b295;letter-spacing:.1px}
-@media(pointer:coarse){.toast-stack{top:auto;bottom:92px;width:min(340px,calc(100vw - 40px))}.toast-stack>.toast:not(:last-child){display:none}.toast{padding:10px 12px}.toast p{font-size:9px;line-height:1.6}.toast-mark .icon{width:14px;height:14px}}
+@media(pointer:coarse){.toast-stack{top:76px;bottom:auto;right:12px;left:auto;width:min(320px,calc(100vw - 24px));gap:7px}.toast-stack>.toast:not(:last-child){display:none}.toast{padding:10px 12px}.toast p{font-size:9px;line-height:1.6}.toast-mark .icon{width:14px;height:14px}}
 @media(max-height:620px) and (min-width:600px) and (pointer:coarse){.phone-open .toast-stack{left:calc((100vw - 325px)/2);top:80px;bottom:auto;width:min(310px,calc(100vw - 350px))}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
