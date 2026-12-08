@@ -29,7 +29,7 @@ export class LocalMovement {
   private stoppedAt = 0;
   private correction = { x: 0, y: 0 };
   private allowed(actor: Actor, state: WorldState) {
-    return state.speed > 0 && !actor.ridingVehicleId && actor.jailUntil <= state.minutes && actor.hospitalUntil <= state.minutes && actor.needs.health > 5;
+    return state.speed > 0 && !actor.ridingVehicleId && (actor.intoxication?.blackoutUntil || 0) <= state.minutes && actor.jailUntil <= state.minutes && actor.hospitalUntil <= state.minutes && actor.needs.health > 5;
   }
   receive(actor: Actor, state: WorldState, now: number) {
     this.actor = actor; this.receivedAt = now;

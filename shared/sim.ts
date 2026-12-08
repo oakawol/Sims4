@@ -88,6 +88,9 @@ export class Simulation {
     ensureGangWorld(this.state);
     for(const a of this.actors()){a.relationships||={};a.contacts||=[];a.inventory||={};a.needs||=freshNeeds();a.needs.water=Number.isFinite(a.needs.water)?clamp(a.needs.water):85;a.wanted||=0;a.debt||=0;a.crimeMemory||=[];const spouse=Object.entries(a.relationships).find(([,r])=>r.status==='married');if(spouse)a.marriedTo=spouse[0];if(this.state.players[a.id]&&a.online===false&&a.suspendedAt===undefined)a.suspendedAt=this.state.minutes;if(a.zone!=='tailor')delete a.underworldAccess;}
     for(const player of Object.values(this.state.players))restoreWorkplaceFineHistory(this.state,player);
+    // Earlier nightlife saves charged medical treatment before the ambulance
+    // arrived. Preserve that payment when resuming an outstanding medical call.
+    for(const incident of this.state.incidents)if(incident.kind==='injury'&&!['treated','resolved'].includes(incident.status)&&this.state.ledger.some(entry=>entry.actor===incident.actorId&&entry.at>=incident.at&&entry.reason==='Alcohol blackout medical treatment'))incident.treatmentPrepaid=true;
     applyNpcRosters(this.state);
     ensureRentals(this.state);rentalTick(this.state);
     this.restaurant=new RestaurantService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop:id=>{if(!this.state.npcs[id]?.urgentNeed)this.goals.delete(id);},activeShift:a=>this.activeShift(a),transaction:(a,amount,reason)=>this.transaction(a,amount,reason),eat:(a,item)=>this.eat(a,item),say:(id,text)=>this.say(id,text),props:zone=>this.props(zone)});
@@ -95,7 +98,11 @@ export class Simulation {
     this.policePatrols=new PolicePatrols(this.state,{onDuty:a=>this.activeShift(a),goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop:id=>{this.goals.delete(id);delete this.state.npcs[id]?.target;delete this.state.npcs[id]?.targetZone;}});
     const stop=(id:string)=>{this.goals.delete(id);this.inputs.delete(id);const actor=this.actor(id);if(actor){delete actor.target;delete actor.targetZone;}};
     this.taxis=new TaxiService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,transaction:(a,amount,reason)=>this.transaction(a,amount,reason),say:(id,text)=>this.say(id,text),props:z=>this.props(z)});
-    this.nightlife=new NightlifeService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,transaction:(a,amount,reason)=>this.transaction(a,amount,reason),say:(id,text)=>this.say(id,text),props:z=>this.props(z),activeShift:(a,at,lead)=>this.activeShift(a,at,lead),restWindow:(a,at=this.state.minutes)=>npcRestWindow(a,at,this.npcIndex(a.id)),requestRide:(a,destination)=>{this.taxis.command(a,{type:'bookTaxi',destinationId:destination});return !!a.taxiRideId;},blackout:a=>{const paid=Math.min(250,Math.max(0,a.cash));if(paid)this.transaction(a,-paid,'Alcohol blackout medical treatment');a.debt=(a.debt||0)+250-paid;this.injure(a,Math.max(0,a.needs.health-20),'alcohol blackout');}});
+    this.nightlife=new NightlifeService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,transaction:(a,amount,reason)=>this.transaction(a,amount,reason),say:(id,text)=>this.say(id,text),props:z=>this.props(z),activeShift:(a,at,lead)=>this.activeShift(a,at,lead),restWindow:(a,at=this.state.minutes)=>npcRestWindow(a,at,this.npcIndex(a.id)),requestRide:(a,destination)=>{this.taxis.command(a,{type:'bookTaxi',destinationId:destination});return !!a.taxiRideId;},blackout:a=>{
+      this.injure(a,Math.max(0,a.needs.health-20),'alcohol blackout');
+      const call=this.state.incidents.find(i=>i.kind==='injury'&&i.actorId===a.id&&!['treated','resolved'].includes(i.status));
+      if(call&&!call.treatmentPrepaid){const paid=Math.min(250,Math.max(0,a.cash));if(paid)this.transaction(a,-paid,'Alcohol blackout medical treatment');a.debt=(a.debt||0)+250-paid;call.treatmentPrepaid=true;}
+    }});
     this.gangCombat=new GangCombat(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,injure:(a,d,reason)=>this.injure(a,d,reason),crime:(a,k,target)=>this.recordCrime(a,k,target),arrest:a=>this.arrest(a),visible:(a,b)=>this.visible(a,b),news:(title,body)=>this.news(title,body)});
     this.gangs=new GangService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,transaction:(a,amount,reason)=>this.transaction(a,amount,reason),say:(id,text)=>this.say(id,text),crime:(a,k,target)=>this.recordCrime(a,k,target),heat:(id,amount)=>this.gangCombat.heat(id,amount),startClash:a=>this.gangCombat.startClash(a),clashComplete:(a,mission)=>this.gangCombat.clashComplete(a,mission),gateUsed:(a,id)=>this.gangCombat.observeGate(a,id)});
   }
@@ -1123,7 +1130,7 @@ export class Simulation {
       }else if(i.status==='transporting'){
         if(!this.goals.has(responder.id))this.setGoal(responder,'hospital',{x:10,y:9},'Transporting patient to hospital');
         if(victim){victim.zone=responder.zone;victim.x=responder.x+.5;victim.y=responder.y+.5;victim.activity='Ambulance transport';}
-        if(responder.zone==='hospital'&&distance(responder,{x:10,y:9})<2.5&&victim){i.status='treated';victim.hospitalUntil=this.state.minutes+180;victim.needs.health=Math.max(8,victim.needs.health);victim.activity='Hospital recovery';victim.x=10;victim.y=9;this.goals.delete(victim.id);if(victim.cash>=250)this.transaction(victim,-250,'Emergency ambulance and treatment');else victim.debt=(victim.debt||0)+250;this.releaseResponder(responder);this.setGoal(this.state.npcs.neha,'hospital',{x:9,y:9},'Treating emergency patient');this.say(victim.id,'You reached the hospital. Treatment is underway.');}
+        if(responder.zone==='hospital'&&distance(responder,{x:10,y:9})<2.5&&victim){i.status='treated';victim.hospitalUntil=this.state.minutes+180;victim.needs.health=Math.max(8,victim.needs.health);victim.activity='Hospital recovery';victim.x=10;victim.y=9;this.goals.delete(victim.id);if(!i.treatmentPrepaid){if(victim.cash>=250)this.transaction(victim,-250,'Emergency ambulance and treatment');else victim.debt=(victim.debt||0)+250;}this.releaseResponder(responder);this.setGoal(this.state.npcs.neha,'hospital',{x:9,y:9},'Treating emergency patient');this.say(victim.id,'You reached the hospital. Treatment is underway.');}
       }
     }
     if(this.state.incidents.length>100)this.state.incidents=this.state.incidents.filter(i=>!['resolved','treated','extinguished'].includes(i.status)).concat(this.state.incidents.filter(i=>['resolved','treated','extinguished'].includes(i.status)).slice(-30));
@@ -1172,10 +1179,11 @@ export class Simulation {
     if(action==='remove'){if(!old)return 'Select a furniture item.';this.state.furniture[p.zone]=props.filter(v=>v.id!==id);this.transaction(p,Math.round((FURNITURE_PRICES[old.kind]||0)*.4),'Sold used furniture');return 'Furniture sold.';}
     const kind=action==='move'?old?.kind:String(c.kind),price=FURNITURE_PRICES[kind||''];if(!kind||(!price&&action!=='move'))return 'Choose a listed furniture item.';
     if(action==='move'&&!old)return 'Select a furniture item.';if(action==='buy'&&p.cash<price)return 'Not enough cash for this furniture.';
-    const x=Number(c.x),y=Number(c.y);if(!Number.isFinite(x)||!Number.isFinite(y)||x<1||x>21||y<1||y>14)return 'Place furniture within the room, away from the exit.';
+    const room=building(p.zone)!.interior;
+    const x=Number(c.x),y=Number(c.y);if(!Number.isFinite(x)||!Number.isFinite(y)||x<1||x>room.width-3||y<1||y>room.height-4)return 'Place furniture within the room, away from the exit.';
     const dims:Record<string,[number,number]>={bed:[2,3],desk:[2,1],sofa:[3,1],stove:[2,1],fridge:[1,2],table:[2,2],shower:[1,2]};let [w,h]=old?[old.w||1,old.h||1]:dims[kind]||[1,1];const rotation=mod(Math.round((Number(c.rotation)||0)/90)*90,360);if(mod(rotation-(old?.rotation||0),180)===90)[w,h]=[h,w];
     const candidate:Prop={id:old?.id||uid('furniture'),kind,name:kind.charAt(0).toUpperCase()+kind.slice(1),x:Math.floor(x),y:Math.floor(y),w,h,rotation,...(old?.bedReservedFor?{bedReservedFor:old.bedReservedFor}:{})};
-    if(candidate.x+w>23||candidate.y+h>16)return 'Furniture extends beyond the room.';
+    if(candidate.x+w>room.width-1||candidate.y+h>room.height-2)return 'Furniture extends beyond the room.';
     if(this.actors().some(a=>a.zone===p.zone&&a.x>=candidate.x-.3&&a.x<candidate.x+w&&a.y>=candidate.y-.3&&a.y<candidate.y+h))return 'That space is occupied by a person. Choose a clear area.';
     const rest=props.filter(v=>v.id!==old?.id);if(rest.some(v=>candidate.x<v.x+(v.w||1)&&candidate.x+w>v.x&&candidate.y<v.y+(v.h||1)&&candidate.y+h>v.y))return 'Furniture overlaps an existing object.';
     const updated=[...rest,candidate],spawn=building(p.zone)!.interior.spawn;

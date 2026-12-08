@@ -29,6 +29,7 @@ import { FENCE_POINT, SECRET_ENTRANCE, canReachLoot, nightLockState } from '../s
 import { daylightAt } from './daylight';
 import { NightLighting, type TownLamp, type AccentLight } from './night-lighting';
 import { alcoholLevel, nightlifeVenue, venueHours } from '../shared/nightlife';
+import { activeTaxiRide } from '../shared/taxis';
 
 const TILE = 16;
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -151,7 +152,7 @@ export class TownScene extends Phaser.Scene {
       if (!this.isTyping() && !event.altKey && !event.ctrlKey && !event.metaKey && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(event.key)) event.preventDefault();
     });
     this.input.keyboard!.on('keydown-E', () => { if (!this.isTyping()) this.act(); });
-    this.input.keyboard!.on('keydown-F', () => { if (!this.isTyping()) this.api.send({ type: 'vehicle' }); });
+    this.input.keyboard!.on('keydown-F', () => { if (!this.isTyping()) this.vehicleAction(); });
     this.input.keyboard!.on('keydown-V', () => { if (!this.isTyping()) this.toggleTownView(); });
     this.input.keyboard!.on('keydown-ESC', () => { if (this.isTyping()) return; if (this.overview) this.toggleTownView(false); this.furnitureKind = undefined; this.furniturePlacement = undefined; this.ghost?.destroy(); this.ghost = undefined; window.dispatchEvent(new Event('furniture-placed')); });
     this.input.keyboard!.on('keydown-SPACE', (e: KeyboardEvent) => { if (!this.isTyping()) { e.preventDefault(); this.api.send({ type: 'work' }); } });
@@ -177,7 +178,7 @@ export class TownScene extends Phaser.Scene {
     this.minimap = new HudMinimap(waypoint => window.dispatchEvent(new CustomEvent('waypoint', { detail: waypoint })));
     this.listen('game-move', (e: Event) => { this.touchVector = (e as CustomEvent).detail; });
     this.listen('game-action', () => this.act());
-    this.listen('game-vehicle', () => this.api.send({ type: 'vehicle' }));
+    this.listen('game-vehicle', () => this.vehicleAction());
     this.listen('toggle-town-view', () => this.toggleTownView());
     this.listen('furniture-mode', (e: Event) => {
       this.furnitureKind = (e as CustomEvent).detail.kind;
@@ -189,7 +190,7 @@ export class TownScene extends Phaser.Scene {
       this.waypoint = player && this.state ? resolveWaypoint((e as CustomEvent).detail, this.state, player) : undefined;
       this.drawWaypoint(); this.minimapAt = -Infinity;
     });
-    this.listen('blur', () => { this.touchVector = { dx: 0, dy: 0 }; this.api.send({ type: 'move', dx: 0, dy: 0 }); this.previousInput = ''; });
+    this.listen('blur', () => { this.touchVector = { dx: 0, dy: 0 }; if (!this.movementLocked()) this.api.send({ type: 'move', dx: 0, dy: 0 }); this.previousInput = ''; });
     this.api.onSnapshot(snapshot => {
       this.state = snapshot.state;
       this.renderState = new RenderState(this.state);
@@ -208,6 +209,18 @@ export class TownScene extends Phaser.Scene {
   }
   listen(name: string, callback: EventListener) { window.addEventListener(name, callback); this.disposers.push(() => window.removeEventListener(name, callback)); }
   isTyping() { const target = document.activeElement; return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target instanceof HTMLElement && target.isContentEditable; }
+  movementLocked() {
+    const player = this.state?.players[this.api.getPlayerId()];
+    return !!player && (!!player.ridingVehicleId || (player.intoxication?.blackoutUntil || 0) > this.state!.minutes);
+  }
+  vehicleAction() {
+    const player = this.state?.players[this.api.getPlayerId()];
+    if (player?.ridingVehicleId) { window.dispatchEvent(new Event('open-travel')); return; }
+    const ride = this.state?.taxiRides?.find(ride => ride.passengerId === player?.id && activeTaxiRide(ride));
+    const taxi = this.state?.vehicles.find(vehicle => vehicle.id === ride?.vehicleId);
+    if (player && ride?.stage === 'waiting_pickup' && taxi && player.zone === 'town' && dist(player,taxi) <= 2.5) this.api.send({type:'taxiBoard'});
+    else this.api.send({ type: 'vehicle' });
+  }
   addStatic<T extends Phaser.GameObjects.GameObject>(obj: T): T { this.staticObjects.push(obj); return obj; }
   text(x: number, y: number, text: string, color = '#f8eacb', size = 7) { return this.addStatic(worldText(this, x, y, text, { fontSize: `${size}px`, color, stroke: '#293a34', strokeThickness: .6, align: 'center' }).setOrigin(.5).setDepth(8400 + y / 10000)); }
   toggleTownView(value = !this.overview) {
@@ -216,7 +229,7 @@ export class TownScene extends Phaser.Scene {
     this.mapDrag = undefined;
     this.mapControls!.hidden = !value;
     this.touchVector = { dx: 0, dy: 0 };
-    this.api.send({ type: 'move', dx: 0, dy: 0 });
+    if (!this.movementLocked()) this.api.send({ type: 'move', dx: 0, dy: 0 });
     this.setZone(value ? 'town' : this.state.players[this.api.getPlayerId()].zone);
     window.dispatchEvent(new CustomEvent('town-view-changed', { detail: { active: value, overview: value } }));
   }
@@ -612,6 +625,10 @@ export class TownScene extends Phaser.Scene {
   context() {
     if (this.overview) return { text: 'Tap anywhere to place a pin · Drag to pan · V / Esc to return' };
     const player = this.state?.players[this.api.getPlayerId()]; if (!player) return { text: 'Connecting to your neighbourhood…' };
+    if (player.ridingVehicleId) return {text:'E · Your taxi journey · Request a safe stop in Travel',taxiMenu:true};
+    const ride = this.state!.taxiRides?.find(ride => ride.passengerId === player.id && activeTaxiRide(ride));
+    const taxi = this.state!.vehicles.find(vehicle => vehicle.id === ride?.vehicleId);
+    if (ride?.stage === 'waiting_pickup' && taxi && player.zone === 'town' && dist(player,taxi) <= 2.5) return {text:'E / F · Board your taxi',taxiBoard:true};
     const attempt = this.state!.underworld?.attempts[player.id];
     if (attempt) {
       const percent = Math.max(0,Math.min(100,Math.floor((this.state!.minutes-attempt.startedAt)/(attempt.completeAt-attempt.startedAt)*100)));
@@ -689,6 +706,8 @@ export class TownScene extends Phaser.Scene {
   act() {
     if (this.isTyping() || this.overview) return;
     const context = this.context();
+    if (context.taxiMenu) {window.dispatchEvent(new Event('open-travel'));return;}
+    if (context.taxiBoard) {this.api.send({type:'taxiBoard'});return;}
     if(context.gangAction){
       if(context.gangAction==='gate')this.api.send({type:'gangGate',gangId:context.gangId,action:context.gangGateAction});
       else if(context.gangAction==='lab')this.api.send({type:'gangJob',action:'accept',kind:'lab',gangId:context.gangId});
@@ -769,7 +788,8 @@ export class TownScene extends Phaser.Scene {
     const length = Math.hypot(dx, dy); if (length > 1) { dx /= length; dy /= length; }
     const run = !!(dx || dy) && !player.vehicle && this.keys.SHIFT.isDown;
     const input = [dx.toFixed(2),dy.toFixed(2),run].join(',');
-    if (input !== this.previousInput || time - this.inputAt > 80) { this.api.send({ type: 'move', dx, dy, run }); this.inputAt = time; this.previousInput = input; }
+    if (this.movementLocked()) this.previousInput = '';
+    else if (input !== this.previousInput || time - this.inputAt > 80) { this.api.send({ type: 'move', dx, dy, run }); this.inputAt = time; this.previousInput = input; }
     this.localMovement.update(this.state, dx, dy, delta, performance.now(), this.api.getConnection() === 'connected', run);
     gameAudio.update(this.state,player,this.api.getConnection()==='connected',this.localMovement.pose);
     this.bathroomView?.update(this.localMovement.pose || player);

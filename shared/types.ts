@@ -107,7 +107,7 @@ export interface Appointment { id: string; npcId: string; playerId: string; buil
 export interface Message { id: string; from: string; to: string; text: string; at: number; channel: 'nearby' | 'phone' | 'system'; source?: 'ai' | 'offline'; requestId?: string }
 export interface News { id: string; title: string; body: string; at: number; suspect?: string }
 export interface CrimeMemory { id: string; kind: string; at: number; identified: boolean; witnessIds: string[]; wantedPoints?: number; resolvedAt?: number }
-export interface Incident extends Point { id: string; kind: 'injury' | 'fire' | 'crime'; zone: string; status: string; actorId?: string; suspectId?: string; identified: boolean; responderId?: string; vehicleId?: string; crimeKind?: string; crimeMemoryId?: string; progress: number; at: number }
+export interface Incident extends Point { id: string; kind: 'injury' | 'fire' | 'crime'; zone: string; status: string; actorId?: string; suspectId?: string; identified: boolean; responderId?: string; vehicleId?: string; crimeKind?: string; crimeMemoryId?: string; treatmentPrepaid?: boolean; progress: number; at: number }
 export interface FoodOrder {
   id: string; customerId: string; playerId: string; item: string; quantity: number; total: number;
   /** Optional multi-item cart; item/quantity remain for older saves and NPC orders. */
