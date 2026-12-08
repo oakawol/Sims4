@@ -67,3 +67,5 @@ export function maybeBuyVehicle(actor: Actor, vehicles: Vehicle[]): Vehicle | un
   const vehicle: Vehicle = { id: `owned-${actor.id}-${kind}`, kind, name: `${actor.name} ${kind}`, x: actor.x, y: actor.y, zone: actor.zone, color: 0x3366cc, facing: 'right', fuel: 100, health: 100, ownerId: actor.id, occupants: [] };
   vehicles.push(vehicle); return vehicle;
 }
+
+export const DEALERSHIP_CARS=[{id:'hatch',name:'City Hatch',price:60000,speed:90,fuelUse:1},{id:'sedan',name:'Family Sedan',price:120000,speed:120,fuelUse:1.3},{id:'suv',name:'Road SUV',price:250000,speed:140,fuelUse:1.8},{id:'sports',name:'Sports Coupe',price:600000,speed:200,fuelUse:2.6},{id:'luxury',name:'Luxury GT',price:1200000,speed:240,fuelUse:3.2}];
