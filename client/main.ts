@@ -1,0 +1,39 @@
+import Phaser from 'phaser';
+import './fonts.css';
+import './style.css';
+import './game.css';
+import { GameUI } from './ui';
+import { mountStartup } from './startup';
+import { readSavedSession } from './session';
+import { TownScene } from './scene';
+import { gameAudio } from './audio';
+import { Connection } from './connection';
+
+let game: Phaser.Game | undefined;
+async function connect(mode: 'create' | 'join' | 'resume', data: Record<string, string>) {
+  gameAudio.unlock();
+  const saved = readSavedSession();
+  if (mode === 'resume' && !saved?.token) throw new Error('No saved town yet. Create or join one.');
+  const response = await fetch(mode === 'resume' ? '/api/session' : mode === 'join' ? '/api/rooms/join' : '/api/rooms', {
+    method: mode === 'resume' ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json', ...(mode === 'resume' ? { Authorization: `Bearer ${saved!.token}` } : {}) },
+    ...(mode !== 'resume' ? { body: JSON.stringify({ ...data, playerName: data.playerName || data.name || 'Aviral', name: data.townName || 'Apna Indore', gender: data.gender || 'male', color: data.color ? Number(data.color) : 0x397e82, code: data.code?.trim().toUpperCase() }) } : {})
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Could not connect to the town.');
+  const session = { ...saved, ...result };
+  localStorage.setItem('indore-session', JSON.stringify(session));
+  const api = new Connection(session);
+  new GameUI(api);
+  game = new Phaser.Game({
+    type: Phaser.WEBGL, parent: 'game', backgroundColor: '#607f54', pixelArt: true, antialias: false,
+    roundPixels: true, scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
+    render: { antialias: false, pixelArt: true, roundPixels: true },
+    input: { activePointers: 4 }, scene: [new TownScene(api)], fps: { target: 60, smoothStep: true },
+    audio: { noAudio: true },
+  });
+  (window as any).__INDORE__ = { api, game, audio: gameAudio };
+}
+
+mountStartup(connect);
+window.addEventListener('beforeunload', () => { gameAudio.destroy(); game?.destroy(true); });

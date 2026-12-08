@@ -1,0 +1,15 @@
+.game-ui #phone-wrap .work-remote{margin:15px 0;padding:15px;border:1px solid #9ccabb47;border-radius:10px;background:linear-gradient(140deg,#263d3c,#203334);min-width:0}
+.game-ui #phone-wrap .work-remote-heading{display:flex;justify-content:space-between;gap:10px;color:#a3c4bd;font-size:9px;letter-spacing:1px;line-height:1.5}
+.game-ui #phone-wrap .work-remote-heading>span:last-child{white-space:nowrap;letter-spacing:0}
+.game-ui #phone-wrap .work-remote h3{font:600 16px/1.4 Arial,sans-serif;margin:10px 0;color:#e1f0dc}
+.game-ui #phone-wrap .work-remote-count{font:11px/1.8 Arial,sans-serif;color:#bdcfc8;margin:0}
+.game-ui #phone-wrap .work-remote-count>strong{font-size:19px;color:#e4dc9e;white-space:nowrap}
+.game-ui #phone-wrap .work-remote-days{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0}
+.game-ui #phone-wrap .work-remote-days>span{display:flex;align-items:center;gap:7px;padding:8px;border:1px dashed #95b4a83b;border-radius:6px;color:#829e94;font-size:15px}
+.game-ui #phone-wrap .work-remote-days>span.used{background:#a1c8ad14;border:1px solid #a7c7a96b;color:#cce0b7}
+.game-ui #phone-wrap .work-remote-days small{color:inherit;font:10px/1.5 Arial,sans-serif;letter-spacing:0}
+.game-ui #phone-wrap .work-remote-today{font:11px/1.7 Arial,sans-serif;color:#c8d9c8;margin:11px 0;overflow-wrap:anywhere}
+.game-ui #phone-wrap .work-remote>.btn{font-size:11px;background:#c8dbc00d;color:#d1e7c9;border:1px solid #b9d8ad24}
+.game-ui #phone-wrap .work-remote-rules{font:10px/1.7 Arial,sans-serif;color:#b1c4bd;margin-top:12px}
+.game-ui #phone-wrap .work-remote-rules>summary{cursor:pointer;color:#c7d7cb}
+.game-ui #phone-wrap .work-remote-rules>p{margin:9px 0 0;color:#b1c4bd;font:10px/1.7 Arial,sans-serif}

@@ -1,0 +1,504 @@
+{
+  "interiors": {
+    "texture": "/assets/additional/curated/interiors.png",
+    "atlas": "/assets/additional/curated/interiors.json",
+    "license": "non-commercial only; LimeZu FREE v2.2",
+    "frames": [
+      "bed-teal",
+      "bed-hospital",
+      "counter-light",
+      "table-wood",
+      "table-gold",
+      "table-coffee",
+      "stool-round",
+      "nightstand",
+      "food-plate",
+      "food-meal",
+      "grocery-shelf",
+      "grocery-fridge",
+      "sofa-rose",
+      "rug-red",
+      "rug-gold",
+      "chair-wood",
+      "chair-blue",
+      "chair-cream",
+      "window-curtains",
+      "window-red",
+      "painting-green",
+      "painting-blue",
+      "desk-book",
+      "desk-writing",
+      "desk-green",
+      "blackboard",
+      "locker",
+      "globe",
+      "plant-fern",
+      "plant-small",
+      "plant-palm",
+      "armchair-purple",
+      "sofa-purple",
+      "dresser-mirror",
+      "wardrobe-wood",
+      "wardrobe-mirror",
+      "wardrobe-white",
+      "bench-light",
+      "counter-rattan",
+      "basket-produce",
+      "basket-fruit",
+      "basket-flowers",
+      "lamp-red",
+      "lamp-blue",
+      "bookshelf-green",
+      "bookshelf-gold",
+      "bookshelf-red",
+      "bookcase-short",
+      "map-wall",
+      "sofa-blue",
+      "sofa-white",
+      "sofa-tan",
+      "armchair-blue",
+      "armchair-white",
+      "chair-office",
+      "cushion-blue",
+      "fireplace"
+    ]
+  },
+  "characters": {
+    "path": "/assets/additional/curated/{adam,alex,amelia,bob}-{action}.png",
+    "frameWidth": 16,
+    "frameHeight": 32,
+    "runFrames": {
+      "right": [
+        0,
+        5
+      ],
+      "up": [
+        6,
+        11
+      ],
+      "left": [
+        12,
+        17
+      ],
+      "down": [
+        18,
+        23
+      ]
+    },
+    "idleFrames": {
+      "right": 0,
+      "up": 1,
+      "left": 2,
+      "down": 3
+    },
+    "sitFrameWidth": 32,
+    "sitFrameHeight": 32,
+    "sitFrames": {
+      "right": [
+        0,
+        5
+      ],
+      "left": [
+        6,
+        11
+      ]
+    }
+  },
+  "tilepacks": [
+    {
+      "key": "modern-city",
+      "path": "/assets/additional/roguelike-modern-city/Tilemap/tilemap_packed.png",
+      "frameWidth": 16,
+      "frameHeight": 16,
+      "columns": 37,
+      "spacing": 0,
+      "license": "CC0",
+      "selectedFrames": {
+        "bin-gray": 496,
+        "bin-brown": 497,
+        "utility-box": 519,
+        "traffic-light": 520,
+        "hydrant": 533,
+        "mailbox": 587,
+        "bin-green": 624,
+        "crate": 625
+      }
+    },
+    {
+      "key": "tiny-town",
+      "path": "/assets/additional/tiny-town/Tilemap/tilemap_packed.png",
+      "frameWidth": 16,
+      "frameHeight": 16,
+      "columns": 12,
+      "spacing": 0,
+      "license": "CC0",
+      "selectedFrames": {
+        "flowers": 2,
+        "mushrooms": 29,
+        "cart": 57,
+        "bucket": 130,
+        "water-bucket": 131
+      }
+    },
+    {
+      "key": "tiny-dungeon",
+      "path": "/assets/additional/tiny-dungeon/Tilemap/tilemap_packed.png",
+      "frameWidth": 16,
+      "frameHeight": 16,
+      "columns": 12,
+      "spacing": 0,
+      "license": "CC0",
+      "selectedFrames": {
+        "barrel": 54,
+        "pot": 55,
+        "crate": 75
+      }
+    },
+    {
+      "key": "roguelike-rpg",
+      "path": "/assets/additional/roguelike-rpg-pack/Spritesheet/roguelikeSheet_transparent.png",
+      "frameWidth": 16,
+      "frameHeight": 16,
+      "columns": 57,
+      "spacing": 1,
+      "license": "CC0",
+      "selectedFrames": {
+        "chair": 191,
+        "dresser": 209,
+        "stool": 239,
+        "bowl": 259
+      }
+    }
+  ],
+  "originalFrames": [
+    "bed-teal",
+    "bed-hospital",
+    "counter-light"
+  ],
+  "cropGrid": {
+    "table-wood": {
+      "x": 1,
+      "y": 10,
+      "w": 3,
+      "h": 3
+    },
+    "table-gold": {
+      "x": 6,
+      "y": 10,
+      "w": 3,
+      "h": 3
+    },
+    "table-coffee": {
+      "x": 7,
+      "y": 13,
+      "w": 3,
+      "h": 2
+    },
+    "stool-round": {
+      "x": 6,
+      "y": 13,
+      "w": 1,
+      "h": 1
+    },
+    "nightstand": {
+      "x": 11,
+      "y": 10,
+      "w": 1,
+      "h": 2
+    },
+    "food-plate": {
+      "x": 11,
+      "y": 12,
+      "w": 1,
+      "h": 1
+    },
+    "food-meal": {
+      "x": 12,
+      "y": 14,
+      "w": 1,
+      "h": 1
+    },
+    "grocery-shelf": {
+      "x": 5,
+      "y": 14,
+      "w": 2,
+      "h": 4
+    },
+    "grocery-fridge": {
+      "x": 2,
+      "y": 18,
+      "w": 4,
+      "h": 3
+    },
+    "sofa-rose": {
+      "x": 8,
+      "y": 18,
+      "w": 2,
+      "h": 2
+    },
+    "rug-red": {
+      "x": 7,
+      "y": 15,
+      "w": 4,
+      "h": 3
+    },
+    "rug-gold": {
+      "x": 13,
+      "y": 11,
+      "w": 3,
+      "h": 4
+    },
+    "chair-wood": {
+      "x": 2,
+      "y": 21,
+      "w": 1,
+      "h": 2
+    },
+    "chair-blue": {
+      "x": 3,
+      "y": 21,
+      "w": 1,
+      "h": 2
+    },
+    "chair-cream": {
+      "x": 4,
+      "y": 21,
+      "w": 1,
+      "h": 2
+    },
+    "window-curtains": {
+      "x": 4,
+      "y": 24,
+      "w": 3,
+      "h": 2
+    },
+    "window-red": {
+      "x": 7,
+      "y": 24,
+      "w": 2,
+      "h": 2
+    },
+    "painting-green": {
+      "x": 0,
+      "y": 23,
+      "w": 2,
+      "h": 1
+    },
+    "painting-blue": {
+      "x": 0,
+      "y": 25,
+      "w": 2,
+      "h": 1
+    },
+    "desk-book": {
+      "x": 5,
+      "y": 36,
+      "w": 2,
+      "h": 2
+    },
+    "desk-writing": {
+      "x": 4,
+      "y": 36,
+      "w": 1,
+      "h": 2
+    },
+    "desk-green": {
+      "x": 10,
+      "y": 38,
+      "w": 2,
+      "h": 2
+    },
+    "blackboard": {
+      "x": 10,
+      "y": 40,
+      "w": 2,
+      "h": 2
+    },
+    "locker": {
+      "x": 12,
+      "y": 40,
+      "w": 1,
+      "h": 2
+    },
+    "globe": {
+      "x": 13,
+      "y": 36,
+      "w": 1,
+      "h": 2
+    },
+    "plant-fern": {
+      "x": 10,
+      "y": 44,
+      "w": 2,
+      "h": 3
+    },
+    "plant-small": {
+      "x": 12,
+      "y": 45,
+      "w": 1,
+      "h": 2
+    },
+    "plant-palm": {
+      "x": 13,
+      "y": 44,
+      "w": 2,
+      "h": 3
+    },
+    "armchair-purple": {
+      "x": 4,
+      "y": 46,
+      "w": 1,
+      "h": 2
+    },
+    "sofa-purple": {
+      "x": 2,
+      "y": 45,
+      "w": 2,
+      "h": 1
+    },
+    "dresser-mirror": {
+      "x": 2,
+      "y": 48,
+      "w": 2,
+      "h": 3
+    },
+    "wardrobe-wood": {
+      "x": 7,
+      "y": 48,
+      "w": 2,
+      "h": 3
+    },
+    "wardrobe-mirror": {
+      "x": 9,
+      "y": 49,
+      "w": 2,
+      "h": 2
+    },
+    "wardrobe-white": {
+      "x": 11,
+      "y": 49,
+      "w": 2,
+      "h": 2
+    },
+    "bench-light": {
+      "x": 2,
+      "y": 51,
+      "w": 2,
+      "h": 2
+    },
+    "counter-rattan": {
+      "x": 3,
+      "y": 55,
+      "w": 2,
+      "h": 2
+    },
+    "basket-produce": {
+      "x": 0,
+      "y": 53,
+      "w": 1,
+      "h": 2
+    },
+    "basket-fruit": {
+      "x": 1,
+      "y": 53,
+      "w": 1,
+      "h": 2
+    },
+    "basket-flowers": {
+      "x": 2,
+      "y": 53,
+      "w": 1,
+      "h": 2
+    },
+    "lamp-red": {
+      "x": 11,
+      "y": 53,
+      "w": 1,
+      "h": 3
+    },
+    "lamp-blue": {
+      "x": 12,
+      "y": 53,
+      "w": 1,
+      "h": 3
+    },
+    "bookshelf-green": {
+      "x": 10,
+      "y": 68,
+      "w": 2,
+      "h": 3
+    },
+    "bookshelf-gold": {
+      "x": 12,
+      "y": 68,
+      "w": 2,
+      "h": 3
+    },
+    "bookshelf-red": {
+      "x": 14,
+      "y": 68,
+      "w": 2,
+      "h": 3
+    },
+    "bookcase-short": {
+      "x": 10,
+      "y": 71,
+      "w": 2,
+      "h": 3
+    },
+    "map-wall": {
+      "x": 10,
+      "y": 66,
+      "w": 2,
+      "h": 2
+    },
+    "sofa-blue": {
+      "x": 1,
+      "y": 72,
+      "w": 3,
+      "h": 2
+    },
+    "sofa-white": {
+      "x": 4,
+      "y": 72,
+      "w": 3,
+      "h": 2
+    },
+    "sofa-tan": {
+      "x": 7,
+      "y": 72,
+      "w": 3,
+      "h": 2
+    },
+    "armchair-blue": {
+      "x": 1,
+      "y": 74,
+      "w": 1,
+      "h": 2
+    },
+    "armchair-white": {
+      "x": 4,
+      "y": 74,
+      "w": 1,
+      "h": 2
+    },
+    "chair-office": {
+      "x": 3,
+      "y": 74,
+      "w": 1,
+      "h": 2
+    },
+    "cushion-blue": {
+      "x": 12,
+      "y": 74,
+      "w": 1,
+      "h": 1
+    },
+    "fireplace": {
+      "x": 4,
+      "y": 68,
+      "w": 2,
+      "h": 3
+    }
+  }
+}

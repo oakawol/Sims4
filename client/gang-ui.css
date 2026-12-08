@@ -1,0 +1,55 @@
+.game-ui #phone-wrap .gang-network,.game-ui #phone-wrap .gang-career{margin:16px 0;min-width:0}
+.game-ui #phone-wrap .gang-intro,.game-ui #phone-wrap .gang-choice p,.game-ui #phone-wrap .gang-guidance,.game-ui #phone-wrap .gang-mission p{color:#baaac7;font:11px/1.7 Arial,sans-serif;overflow-wrap:anywhere}
+.game-ui #phone-wrap .gang-choice,.game-ui #phone-wrap .gang-career{padding:15px;border:1px solid #a891b33d;border-top:3px solid var(--gang-accent);border-radius:9px;background:linear-gradient(145deg,#302439,#201e2e);margin-bottom:13px}
+.game-ui #phone-wrap .gang-choice-head{display:flex;gap:11px;align-items:center;margin-bottom:10px}
+.game-ui #phone-wrap .gang-crest{display:grid;place-items:center;flex:0 0 42px;height:45px;color:var(--gang-accent);background:#11151d66;border:1px solid var(--gang-accent);clip-path:polygon(0 0,100% 0,100% 73%,50% 100%,0 73%);font:bold 24px/1 Georgia,serif}
+.game-ui #phone-wrap .gang-choice-head>div{min-width:0}
+.game-ui #phone-wrap .gang-choice-head small,.game-ui #phone-wrap .gang-mission small,.game-ui #phone-wrap .gang-job-heading small{font:8px/1.6 Arial,sans-serif;letter-spacing:1px;color:#ad97bc}
+.game-ui #phone-wrap .gang-choice h4,.game-ui #phone-wrap .gang-career h3{margin:5px 0;color:#f1e3ee;font:700 18px/1.25 Arial,sans-serif;overflow-wrap:anywhere}
+.game-ui #phone-wrap .gang-button-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.game-ui #phone-wrap .gang-button-row>.btn{flex:1 1 105px;min-width:0;white-space:normal;font-size:10px;line-height:1.5;padding:10px}
+.game-ui #phone-wrap .gang-location{display:block;font:10px/1.6 Arial,sans-serif;color:#a592b1;margin-top:10px}
+.game-ui #phone-wrap .gang-join-warning{padding:13px;margin-top:13px;border:1px solid #c6957359;border-radius:6px;background:#b57c4a0b}
+.game-ui #phone-wrap .gang-join-warning strong{font:600 12px/1.5 Arial,sans-serif;color:#e4c2a8}
+.game-ui #phone-wrap .gang-join-warning>label{display:flex;align-items:center;gap:8px;font:11px/1.5 Arial,sans-serif;color:#e3d3e8;margin:12px 0}
+.game-ui #phone-wrap .gang-join-warning input{width:16px;height:16px;margin:0;accent-color:#c49fce;flex-shrink:0}
+.game-ui #phone-wrap .gang-join-warning>.btn{width:100%;font-size:11px;white-space:normal}
+.game-ui #phone-wrap .gang-join-warning>small{display:block;color:#b29dbd;font:10px/1.5 Arial,sans-serif;margin-top:8px}
+.game-ui #phone-wrap .gang-shift{font:10px/1.7 Arial,sans-serif;color:#b9a6c1}
+.game-ui #phone-wrap .gang-income{display:grid;grid-template-columns:1fr 1.25fr;border-block:1px solid #d5bbdc23;margin:13px 0;padding:12px 0;gap:12px}
+.game-ui #phone-wrap .gang-income>span{font:9px/1.8 Arial,sans-serif;color:#af9bb7;min-width:0}
+.game-ui #phone-wrap .gang-income strong{display:block;color:#dfc8b9;font:600 20px/1.4 Arial,sans-serif;overflow-wrap:anywhere}
+.game-ui #phone-wrap .gang-income>span+span strong{font-size:11px;padding-block:4px}
+.game-ui #phone-wrap .gang-heat>div{display:flex;justify-content:space-between;gap:10px;color:#d9c8df;font:11px/1.6 Arial,sans-serif}
+.game-ui #phone-wrap .gang-heat progress,.game-ui #phone-wrap .gang-mission progress{display:block;width:100%;height:7px;accent-color:#c28772;margin:8px 0}
+.game-ui #phone-wrap .gang-heat>p{font:10px/1.6 Arial,sans-serif;color:#bc9eac;margin:8px 0 17px}
+.game-ui #phone-wrap .gang-job-heading h4,.game-ui #phone-wrap .gang-mission h4{font:600 13px/1.5 Arial,sans-serif;color:#e7d6ec;margin:5px 0}
+.game-ui #phone-wrap .gang-job-heading small{letter-spacing:0}
+.game-ui #phone-wrap .gang-job-list{margin-top:9px}
+.game-ui #phone-wrap .gang-job{display:flex;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid #d5bbdc1c}
+.game-ui #phone-wrap .gang-job-symbol{flex:0 0 23px;color:#c9a6b5;font-size:22px;text-align:center}
+.game-ui #phone-wrap .gang-job>div{flex:1;min-width:0}
+.game-ui #phone-wrap .gang-job h5{font:600 12px/1.4 Arial,sans-serif;color:#ead9ec;margin:0 0 4px}
+.game-ui #phone-wrap .gang-job small{font:9px/1.6 Arial,sans-serif;color:#b09ab8;display:block}
+.game-ui #phone-wrap .gang-job>.btn{font-size:10px;min-height:35px;padding:8px;flex-shrink:0}
+.game-ui #phone-wrap .gang-quota{display:block;font:9px/1.5 Arial,sans-serif;color:#d4b796;margin-top:4px}
+.game-ui #phone-wrap .gang-mission{padding:12px;margin:12px 0;border:1px solid #b191bd57;border-radius:7px;background:#aa7fba0b}
+.game-ui #phone-wrap .gang-rules{margin:15px 0;font:10px/1.7 Arial,sans-serif;color:#b8a1c3}
+.game-ui #phone-wrap .gang-rules summary{cursor:pointer;color:#d4bcdf}
+.game-ui #phone-wrap .gang-rules>.btn{font-size:10px;margin-top:6px}
+.game-ui #phone-wrap .gang-career>.btn-full{font-size:11px;white-space:normal}
+.game-ui #phone-wrap .gang-clash-progress{display:grid;gap:5px;padding:9px 0;font:10px/1.6 Arial,sans-serif;color:#c9b6d1}
+.game-ui #phone-wrap .gang-clash-progress>strong{font-size:10px;color:#dcc5a5}
+.game-ui #phone-wrap .gang-resources{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0;margin-top:6px;border-bottom:1px solid #d5bbdc23;color:#b8a4c2;font:10px/1.6 Arial,sans-serif}
+.game-ui #phone-wrap .gang-resources strong{color:#e0cfb4;margin-left:5px;font-weight:600}
+.game-ui #phone-wrap .gang-job-status{display:block;margin-top:5px;color:#a992b7;font:9px/1.6 Arial,sans-serif;overflow-wrap:anywhere}
+.game-ui #phone-wrap .gang-deadline,.game-ui #phone-wrap .gang-action-status,.game-ui #phone-wrap .gang-cancel-note{display:block;margin:8px 0;color:#cdb499;font:10px/1.6 Arial,sans-serif;letter-spacing:0}
+.game-ui #phone-wrap .gang-cancel-note{color:#a992b7;font-size:9px;margin-bottom:0}
+.game-ui #phone-wrap .gang-station-routes>.btn{background:#251d30;color:#d0b9da}
+.game-ui #phone-wrap .gang-network button:focus-visible,.game-ui #phone-wrap .gang-career button:focus-visible,.game-ui #phone-wrap .gang-rules summary:focus-visible{outline:2px solid #e6c590;outline-offset:3px}
+@media(max-width:760px){
+  .game-ui #phone-wrap .gang-career,.game-ui #phone-wrap .gang-choice{padding:13px}
+  .game-ui #phone-wrap .gang-button-row>.btn,.game-ui #phone-wrap .gang-job>.btn{min-height:42px}
+  .game-ui #phone-wrap .gang-job{gap:7px}
+  .game-ui #phone-wrap .gang-job-symbol{flex-basis:20px}
+}

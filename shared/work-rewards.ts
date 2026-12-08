@@ -1,0 +1,71 @@
+import type { Actor, EmploymentRewards, EmploymentState, Role } from './types';
+import { CAREERS } from './world';
+
+export const UNIFORM_BONUS_RATE = .05;
+export const PERFECT_DAY_BONUS_RATE = .15;
+export const PERFECT_WEEK_BONUS_RATE = .5;
+export const MANAGER_REPLY_POINTS = .15;
+export const MANAGER_POINTS_CAP = 3;
+export const PROMOTION_REQUIREMENTS = [
+  {points:100,shifts:14,perfect:8},
+  {points:140,shifts:21,perfect:12},
+  {points:180,shifts:28,perfect:16},
+] as const;
+const TITLES: Record<Role,readonly string[]> = {
+  coder:['Software developer','Senior developer','Technical lead','Engineering manager'],
+  barista:['Barista','Senior barista','Café shift lead','Café manager'],
+  shop:['Shop assistant','Senior shop assistant','Store supervisor','Store manager'],
+  courier:['Delivery rider','Senior delivery rider','Dispatch lead','Delivery operations manager'],
+  mechanic:['Mechanic','Senior mechanic','Workshop supervisor','Workshop manager'],
+  police:['Police officer','Senior police officer','Sergeant','Inspector'],
+  paramedic:['Paramedic','Senior paramedic','Medical team lead','Emergency services supervisor'],
+  firefighter:['Firefighter','Senior firefighter','Fire crew leader','Station officer'],
+  bartender:['Bartender','Senior bartender','Bar shift lead','Bar manager'],
+};
+const round = (n:number) => Math.round(n*100)/100;
+export function careerTitle(role:Role,level=0):string { return TITLES[role][Math.max(0,Math.min(3,level))]; }
+export function careerDailyPay(role:Role,level=0):number { return Math.floor(Math.floor(CAREERS[role].salary*.65)*(1+.12*Math.max(0,Math.min(3,level)))); }
+export function contractShiftLength(e:EmploymentState):number { const start=CAREERS[e.role].shift[0];return Math.min(1440,start+(e.role==='bartender'?480:600)+(e.role==='bartender'?0:e.extraShift))-start; }
+export function newEmploymentRewards(day:number):EmploymentRewards {
+  return {level:0,points:0,qualifyingShifts:0,perfectShifts:0,managerPoints:0,
+    day:{day,uniformTasks:0,uniformBonus:0,uniformMinutes:0,failedTasks:0},
+    week:{week:Math.floor(day/7),perfectDays:[],reviewedDays:[],paid:false}};
+}
+export function ensureWorkRewards(p:Actor,e:EmploymentState):EmploymentRewards {
+  p.careerProgress ||= {};
+  const rewards=e.rewards ||= p.careerProgress[e.role] || newEmploymentRewards(e.day);
+  p.careerProgress[e.role]=rewards;
+  if (rewards.day.day!==e.day) rewards.day={day:e.day,uniformTasks:0,uniformBonus:0,uniformMinutes:0,failedTasks:0};
+  return rewards;
+}
+export function shiftPerformance(e:EmploymentState) {
+  const rewards=e.rewards, length=contractShiftLength(e);
+  const attendance=Math.max(0,Math.min(1,e.attendanceMinutes/length));
+  const uniform=e.attendanceMinutes>0 ? Math.min(1,(rewards?.day.uniformMinutes || 0)/e.attendanceMinutes) : 0;
+  const fullCoverage=e.reviewEligible && e.scheduledMinutes>=length*.95;
+  const qualifies=fullCoverage && attendance>=.8 && e.tasks>=4;
+  const perfect=qualifies && attendance>=.95 && e.tasks>=6 && uniform>=.95 && !rewards?.day.failedTasks && !(e.uniformCheck?.day===e.day&&e.uniformCheck.fined);
+  const points=qualifies ? round(attendance*2+Math.min(6,e.tasks)/6*3+(uniform>=.95?.5:0)+(perfect?.5:0)) : 0;
+  return {attendance:round(attendance*100),qualifies,perfect,points};
+}
+/** Committed career points plus the current shift's earned preview; promotions settle at review. */
+export function promotionStatus(actor:Actor) {
+  const e=actor.employment, role=e?.role || actor.role || 'coder', r=e?.rewards;
+  const level=r?.level || 0, gate=PROMOTION_REQUIREMENTS[level];
+  const performance=e?shiftPerformance(e):undefined;
+  const preview=e && r && r.lastReviewedDay!==e.day && e.reviewEligible
+    ? Math.round(((performance?.attendance || 0)/100*2+Math.min(6,e.tasks)/6*3+(e.attendanceMinutes>0&&r.day.uniformMinutes>=e.attendanceMinutes*.95?.5:0)+(performance?.perfect?.5:0))*100)/100 : 0;
+  const target=gate?.points || 0, points=round((r?.points || 0)+preview);
+  return {level,title:careerTitle(role,level),nextTitle:gate?careerTitle(role,level+1):undefined,
+    points:gate?Math.min(target,points):points,target,percent:gate?Math.min(100,points/target*100):100,
+    qualifyingShifts:r?.qualifyingShifts || 0,requiredShifts:gate?.shifts || 0,
+    perfectShifts:r?.perfectShifts || 0,requiredPerfectShifts:gate?.perfect || 0,
+    managerPoints:r?.managerPoints || 0,managerCap:MANAGER_POINTS_CAP};
+}
+export function workRewardStatus(actor:Actor,minutes:number) {
+  const e=actor.employment, r=e?.rewards, day=Math.floor(minutes/1440), week=Math.floor(day/7);
+  return {uniformRate:UNIFORM_BONUS_RATE,perfectDayRate:PERFECT_DAY_BONUS_RATE,perfectWeekRate:PERFECT_WEEK_BONUS_RATE,
+    uniformBonusToday:r?.day.day===day?r.day.uniformBonus:0,
+    perfectDaysThisWeek:r?.week.week===week?r.week.perfectDays.length:0,
+    scheduledDaysPerWeek:e?.role==='bartender'?5:Math.min(7,6+(e?.extraWorkdays || 0)),weekNumber:week+1,lastReview:r?.lastReview};
+}

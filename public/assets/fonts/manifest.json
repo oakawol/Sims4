@@ -1,0 +1,46 @@
+{
+  "source": "https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans:wght@400;600;700&display=swap",
+  "license": "SIL Open Font License 1.1",
+  "families": [
+    "Noto Sans",
+    "Noto Sans Devanagari"
+  ],
+  "files": [
+    {
+      "file": "443af81d053d1a93.ttf",
+      "source": "https://fonts.gstatic.com/s/notosans/v42/o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyD9A99d.ttf",
+      "bytes": 556328,
+      "sha256": "5be701a9511117e73603bdab95947feef4f18bd1851dbddc30659370b26c69f1"
+    },
+    {
+      "file": "420df9ed7ee48293.ttf",
+      "source": "https://fonts.gstatic.com/s/notosans/v42/o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyAjBN9d.ttf",
+      "bytes": 558412,
+      "sha256": "d28e6da8972668eff5b2faacb865cab11195aba6b0683aee040d20a04928817b"
+    },
+    {
+      "file": "1e7f73e980a85fe5.ttf",
+      "source": "https://fonts.gstatic.com/s/notosans/v42/o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyAaBN9d.ttf",
+      "bytes": 558012,
+      "sha256": "9f0ce911354e554bbac00c399dcea71c785962cebfd86e965656f0bd011dfca9"
+    },
+    {
+      "file": "25732d070bfcfd33.ttf",
+      "source": "https://fonts.gstatic.com/s/notosansdevanagari/v33/TuGoUUFzXI5FBtUq5a8bjKYTZjtRU6Sgv3NaV_SNmI0b8QQCQmHn6B2OHjbL_08AlXQly-A.ttf",
+      "bytes": 215028,
+      "sha256": "1ec0511798a17f5a137aa83671fded50120f79cecafa7189ad76cc55803bc4ee"
+    },
+    {
+      "file": "6c52824c4ab80703.ttf",
+      "source": "https://fonts.gstatic.com/s/notosansdevanagari/v33/TuGoUUFzXI5FBtUq5a8bjKYTZjtRU6Sgv3NaV_SNmI0b8QQCQmHn6B2OHjbL_08Alaoiy-A.ttf",
+      "bytes": 215724,
+      "sha256": "fbbd906c4cd036164b314a5ee9efbdba3e1fc95fd3c2c5ffc0620861afae4bb7"
+    },
+    {
+      "file": "d1219cd22cc4d720.ttf",
+      "source": "https://fonts.gstatic.com/s/notosansdevanagari/v33/TuGoUUFzXI5FBtUq5a8bjKYTZjtRU6Sgv3NaV_SNmI0b8QQCQmHn6B2OHjbL_08AlZMiy-A.ttf",
+      "bytes": 215596,
+      "sha256": "824deb102aa98a0940ec625b3cc8b0196afc42f4124feac5abfd3537ad5d3444"
+    }
+  ]
+}

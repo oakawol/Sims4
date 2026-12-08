@@ -1,0 +1,42 @@
+.game-ui #phone-wrap .tailor-hero { position:relative; overflow:hidden; padding:16px; margin:0 0 12px; border:1px solid #e6b28740; border-radius:14px; background:radial-gradient(ellipse at 100% 0,#bb74524a,transparent 70%),#34243e; }
+.game-ui #phone-wrap .tailor-hero .eyebrow { color:#e7bc9a; font-size:8px; letter-spacing:1.9px; }
+.game-ui #phone-wrap .tailor-hero h2 { font-family:Georgia,serif; font-weight:normal; font-size:27px; letter-spacing:-.7px; color:#ffe3c3; margin:10px 0 8px; }
+.game-ui #phone-wrap .tailor-hero p { color:#cab0c3; font-size:11px; line-height:1.7; max-width:210px; }
+.game-ui #phone-wrap .tailor-stitch { display:block; height:7px; margin-top:22px; border-top:1px dashed #e2b48a66; border-bottom:1px dashed #e2b48a33; transform:rotate(-4deg); }
+.game-ui #phone-wrap .clothing-funds { display:flex; gap:12px; align-items:center; justify-content:space-between; margin:17px 0 12px; }
+.game-ui #phone-wrap .clothing-funds>span { display:flex; flex-direction:column; gap:5px; font-size:10px; color:#c6b0d1; }
+.game-ui #phone-wrap .clothing-funds strong { color:#ffe0ac; font-size:22px; font-weight:500; }
+.game-ui #phone-wrap .clothing-shop-status { border-left:2px solid #cfaa7b; background:#b98c6320; padding:10px 12px; margin:12px 0; color:#e5c4a4; font-size:11px; line-height:1.6; }
+.game-ui #phone-wrap .clothing-note { color:#beaaca; font-size:11px; line-height:1.7; }
+.game-ui #phone-wrap .clothing-collection { display:flex; flex-direction:column; gap:10px; margin:10px 0 23px; }
+.game-ui #phone-wrap .clothing-card { display:grid; grid-template-columns:94px minmax(0,1fr); overflow:hidden; background:#32263e; border:1px solid #bba1d12b; border-radius:11px; }
+.game-ui #phone-wrap .clothing-swatch { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; background:radial-gradient(ellipse at center,#e5caa024,transparent 80%),#211c30; }
+.game-ui #phone-wrap .clothing-art { display:block; width:80px; height:80px; flex-shrink:0; }
+.game-ui #phone-wrap .clothing-swatch>span { font-size:7px; color:#bfabc9; letter-spacing:.6px; text-align:center; line-height:1.6; margin:0 5px 13px; }
+.game-ui #phone-wrap .clothing-copy { padding:13px 12px; min-width:0; }
+.game-ui #phone-wrap .required-uniform { border-color:#daa97885; }
+.game-ui #phone-wrap .clothing-required { display:block; font-size:8px; letter-spacing:1px; color:#e4b98e; margin-bottom:7px; }
+.game-ui #phone-wrap .clothing-copy h3 { margin:0 0 6px; font-size:13px; color:#f8e4ed; font-weight:600; }
+.game-ui #phone-wrap .clothing-copy p { margin:0; font-size:10px; color:#baa7c5; line-height:1.7; }
+.game-ui #phone-wrap .clothing-copy>small { display:block; font-size:9px; color:#dbb197; margin-top:7px; }
+.game-ui #phone-wrap .clothing-price { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:13px; }
+.game-ui #phone-wrap .clothing-price strong { font-size:15px; color:#f3cea0; font-weight:500; }
+.game-ui #phone-wrap .clothing-price .btn { padding:7px 10px; font-size:10px; }
+.game-ui #phone-wrap .clothing-empty { padding:24px 17px; margin:12px 0 19px; text-align:center; border:1px dashed #bd98cc44; border-radius:10px; background:#65478016; }
+.game-ui #phone-wrap .clothing-empty>span { font-size:28px; color:#d5b197; }
+.game-ui #phone-wrap .clothing-empty h3 { font-family:Georgia,serif; font-size:21px; font-weight:normal; color:#f2d6d3; }
+.game-ui #phone-wrap .clothing-empty p { font-size:11px; line-height:1.7; color:#baa6c6; }
+.game-ui #phone-wrap .wardrobe-collection { margin-bottom:16px; }
+.game-ui #phone-wrap .owned-outfit { display:flex; align-items:center; gap:10px; padding:12px 0; border-bottom:1px solid #bba1d12b; }
+.game-ui #phone-wrap .owned-outfit>.clothing-swatch,.game-ui #phone-wrap .clothing-inventory-item>.clothing-swatch { border-radius:8px; width:58px; height:64px; flex-shrink:0; }
+.game-ui #phone-wrap .owned-outfit .clothing-art,.game-ui #phone-wrap .clothing-inventory-item .clothing-art { width:56px; height:56px; }
+.game-ui #phone-wrap .owned-outfit>div { flex:1; min-width:0; }
+.game-ui #phone-wrap .owned-outfit strong { display:block; font-size:12px; color:#f1ddf5; }
+.game-ui #phone-wrap .owned-outfit small { display:block; font-size:9px; margin-top:6px; color:#bda6cd; }
+.game-ui #phone-wrap .owned-outfit .btn,.game-ui #phone-wrap .clothing-inventory-item .btn { padding:8px 10px; font-size:10px; }
+.game-ui #phone-wrap .work-clothing-status { display:flex; align-items:center; gap:10px; border:1px solid #bba1d12b; border-radius:9px; background:#211c304a; padding:8px 10px; margin:13px 0; }
+.game-ui #phone-wrap .work-clothing-status>.clothing-swatch { width:50px; height:58px; border-radius:7px; flex-shrink:0; }
+.game-ui #phone-wrap .work-clothing-status .clothing-art { width:50px; height:50px; }
+.game-ui #phone-wrap .work-clothing-status strong { font-size:12px; color:#f0dce5; }
+.game-ui #phone-wrap .work-clothing-status small { display:block; font-size:10px; line-height:1.6; color:#b9a6c6; margin-top:5px; }
+.game-ui #phone-wrap .work-clothing-status .btn { padding:5px 8px; font-size:10px; margin:7px 0 0; }

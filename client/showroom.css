@@ -1,0 +1,18 @@
+.game-ui #phone-wrap .showroom-funds { display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px;margin:15px 0 8px;background:#b895d119;border:1px solid #b895d144;border-radius:9px; }
+.game-ui #phone-wrap .showroom-funds span { color:#c6a9d4;font-size:10px; }
+.game-ui #phone-wrap .showroom-funds strong { display:block;font-size:22px;color:#f0dcfa;line-height:1.5; }
+.game-ui #phone-wrap .showroom-funds small { color:#bca2cb;text-align:right;font-size:10px;line-height:1.8; }
+.game-ui #phone-wrap .showroom-payment-note { font-size:11px;line-height:1.6;color:#bca2cb;margin:8px 0 18px; }
+.game-ui #phone-wrap .showroom-models { display:grid;gap:13px; }
+.game-ui #phone-wrap .showroom-model { border:1px solid #b998d13d;border-radius:10px;overflow:hidden;background:#b391c710; }
+.game-ui #phone-wrap .showroom-model-art { position:relative;display:flex;justify-content:center;align-items:center;min-height:96px;background:linear-gradient(125deg,#aab8ad24,#c5a1d21c); }
+.game-ui #phone-wrap .showroom-vehicle-art { width:152px;height:93px;display:block; }
+.game-ui #phone-wrap .showroom-model-art > span { position:absolute;top:9px;left:11px;color:#d8c4e3;font-size:8px;letter-spacing:1px; }
+.game-ui #phone-wrap .showroom-model-copy { padding:13px 14px; }
+.game-ui #phone-wrap .showroom-model h3 { color:#efdcf9;font-size:14px;line-height:1.4;margin:0 0 5px; }
+.game-ui #phone-wrap .showroom-model p { color:#baa3c9;font-size:11px;line-height:1.5;margin:0 0 10px; }
+.game-ui #phone-wrap .showroom-price { display:block;color:#ecd3fb;font-size:19px;margin-bottom:10px; }
+.game-ui #phone-wrap .showroom-model .btn { margin:0;min-height:39px; }
+.game-ui #phone-wrap .showroom-model-status { display:block;color:#c3acce;font-size:10px;line-height:1.6;margin-top:9px; }
+.game-ui #phone-wrap .vehicle-ownership { display:block;color:#d7c9a5;font-size:10px;margin-top:4px; }
+.game-ui #phone-wrap .vehicle-card-title .showroom-vehicle-art { flex-shrink:0;width:62px;height:48px; }

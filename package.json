@@ -1,0 +1,15 @@
+{
+  "name": "indore-life", "version": "1.0.0", "private": true, "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c green,cyan \"tsx watch server/index.ts\" \"vite --host 0.0.0.0\"",
+    "dev:server": "tsx watch server/index.ts",
+    "build": "tsc --noEmit && vite build",
+    "start": "tsx server/index.ts",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "check": "tsc --noEmit",
+    "perf": "tsx scripts/benchmark.ts"
+  },
+  "dependencies": { "@google/genai": "3.7.0", "better-sqlite3": "^12.5.0", "dotenv": "^17.2.3", "phaser": "4.2.1", "ws": "^8.18.3" },
+  "devDependencies": { "@playwright/test": "^1.56.1", "@types/better-sqlite3": "^7.6.13", "@types/node": "^24.10.0", "@types/ws": "^8.18.1", "concurrently": "^9.2.1", "tsx": "^4.20.6", "typescript": "^5.9.3", "vite": "^7.2.2", "vitest": "^4.0.8" }
+}

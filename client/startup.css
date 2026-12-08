@@ -1,0 +1,234 @@
+.startup-screen {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  pointer-events: auto;
+  background: #030303;
+  color: #f5f1e8;
+  font-family: "Segoe UI", Arial, sans-serif;
+  isolation: isolate;
+}
+.studio-intro {
+  display: grid;
+  place-items: center;
+  background: #000;
+  perspective: 1000px;
+}
+.studio-scene {
+  text-align: center;
+  transform-style: preserve-3d;
+  animation: studio-reveal 2.6s cubic-bezier(.2,.65,.3,1) both;
+}
+.studio-monogram {
+  position: relative;
+  width: 100px;
+  height: 112px;
+  margin: 0 auto 30px;
+  transform: rotateX(10deg) rotateY(-16deg);
+  transform-style: preserve-3d;
+}
+.studio-monogram span {
+  display: block;
+  font: 850 105px/.95 "Segoe UI", sans-serif;
+  color: #e7d7b6;
+  text-shadow: 1px 1px #877b64, 2px 2px #756b57, 3px 3px #645b4b, 4px 4px #534c3f, 5px 5px #443d33, 6px 6px #39332b, 7px 7px #2d2923, 8px 8px #231f1b, 12px 18px 24px #000;
+}
+.studio-monogram i {
+  position: absolute;
+  width: 80px;
+  height: 1px;
+  left: 15px;
+  bottom: 8px;
+  background: #d0b989;
+  box-shadow: 0 0 18px #d0b98966;
+  transform: translateZ(15px) rotate(-38deg);
+}
+.studio-name {
+  margin: 0;
+  font-size: clamp(28px, 5vw, 50px);
+  font-weight: 450;
+  letter-spacing: .22em;
+  padding-left: .22em;
+  text-shadow: 1px 1px #74716b, 2px 2px #45433f, 3px 3px #292826, 4px 4px #181817;
+}
+.studio-name > span {
+  display: block;
+  margin-top: 14px;
+  padding-left: .65em;
+  color: #a89d86;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: .65em;
+  text-transform: uppercase;
+}
+.studio-line {
+  width: 50px;
+  height: 1px;
+  margin: 33px auto 0;
+  background: linear-gradient(90deg, transparent, #bfae8b, transparent);
+}
+.skip-intro {
+  position: absolute;
+  bottom: max(30px, env(safe-area-inset-bottom));
+  right: max(32px, env(safe-area-inset-right));
+  border: 0;
+  background: transparent;
+  color: #9a958c;
+  padding: 12px;
+  font-size: 11px;
+  letter-spacing: .07em;
+}
+.skip-intro span { margin-left: 16px; }
+.title-screen { display: grid; grid-template-rows: auto 1fr auto; }
+.title-halo {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 32%, #b89f7420, transparent 52%);
+  pointer-events: none;
+}
+.title-brand {
+  padding: max(35px, env(safe-area-inset-top)) 5vw 0;
+  color: #b8ab92;
+  font-size: 10px;
+  letter-spacing: .28em;
+}
+.title-content {
+  width: min(680px, 100%);
+  padding: 55px 28px 28px;
+  margin: auto;
+  text-align: center;
+  perspective: 1000px;
+  animation: title-reveal .9s ease-out both;
+}
+.title-kicker {
+  margin: 0 0 22px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .34em;
+  color: #ad9e82;
+}
+.life-title {
+  position: relative;
+  width: fit-content;
+  margin: 0 auto;
+  font: 500 clamp(76px, 12vw, 142px)/1.1 Georgia, "Times New Roman", serif;
+  letter-spacing: -.065em;
+  color: #f0e8d6;
+  transform: rotateX(7deg) rotateY(-8deg);
+  transform-style: preserve-3d;
+  text-shadow: 1px 1px #a99b81, 2px 2px #8b7d65, 3px 3px #70644f, 4px 4px #584e3e, 5px 5px #433b30, 6px 6px #332d25, 7px 7px #27231d, 8px 8px #1b1814, 15px 23px 24px #000;
+}
+.life-title > span:not(.title-depth) { font-style: italic; color: #c6b18a; }
+.title-depth {
+  position: absolute;
+  inset: 0;
+  color: #c3af89;
+  filter: blur(16px);
+  opacity: .09;
+  transform: translateZ(-24px) translateY(24px);
+  pointer-events: none;
+}
+.title-rule {
+  width: 45px;
+  height: 1px;
+  margin: 36px auto 28px;
+  background: #9b8864;
+}
+.title-menu {
+  width: min(260px, 100%);
+  margin: auto;
+  display: grid;
+  gap: 5px;
+}
+.title-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 54px;
+  padding: 14px 22px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: #e4dfd4;
+  background: transparent;
+  font-size: 14px;
+  letter-spacing: .09em;
+  text-align: left;
+  transition: color .18s, background .18s, border-color .18s;
+}
+.title-menu button:hover:not(:disabled), .title-menu button:focus-visible {
+  border-color: #8b795945;
+  background: #c5b28b0c;
+  color: #f6dca7;
+}
+.title-menu button:disabled { opacity: .3; }
+.menu-arrow { color: #a4916e; opacity: 0; transition: opacity .18s; }
+.title-menu button:hover:not(:disabled) .menu-arrow, .title-menu button:focus-visible .menu-arrow { opacity: 1; }
+.startup-error, .startup-status {
+  max-width: 380px;
+  margin: 20px auto 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #ddaa92;
+}
+.startup-error:empty { display: none; }
+.startup-status { color: #b5a487; }
+.title-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 24px 5vw max(28px, env(safe-area-inset-bottom));
+  color: #80796d;
+  font-size: 8px;
+  letter-spacing: .18em;
+}
+.lobby .lobby-back {
+  display: block;
+  border: 0;
+  background: transparent;
+  color: #bdc5cf;
+  padding: 0 0 20px;
+  font-size: 11px;
+}
+.quit-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+  text-align: center;
+}
+.quit-screen h1 { font: 400 clamp(28px, 5vw, 48px) Georgia, serif; margin: 0 0 16px; }
+.quit-screen > p:not(.title-kicker) { color: #aaa194; font-size: 13px; }
+.return-title { margin-top: 24px; border: 1px solid #665b46; border-radius: 2px; padding: 13px 24px; background: transparent; color: #dfc99e; }
+@keyframes studio-reveal {
+  0% { opacity: 0; transform: translateZ(-140px) rotateY(-24deg) rotateX(8deg); }
+  24% { opacity: 1; }
+  76% { opacity: 1; transform: translateZ(10px) rotateY(3deg) rotateX(0deg); }
+  100% { opacity: 0; transform: translateZ(28px) rotateY(6deg); }
+}
+@keyframes title-reveal {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 480px) {
+  .title-content { padding: 38px 24px 20px; }
+  .title-brand { font-size: 8px; }
+  .title-footer { font-size: 7px; letter-spacing: .1em; }
+  .title-kicker { font-size: 8px; }
+  .life-title { font-size: 82px; }
+}
+@media (max-height: 540px) {
+  .title-brand { padding-top: 18px; }
+  .title-content { padding-top: 12px; padding-bottom: 0; }
+  .title-kicker { margin-bottom: 10px; }
+  .life-title { font-size: 76px; }
+  .title-rule { margin: 14px auto 12px; }
+  .title-menu button { min-height: 43px; padding-top: 10px; padding-bottom: 10px; }
+  .title-footer { padding-top: 16px; padding-bottom: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-scene { animation: none; }
+  .title-content { animation: none; }
+  .title-menu button, .menu-arrow { transition: none; }
+}

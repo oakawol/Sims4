@@ -1,0 +1,100 @@
+[
+  {
+    "file": "car-idle.ogg",
+    "sourceFile": "source-Car_Engine_Loop.ogg",
+    "duration": 2.965986,
+    "bytes": 18966,
+    "sha256": "09ce036a65ada79eab6d7f65d048d40ef6dc8895cf7a3aadc97bbd9730737bdb"
+  },
+  {
+    "file": "car-drive.ogg",
+    "sourceFile": "source-Car_Engine_Loop_2.ogg",
+    "duration": 3.984762,
+    "bytes": 24719,
+    "sha256": "2066000a02db006555871eb06ef5817c6c3414c2e431b02a418eeac2bfef1e37"
+  },
+  {
+    "file": "car-sport.ogg",
+    "sourceFile": "car-sport.wav",
+    "duration": 0.629569,
+    "bytes": 6950,
+    "sha256": "0c893cdc8f8058abb1babf4bb0960fbd5c1226474b0df394ad0f8fd6dba806bc"
+  },
+  {
+    "file": "scooter-idle.ogg",
+    "sourceFile": "source-scooter.mp3",
+    "duration": 0.910023,
+    "bytes": 8316,
+    "sha256": "a077662951869b6d2963dbb578c3ab703009bc7e7a5b04ad8c3ff454648be229"
+  },
+  {
+    "file": "scooter-drive.ogg",
+    "sourceFile": "source-scooter.mp3",
+    "duration": 0.801633,
+    "bytes": 7949,
+    "sha256": "853419afe0bba5314fb0c0f83e3c928ca7d2739d420a77ee312ef21e3a5471e4"
+  },
+  {
+    "file": "horn.ogg",
+    "sourceFile": "source-Car_Horn.ogg",
+    "duration": 0.481451,
+    "bytes": 6513,
+    "sha256": "bda82d7a1454d56609121ec3270b1ec8bc2e3e82c6a8b300394687e29c907309"
+  },
+  {
+    "file": "siren.ogg",
+    "sourceFile": "source-siren.mp3",
+    "duration": 8.0,
+    "bytes": 35083,
+    "sha256": "057d33b66b16ba2147b4b12114d7fa0a8abdc7ca65112070c9e17ce6d6cf1e71"
+  },
+  {
+    "file": "engine-start.ogg",
+    "sourceFile": "source-Car_Engine_Start_Up.ogg",
+    "duration": 1.947211,
+    "bytes": 13541,
+    "sha256": "887b92d14c9ca874c366269b133a7a414ffe8dc08561347ddb7805f07ec00dbf"
+  },
+  {
+    "file": "engine-stop.ogg",
+    "sourceFile": "source-Car_Engine_Turning_Off.ogg",
+    "duration": 1.947211,
+    "bytes": 13075,
+    "sha256": "57deb9a003a469e96dd16ddeb364886fc3acc027067cdc087944b1835122ea0e"
+  },
+  {
+    "file": "door-open.ogg",
+    "sourceFile": "source-Car_Door_Open.ogg",
+    "duration": 0.3639,
+    "bytes": 5698,
+    "sha256": "bf58cba22791c26656310c801eb3363c766e6ba5fc2995af7f5d27d3e537d8d1"
+  },
+  {
+    "file": "door-close.ogg",
+    "sourceFile": "source-Car_Door_Close.ogg",
+    "duration": 0.641088,
+    "bytes": 7003,
+    "sha256": "d7d863a9ffdb37a298b6c4a55aa198e86f489725177f3ab4c6c8bb416d61d9d2"
+  },
+  {
+    "file": "brake.ogg",
+    "sourceFile": "source-Car_Parking_Brake.ogg",
+    "duration": 0.442268,
+    "bytes": 6115,
+    "sha256": "a2a5cfedc0b35be906a5736dd8da3205712c6ffb6334934b76a5d744854cf52e"
+  },
+  {
+    "file": "accelerate.ogg",
+    "sourceFile": "source-Car_Acceleration.ogg",
+    "duration": 2.965986,
+    "bytes": 19063,
+    "sha256": "f2fa91a84cbfa421edc4c3a12dd919a7c2b56e1f4279306c07b981685e6e6ce5"
+  },
+  {
+    "file": "music.ogg",
+    "sourceFile": "music.mp3",
+    "duration": 46.625011,
+    "bytes": 521150,
+    "sha256": "2cdb85fd0d65fa7355969b6a544732f7501d99720baf60f486ddc5886f45b002"
+  }
+]

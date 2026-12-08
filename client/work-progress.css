@@ -1,0 +1,29 @@
+.work-progress-hud {
+  position: absolute; left: 50%; bottom: 124px; transform: translateX(-50%);
+  width: min(330px, calc(100vw - 32px)); padding: 11px 13px 9px;
+  color: #f1ecd9; background: #142630f5; border: 1px solid #8b9b84; border-radius: 4px;
+  box-shadow: 0 3px 0 #0b1725; font: 600 11px/1.4 Consolas,"Courier New",monospace;
+  pointer-events: none; z-index: 15;
+}
+.work-progress-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.work-progress-title { color: #ffe2a2; font-size: 12px; }
+.work-progress-value { color: #c8e9b1; font-size: 12px; }
+.work-progress-bar { height: 10px; background: #0b1922; border: 1px solid #64766e; margin-top: 8px; overflow: hidden; border-radius: 2px; }
+.work-progress-bar i { display: block; width: 0; height: 100%; background: #a9d496; box-shadow: inset 0 1px #e4efb966; transition: width .18s linear; }
+.work-progress-detail { font-size: 10px; margin: 7px 0 2px; color: #c4d1c8; }
+.work-progress-remaining { display: block; color: #a7bbb2; font-size: 9px; }
+.work-progress-paused .work-progress-bar i { background: #c5ae77; }
+.game-ui.town-overview .work-progress-hud { display: none; }
+.phone-open .work-progress-hud { left: 50%; width: min(300px, calc(100vw - 32px)); bottom: 126px; z-index: 71; }
+@media(min-width:800px) { .phone-open .work-progress-hud { left: calc((100vw - 420px) / 2); } }
+@media(pointer:coarse) {
+  .work-progress-hud { top: 42%; bottom: auto; width: min(300px, calc(100vw - 32px)); }
+  .phone-open .work-progress-hud { top: auto; bottom: 126px; }
+}
+@media(max-height:620px) and (min-width:600px) {
+  .work-progress-hud { top: auto; bottom: 111px; width: 280px; padding: 8px 10px 7px; }
+  .work-progress-title,.work-progress-value { font-size: 11px; }
+  .work-progress-detail { font-size: 9px; margin-top: 5px; }
+  .phone-open .work-progress-hud { left: calc((100vw - 330px) / 2); width: min(265px, calc(100vw - 360px)); bottom: 20px; }
+}
+@media(prefers-reduced-motion:reduce) { .work-progress-bar i { transition: none; } }

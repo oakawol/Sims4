@@ -1,0 +1,18 @@
+MetroCity - Free Top Down Character Pack
+Author: JIK-A-4
+Official source: https://jik-a-4.itch.io/metrocity-free-topdown-character-pack
+
+License: Creative Commons Zero v1.0 Universal (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The official asset page identifies its asset license as CC0 1.0 Universal.
+The author also confirms in the comments that commercial use is permitted.
+Credit is optional; retained here with thanks to JIK-A-4.
+
+Downloaded from the author's public free download flow on 8 December 2026:
+- MetroCity.rar (itch.io upload 9508741)
+- MetroCity 2.0.rar (itch.io upload 17137344)
+
+Original sheets and original archives are preserved alongside this file.
+Runtime composes their bodies, hairstyles and clothing into character sheets;
+it adds project-original khaki recoloring, medical badges and chef hats.

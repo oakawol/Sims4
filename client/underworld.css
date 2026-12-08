@@ -1,0 +1,30 @@
+/* The private market uses the same handset as local shops. */
+.game-ui .inventory-toggle {
+  display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:9px 13px;
+  color:#e5edcf;background:#1c293bee;border:2px solid #6b7274;border-radius:5px;
+  box-shadow:0 3px 0 #0c1422,inset 0 1px #ffffff16;font:bold 11px Consolas,monospace;pointer-events:auto;
+}
+.game-ui .inventory-toggle:hover { background:#354055;border-color:#d3b47b; }
+.game-ui .inventory-toggle > span:first-child { font-size:20px;line-height:1; }
+.town-overview .inventory-toggle { display:none; }
+.game-ui #phone-wrap .inventory-actions { display:flex;flex-direction:column;gap:6px;max-width:110px; }
+.game-ui #phone-wrap .inventory-actions .btn { max-width:100%;white-space:normal;line-height:1.35; }
+.game-ui #phone-wrap .underworld-rule { margin:12px 0;padding:14px;border:1px solid #ad89bd55;border-radius:7px;background:#a181b30b; }
+.game-ui #phone-wrap .underworld-rule strong { display:block;color:#ead7f0;font-size:12px;line-height:1.5; }
+.game-ui #phone-wrap .underworld-rule p,.game-ui #phone-wrap .underworld-product p { margin:7px 0;color:#bca6c8;font-size:11px;line-height:1.65; }
+.game-ui #phone-wrap .underworld-rule small { display:block;color:#d0b38b;font-size:10px;line-height:1.6;margin-top:8px; }
+.game-ui #phone-wrap .underworld-rule progress { width:100%;height:9px;margin-top:10px;accent-color:#c1a0d6; }
+.game-ui #phone-wrap .underworld-product { align-items:flex-start; }
+.game-ui #phone-wrap .underworld-product > div { flex:1;min-width:0; }
+.game-ui #phone-wrap .underworld-product .product-icon { font-size:26px;flex-shrink:0; }
+.game-ui #phone-wrap .underworld-product .buy-button { margin-top:3px;flex-shrink:0; }
+.game-ui #phone-wrap .underworld-delivery { display:grid;gap:5px;padding:12px;margin:9px 0;border-left:3px solid #b297c4;background:#c2a6d00b; }
+.game-ui #phone-wrap .underworld-delivery strong { font-size:12px;color:#eedcf7; }
+.game-ui #phone-wrap .underworld-delivery span { font-size:11px;color:#c8ada7; }
+.game-ui #phone-wrap .underworld-delivery small { font-size:10px;color:#b49ac1;line-height:1.6; }
+.game-ui #phone-wrap .underworld-loot > div { min-width:0;flex:1; }
+@media(max-width:760px) {
+  .game-ui .inventory-toggle { min-height:40px;padding:7px 9px; }
+  .game-ui .inventory-toggle > span:last-child { display:none; }
+  .phone-open .inventory-toggle { visibility:hidden; }
+}
