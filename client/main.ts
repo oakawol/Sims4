@@ -45,3 +45,5 @@ async function connect(mode: 'create' | 'join' | 'resume', data: Record<string, 
 
 mountStartup(connect);
 window.addEventListener('beforeunload', () => { gameUI?.destroy(); connection?.destroy(); gameAudio.destroy(); game?.destroy(true); });
+
+window.addEventListener('keydown',e=>{if((e.key==='e'||e.key==='E')&&!e.repeat){const b=document.querySelector('#context-action') as HTMLButtonElement|null;if(b&&b.offsetParent!==null)b.click()}});
