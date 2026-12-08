@@ -1221,6 +1221,7 @@ export class GameUI {
   public toast(text: string) {
     if(this.destroyed)return;
     const stack = $('#world-notices'); if (!stack || !text) return;
+    if ([...stack.children].some(n=>n.textContent===text)) return;
     const node = document.createElement('div'); node.className = 'toast'; node.setAttribute('role', 'status'); node.title = text;
     const mark = document.createElement('span'); mark.className = 'toast-mark'; mark.innerHTML = icon('pin');
     const label = document.createElement('p'); label.textContent = text; node.append(mark, label); stack.appendChild(node);
