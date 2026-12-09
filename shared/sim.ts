@@ -1340,7 +1340,7 @@ export class Simulation {
       if(i.responderId&&(!responder||!vehicle||vehicle.health<5||vehicle.fuel<=0||!this.capableEmergencyResponder(responder))){
         if(vehicle?.driver===i.responderId)delete vehicle.driver;
         if(responder)this.releaseResponder(responder);
-        delete i.responderId;delete i.vehicleId;i.status='reported';i.progress=0;responder=undefined;
+        delete i.responderId;delete i.vehicleId;i.status='reported';responder=undefined;
         if(i.kind==='injury'&&victim){
           this.releasePatient(victim);
           this.restorePosition(victim);
