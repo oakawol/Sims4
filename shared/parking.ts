@@ -52,7 +52,7 @@ function parkingCandidates(): ParkingSpot[] {
       const point = { x: start.x + dx * along, y: start.y + dy * along };
       const offset = road.width / 2 + 2.6;
       const spot: ParkingSpot = { x: point.x - dy * side * offset, y: point.y + dx * side * offset,
-        road: point, facing: dx ? 'right' : 'down' };
+        road: point, facing: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up') };
       if (!bodyClear(spot) || !onGrass(spot)) continue;
       // Keep the footpath from the kerb to every front door open.
       if (entrances.some(entry => segmentDistance(spot, entry.door, entry.road!) < 2.65)) continue;
@@ -89,17 +89,54 @@ export function chooseParkingSpot(state: WorldState, destination: string | Point
  * Returns undefined when the town has no usable nearby road, so callers can fall
  * back to the normal grass-bay selection.
  */
+function roadFacing(road: { points: Point[] }, index: number): string {
+  const a = road.points[Math.max(0, index - 1)];
+  const b = road.points[Math.min(road.points.length - 1, index + 1)];
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+}
+
+/**
+ * Roadside stopping point for a taxi when every grass parking bay near an
+ * address is taken. A taxi only stops briefly, so it may use a clear point
+ * on the road itself instead of failing the whole booking.
+ */
+export function chooseRoadsideStop(state: WorldState, target: string | Point, vehicleId: string): ParkingSpot | undefined {
+  const address = typeof target === 'string' ? building(target) : undefined;
+  const destination = address ? address.door : (target as Point);
+  if (!destination) return undefined;
+  const candidates: { spot: ParkingSpot; distance: number; approach: boolean }[] = [];
+  for (const road of TOWN.roads) {
+    for (let i = 0; i < road.points.length; i++) {
+      const point = road.points[i];
+      const d = distance(point, destination);
+      if (d > 45) continue;
+      if (!isOpen('town', point.x, point.y) || !unoccupied(state, point, vehicleId)) continue;
+      if (TOWN.buildings.some((b) => distance(b.door, point) < 2.65)) continue;
+      candidates.push({
+        spot: { x: point.x, y: point.y, road: { ...point }, facing: roadFacing(road, i) },
+        distance: d,
+        approach: parkingConnector(point, destination).length > 0,
+      });
+    }
+  }
+  candidates.sort((a, b) => Number(b.approach) - Number(a.approach) || a.distance - b.distance);
+  const selected = candidates[0];
+  return selected ? { ...selected.spot, road: { ...selected.spot.road }, ...(address ? { buildingId: address.id } : {}) } : undefined;
+}
+
 export function chooseEmergencyStop(state: WorldState, target: string | Point, vehicleId: string): ParkingSpot | undefined {
   const address = typeof target === 'string' ? building(target) : undefined;
   const destination = address?.door || (target as Point);
   const candidates: { spot: ParkingSpot; distance: number; approach: boolean }[] = [];
   for (const road of TOWN.roads) {
-    for (const point of road.points) {
+    for (let i = 0; i < road.points.length; i++) { const point = road.points[i];
       const d = distance(point, destination);
       if (d > 16) continue;
       if (!isOpen('town', point.x, point.y) || !unoccupied(state, point, vehicleId)) continue;
       candidates.push({
-        spot: { x: point.x, y: point.y, road: { ...point }, facing: 'right' },
+        spot: { x: point.x, y: point.y, road: { ...point }, facing: roadFacing(road, i) },
         distance: d,
         approach: parkingConnector(point, destination).length > 0,
       });
