@@ -837,7 +837,7 @@ export class RestaurantService {
     this.tickScooterReturns();
     const activeFood=this.activeOrders().food;
     const queuedFood=activeFood.filter(o=>o.status==='queued'&&!o.courierId);
-    const dispatchWave=shouldDispatchDelivery(queuedFood.length,queuedFood.length?now-Math.min(...queuedFood.map(o=>o.createdAt)):0);
+    const batchWindow=isDeliveryBatchWindow(now); const dispatchWave=batchWindow===false||shouldDispatchDelivery(queuedFood.length,queuedFood.length?now-Math.min(...queuedFood.map(o=>o.createdAt)):0);
     for (const order of activeFood) {
       if (!activeOrder(order)) continue;
       const customer = this.actor(order.customerId);
@@ -858,7 +858,7 @@ export class RestaurantService {
       if (!courier) {
         const batchLoad=new Map<string,typeof activeFood>();
         for(const other of activeFood)if(other.id!==order.id&&other.courierId&&['preparing','delivering'].includes(other.status)){const load=batchLoad.get(other.courierId)||[];load.push(other);batchLoad.set(other.courierId,load);}
-        const candidates=this.roster().couriers.filter(a=>!a.deliveryReturn&&this.fitCourier(a)&&(!this.manages(a.id)||((batchLoad.get(a.id)?.length||0)<2&&batchLoad.get(a.id)?.every(o=>o.status==='preparing')))).map(a=>{const load=batchLoad.get(a.id)||[];const first=load[0];const eta=first?Math.max(now+8,(first.eta||now+8)+Math.ceil(distance(first.address?.point||first.destination||{x:0,y:0},order.address?.point||order.destination||{x:0,y:0})*.45)+2):now+8+this.collectionMinutes(a)+(order.deliveryDistance||30)*.45;const sameDestination=!!first&&(first.address?.zone||first.destinationZone)===(order.address?.zone||order.destinationZone)&&distance(first.address?.point||first.destination||{x:0,y:0},order.address?.point||order.destination||{x:0,y:0})<=2.4;return {a,eta,load:load.length,sameDestination};}).filter(c=>(dispatchWave||customer.id in this.state.players||c.load>0)&&c.eta<(shiftAt(c.a,now)?.end??now)&&(!order.address||c.eta<order.address.availableUntil)).sort((a,b)=>Number(b.sameDestination)-Number(a.sameDestination)||a.load-b.load||a.eta-b.eta);
+        const candidates=this.roster().couriers.filter(a=>!a.deliveryReturn&&this.fitCourier(a)&&(!this.manages(a.id)||((batchLoad.get(a.id)?.length||0)<2&&batchLoad.get(a.id)?.every(o=>o.status==='preparing')))).map(a=>{const load=batchLoad.get(a.id)||[];const first=load[0];const eta=first?Math.max(now+8,(first.eta||now+8)+Math.ceil(distance(first.address?.point||first.destination||{x:0,y:0},order.address?.point||order.destination||{x:0,y:0})*.45)+2):now+8+this.collectionMinutes(a)+(order.deliveryDistance||30)*.45;const sameDestination=!!first&&(first.address?.zone||first.destinationZone)===(order.address?.zone||order.destinationZone)&&distance(first.address?.point||first.destination||{x:0,y:0},order.address?.point||order.destination||{x:0,y:0})<=2.4;return {a,eta,load:load.length,sameDestination};}).filter(c=>(batchWindow||c.load===0)&&(dispatchWave||customer.id in this.state.players||c.load>0)&&c.eta<(shiftAt(c.a,now)?.end??now)&&(!order.address||c.eta<order.address.availableUntil)).sort((a,b)=>Number(b.sameDestination)-Number(a.sameDestination)||a.load-b.load||a.eta-b.eta);
         courier=candidates[0]?.a;
         if (!courier) continue;
         order.eta=candidates[0].eta;
@@ -914,5 +914,7 @@ export class RestaurantService {
 }
 
 export function mealChoice(id:string,day:number){let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))%100;return (h+day)%100<60?'dine':'delivery'}
-export const DELIVERY_BATCH_MIN=3;export const DELIVERY_BATCH_MAX_WAIT=15;export function shouldDispatchDelivery(n:number,w:number){return n>=3||w>=15}
+export const DELIVERY_BATCH_MIN=3;
+export const DELIVERY_BATCH_WINDOWS = [{ start: 540, end: 780 }, { start: 1020, end: 1260 }] as const;
+export function isDeliveryBatchWindow(now: number) { const minute = ((now % 1440) + 1440) % 1440; return DELIVERY_BATCH_WINDOWS.some(window => minute >= window.start && minute < window.end); }export const DELIVERY_BATCH_MAX_WAIT=15;export function shouldDispatchDelivery(n:number,w:number){return n>=3||w>=15}
 export function canSeatDiner(s:number,c:number){return s<c}
