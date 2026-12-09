@@ -35,7 +35,7 @@ import { lineOfSight } from '../shared/pathfinding';
 import { petAction, petFoodCount, petHunger, petInteractionProblem } from './pet-ui';
 
 type AiRoutes = NonNullable<WorldSnapshot['ai']>['routes'];
-type App = 'mail' | 'home' | 'work' | 'contacts' | 'chats' | 'underworld'|'playstore'|'gangapp' | 'news' | 'map' | 'house' | 'bank' | 'bills' | 'settings' | 'shops' | 'travel' | 'food' | 'inventory' | 'police' | 'wardrobe' | 'pets' | 'car' | 'tailor' | 'nightlife';
+type App = 'mail' | 'home' | 'work' | 'contacts' | 'chats' | 'underworld'|'playstore'|'gangapp'|'aid' | 'news' | 'map' | 'house' | 'bank' | 'bills' | 'settings' | 'shops' | 'travel' | 'food' | 'inventory' | 'police' | 'wardrobe' | 'pets' | 'car' | 'tailor' | 'nightlife';
 type SubscribedApi=ClientApi&{
   offSnapshot?(listener:(snapshot:WorldSnapshot)=>void):void;
   offNotice?(listener:(text:string)=>void):void;
@@ -88,6 +88,7 @@ const apps: { id: App; label: string; title: string; emoji: string; color: strin
   { id: 'underworld', label: 'Underworld', title: 'Underworld', emoji: '💀', color: '#b9a5c1' },
   {id:'playstore',label:'Play Store',title:'Play Store',emoji:'P',color:'#0f9d58'},
   {id:'gangapp',label:'Gang',title:'Gang',emoji:'G',color:'#7c3aed'},
+  {id:'aid',label:'Aid',title:'Community Aid',emoji:'A',color:'#16a34a'},
   { id: 'chats', label: 'Messages', title: 'Messages', emoji: '💬', color: '#bee8bb' },
   { id: 'police', label: 'Police', title: 'Police', emoji: '⛓', color: '#cec7e7' },
   { id: 'wardrobe', label: 'Wardrobe', title: 'Wardrobe', emoji: '👕', color: '#d7c2e4' },
@@ -522,7 +523,7 @@ export class GameUI {
     const className = `phone-content app-${this.app}`; if (content.className !== className) content.className = className;
     const renders: Record<App, () => string> = {
       mail: () => this.renderMail(), home: () => this.renderPhoneHome(), work: () => this.renderWork(), contacts: () => this.renderContacts(), chats: () => this.renderChats(),
-      underworld:()=>this.renderUnderworld(),playstore:()=>playStoreHtml(this.player,this.state,button),gangapp:()=>gangAppHtml(this.player,this.state,button), news: () => this.renderNews(), map: () => this.renderMap(), house: () => this.renderHouse(), bank: () => this.renderBank(), bills: () => this.renderBills(), settings: () => this.renderSettings(),
+      underworld:()=>this.renderUnderworld(),playstore:()=>playStoreHtml(this.player,this.state,button),gangapp:()=>gangAppHtml(this.player,this.state,button),aid:()=>renderJointBank(this.state!,this.player!), news: () => this.renderNews(), map: () => this.renderMap(), house: () => this.renderHouse(), bank: () => this.renderBank(), bills: () => this.renderBills(), settings: () => this.renderSettings(),
       shops: () => this.renderShops(), inventory: () => this.renderInventory(),
       travel: () => this.renderTravel(), food: () => this.renderFood(), police: () => this.renderPolice(),
       wardrobe: () => this.renderWardrobe(), pets: () => this.renderPets(), car: () => this.renderCar(),
@@ -680,7 +681,7 @@ export class GameUI {
       : p.role === 'coder' && destination === p.home ? 'Resolve development tickets at your home laptop. Your manager verifies completed home work by email.' : current?.task;
     const stationGuide = stationNames.length ? `Work stations: ${stationNames.join(' · ')}.` : '';
     const taskPay = count >= 6 ? 0 : Math.floor((count + 1) * contract / 6) - Math.floor(count * contract / 6);
-    return `<div class="app-hero work-hero"><span class="eyebrow">WORKPLACE</span><h2>Earn your living.</h2><p>Choose a job, report for your shift and complete paid tasks.</p></div>${p.gangCareer?renderGangCareer(s,p,this.api.getConnection()==='connected',true):current && job ? `<section class="current-job"><div>${icon(current.icon)}<span><small>YOUR CURRENT ROLE</small><strong>${esc(workPromotionTitle(p))}</strong></span></div>
+    return `<div class="app-hero work-hero"><span class="eyebrow">WORKPLACE</span><h2>Earn your living.</h2><p>Choose a job, report for your shift and complete paid tasks.</p></div>${p.gangCareer?renderGangCareer(s,p,this.api.getConnection()+'<div class="card"><h3>Plan Heist</h3><p>Weekly gang raid on Community Aid surplus. Join a gang, download its app from Play Store with active recharge, unlock with the Underworld code, then answer the heist invitation in the gang app.</p></div>'==='connected',true):current && job ? `<section class="current-job"><div>${icon(current.icon)}<span><small>YOUR CURRENT ROLE</small><strong>${esc(workPromotionTitle(p))}</strong></span></div>
       <p>${esc(workplace?.name)} · ${time(p.shift?.[0] ?? job.shift[0])}–${p.shift?.[1] === 1440 ? '24:00' : time(p.shift?.[1] ?? job.shift[1])} · ${p.workdays || 6} days/week</p>
       <p>${esc(guidance)}</p>${stationGuide ? `<p class="muted" data-work-stations>${esc(stationGuide)}</p>` : ''}
       ${renderWorkClothingStatus(p)}
@@ -1027,8 +1028,8 @@ export class GameUI {
       case 'phone-home': this.chatId = ''; this.navigate('home'); break;
       case 'read-work-email': target.closest('details')?.setAttribute('open',''); break;
       case 'recharge-buy': this.api.send({type:'rechargeBuy'}); break;
-case 'gang-download': this.api.send({type:'appDownload'}); break;
-case 'gang-unlock': {const el=document.querySelector('#gang-code') as HTMLInputElement|null; this.api.send({type:'gangAppUnlock',code:el?.value??''}); break;}
+case 'gang-download': this.api.send({type:'appDownload',gang:(this.player as any)?.gangCareer?.gang}); break;
+case 'gang-unlock': {const el=document.querySelector('#gang-code') as HTMLInputElement|null; this.api.send({type:'gangAppUnlock',gang:(this.player as any)?.gangCareer?.gang,code:el?.value||sessionStorage.getItem('gang-code')||''}); break;}
 case 'gang-role-produce': this.api.send({type:'gangRole',role:'produce'}); break;
 case 'gang-role-sell': this.api.send({type:'gangRole',role:'sell'}); break;
 case 'gang-heist-yes': this.api.send({type:'gangHeistRespond',accept:true}); break;
