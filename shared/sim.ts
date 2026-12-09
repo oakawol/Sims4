@@ -762,7 +762,7 @@ export class Simulation {
       if(this.state.npcs[a.id])for(const other of Object.values(this.state.npcs)){if(other.id<=a.id||other.zone!==a.zone||distance(a,other)>4)continue;const r=this.relation(a,other.id),s=this.relation(other,a.id);r.trust=clamp(r.trust+.3);s.trust=clamp(s.trust+.3);a.needs.social=clamp(a.needs.social+2);other.needs.social=clamp(other.needs.social+2);if(['married','dating','family','siblings'].includes(r.status)){r.affection=clamp(r.affection+.15);s.affection=clamp(s.affection+.15);}}
     }
     if(this.state.lastEventDay<day){
-      this.state.lastEventDay=day;for(const [id,stock]of Object.entries(this.state.stock)){for(const key of Object.keys(stock)){if(key==='cash')stock[key]=Math.min(stock[key]+(id==='bank'?1000:80),id==='bank'?5000:800);else stock[key]=Math.min(stock[key]+(key==='pistol'?1:20),key==='pistol'?4:id==='cafe'&&key==='water'?Math.max(120,Object.keys(this.state.npcs).length*6):120);}}
+      this.state.lastEventDay=day;for(const [id,stock]of Object.entries(this.state.stock)){for(const key of Object.keys(stock)){if(key==='cash')stock[key]=(stock[key]??0)+(id==='bank'?1000:80);else stock[key]=Math.min(stock[key]+(key==='pistol'?1:20),key==='pistol'?4:id==='cafe'&&key==='water'?Math.max(120,Object.keys(this.state.npcs).length*6):120);}}
       this.news('Morning supply deliveries arrive','Food, medicine and shop supplies have been replenished through the town delivery network.');
       const courier=this.state.npcs.deepak;if(courier&&courier.needs.health>20)this.setGoal(courier,'grocer',{x:16,y:11},'Delivering fresh shop supplies');
       if(this.state.eventsEnabled&&day%3===0)this.proposeEvent({kind:day%2?'fire':'injury',buildingId:day%2?'utility':'garage',targetId:'rohan'});
