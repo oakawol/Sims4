@@ -261,8 +261,8 @@ export class Simulation {
     this.relationships?.coverNpcPurchase(a,amount,reason);
     if(incomeKind&&amount>0)a.earnedIncome=(a.earnedIncome||0)+amount;
     if(amount<0&&(businessId||/restaurant|cafe|food|meal|delivery|packed|nightlife|bar|pub|club|alcohol|drink|cocktail|entry|cover|shop|grocer|pharmacy|clothing|gun|dealership|vehicle|garage|repair|petrol|fuel|taxi|bus|hotel|tailor|cinema|laundry|ticket/i.test(reason))){const _day=Math.floor(this.state.minutes/1440);const _biz=businessId||a.zone||'town';this.state.businessRevenue??={};const _k=_day+':'+_biz;this.state.businessRevenue[_k]=(this.state.businessRevenue[_k]||0)-amount;const _stock=this.state.stock?.[_biz];if(_stock)_stock.cash=(_stock.cash||0)-amount;}
-    const shared=this.relationships?.payroll(a,amount,reason,incomeKind==='work');
-    if(!shared)a.cash=Math.round((a.cash+amount)*100)/100;
+    let net=amount;if(incomeKind==='work'&&amount>0&&!a.gangResident){const tax=Math.round(amount*0.05);const aid=this.state.communityAid??=createCommunityAid();aid.balance=(aid.balance??0)+tax;const emp=a.workplace?this.state.stock?.[a.workplace]:undefined;if(emp)emp.cash=(emp.cash??0)-amount;net=amount-tax;}const shared=this.relationships?.payroll(a,net,reason,incomeKind==='work');
+    if(!shared)a.cash=Math.round((a.cash+net)*100)/100;
     this.state.ledger.push({at:this.state.minutes,actor:a.id,amount,reason:shared?reason+' (joint account)':reason,...(incomeKind?{incomeKind}:{})});this.state.ledger=this.state.ledger.slice(-500);
   }
   private news(title:string,body:string,suspect?:string){this.state.news.unshift({id:uid('news'),title,body,at:this.state.minutes,suspect});this.state.news=this.state.news.slice(0,80);}

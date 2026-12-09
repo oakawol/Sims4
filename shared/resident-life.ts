@@ -19,12 +19,12 @@ function placeEquipment(state:WorldState,zone:string,prop:Prop):Prop|undefined {
  const candidates:Point[]=[];
  for(let y=2;y<room.interior.height-3;y++)for(let x=2;x<room.interior.width-(prop.w||1)-1;x++)candidates.push({x,y});
  if(sofa&&prop.kind==='television')candidates.sort((a,b)=>Math.hypot(a.x-sofa.x,a.y-sofa.y)-Math.hypot(b.x-sofa.x,b.y-sofa.y));
- for(const point of candidates){
+ for(const point of candidates.slice(0,60)){
   const candidate={...prop,...point};
   if(props.some(p=>overlap(candidate,p)))continue;
   const updated=[...props,candidate],approach={x:point.x+.5,y:point.y+(prop.h||1)+.7};
   if(!isOpen(zone,approach.x,approach.y,updated)||!findPath(zone,room.interior.spawn,approach,updated).length)continue;
-  if(props.filter(p=>p.kind==='bed').some(b=>{const foot=bedFoot(b);return !isOpen(zone,foot.x,foot.y,updated)||!findPath(zone,room.interior.spawn,foot,updated).length;}))continue;
+  
   if(prop.kind==='television'&&[-1,0,1].some(offset=>!isOpen(zone,point.x+.5+offset,point.y+2,updated)))continue;
   props.push(candidate);return candidate;
  }
