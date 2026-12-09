@@ -25,7 +25,7 @@ import { renderWorkRewards, workPromotionTitle } from './work-rewards';
 import { renderRemoteWork } from './remote-work';
 import { gangDefinition, type GangId } from '../shared/gang-world';
 import { gangClashTarget, renderGangCareer, renderGangRecruitment } from './gang-ui';
-import {playStoreHtml,gangAppHtml} from './gang-phone';
+import {playStoreHtml,gangAppHtml} from './gang-phone';import {aidAppHtml} from './aid-app';import {moneyToast} from './money-toast';
 import { alcoholLevel, intoxicationLabel, nightlifeVenue, venueHours } from '../shared/nightlife';
 import { renderAlcoholStatus, renderDrinkInventory, renderNightlife, renderResidentRoster, residentScheduleSummary } from './nightlife-ui';
 import { renderTaxi } from './taxi-ui';
@@ -35,7 +35,7 @@ import { lineOfSight } from '../shared/pathfinding';
 import { petAction, petFoodCount, petHunger, petInteractionProblem } from './pet-ui';
 
 type AiRoutes = NonNullable<WorldSnapshot['ai']>['routes'];
-type App = 'mail' | 'home' | 'work' | 'contacts' | 'chats' | 'underworld'|'playstore'|'gangapp' | 'news' | 'map' | 'house' | 'bank' | 'bills' | 'settings' | 'shops' | 'travel' | 'food' | 'inventory' | 'police' | 'wardrobe' | 'pets' | 'car' | 'tailor' | 'nightlife';
+type App = 'mail' | 'home' | 'work' | 'contacts' | 'chats' | 'underworld'|'playstore'|'gangapp'|'aid' | 'news' | 'map' | 'house' | 'bank' | 'bills' | 'settings' | 'shops' | 'travel' | 'food' | 'inventory' | 'police' | 'wardrobe' | 'pets' | 'car' | 'tailor' | 'nightlife';
 type SubscribedApi=ClientApi&{
   offSnapshot?(listener:(snapshot:WorldSnapshot)=>void):void;
   offNotice?(listener:(text:string)=>void):void;
@@ -86,8 +86,9 @@ const apps: { id: App; label: string; title: string; emoji: string; color: strin
   { id: 'news', label: 'News', title: 'Indore Post', emoji: '📰', color: '#a9dccb' },
   { id: 'contacts', label: 'Social', title: 'Contacts', emoji: '👥', color: '#b6cce5' },
   { id: 'underworld', label: 'Underworld', title: 'Underworld', emoji: '💀', color: '#b9a5c1' },
-  {id:'playstore',label:'Play Store',title:'Play Store',emoji:'P',color:'#0f9d58'},
-  {id:'gangapp',label:'Gang',title:'Gang',emoji:'G',color:'#7c3aed'},
+  {id:'playstore',label:'Play Store',title:'Play Store',emoji:'▶',color:'#0f9d58'},
+  {id:'gangapp',label:'Gang',title:'Gang',emoji:'♟',color:'#7c3aed'},
+  {id:'aid',label:'Aid',title:'Community Aid',emoji:'✚',color:'#16a34a'},
   { id: 'chats', label: 'Messages', title: 'Messages', emoji: '💬', color: '#bee8bb' },
   { id: 'police', label: 'Police', title: 'Police', emoji: '⛓', color: '#cec7e7' },
   { id: 'wardrobe', label: 'Wardrobe', title: 'Wardrobe', emoji: '👕', color: '#d7c2e4' },
@@ -187,7 +188,7 @@ export class GameUI {
   private clothingSignature = '';
   private gangSignature = '';
   private gangConsents = new Set<GangId>();
-  private pendingChat = new Set<string>();
+  private pendingBtn:HTMLButtonElement|null=null;private lastMoney:number|null=null;private lastJob='';private pendingChat = new Set<string>();
   private foodCart = new Map<string, number>();
   private foodSubmitting = false;
   private pendingEmails = new Set<string>();
@@ -262,13 +263,13 @@ export class GameUI {
       $('#context-shop')!.hidden = !prop || !['counter', 'shelf'].includes(prop.kind) || !this.state?.stock[this.player?.zone || ''];
     }) as EventListener,options);
     window.addEventListener('select-npc', ((e: CustomEvent) => { this.selectPerson(typeof e.detail === 'string' ? e.detail : e.detail?.id || ''); }) as EventListener,options);
-    window.addEventListener('toggle-phone', () => this.togglePhone(),options);
+    window.addEventListener('toggle-phone', () => this.phoneOpen?this.togglePhone(false):(this.app='home',this.togglePhone(true)),options);
     window.addEventListener('open-underworld', () => this.navigate('underworld'),options);
     window.addEventListener('open-gang', () => this.navigate('underworld'),options);
     window.addEventListener('open-tailor', () => this.navigate('tailor'),options);
     window.addEventListener('open-nightlife', () => this.navigate('nightlife'),options);
     window.addEventListener('open-travel', () => this.navigate('travel'),options);
-    window.addEventListener('open-bank', () => this.navigate('bank'),options);
+    window.addEventListener('open-shop',()=>{this.app='shops';this.togglePhone(true);this.renderPhone(true);});window.addEventListener('open-bank', () => this.navigate('bank'),options);
     window.addEventListener('showroom-catalogue', () => this.navigate('car'),options);
     window.addEventListener('waypoint', ((event: CustomEvent<Waypoint | undefined>) => {
       this.activeWaypoint = this.state && this.player ? resolveWaypoint(event.detail, this.state, this.player) : undefined;
@@ -313,7 +314,7 @@ export class GameUI {
     bar.append(more);
 
     const playerHud = document.createElement('section');
-    playerHud.className = 'player-hud';
+    playerHud.className = 'player-hud'; playerHud.textContent='Connecting...';
     playerHud.setAttribute('aria-label', 'Player map and status');
     const minimapSlot = document.createElement('div');
     minimapSlot.className = 'player-hud-map';
@@ -384,7 +385,7 @@ export class GameUI {
     if (!this.phoneOpen) this.unread += this.state.messages.filter(m => m.to === this.playerId && !this.messageIds.has(m.id)).length;
     this.updateUnreadEmails();
     this.messageIds = new Set(this.state.messages.map(m => m.id));
-    this.renderHud();
+    this.renderHud();const mt=moneyToast(this.lastMoney,this.player);this.lastMoney=mt.money;if(mt.message)this.toast(mt.message);const jb=(this.player as any)?.job??'';if(this.phoneOpen&&jb!==this.lastJob){this.lastJob=jb;if(document.activeElement?.tagName!=='INPUT')this.renderPhone(true);} 
     const socialBanner=this.root.querySelector('#social-approach-banner');
     if(socialBanner&&this.player){
       const pending=(this.state.invitations||[]).filter(i=>i.toId===this.playerId&&i.status==='pending'&&i.expiresAt>this.state!.minutes);
@@ -522,7 +523,7 @@ export class GameUI {
     const className = `phone-content app-${this.app}`; if (content.className !== className) content.className = className;
     const renders: Record<App, () => string> = {
       mail: () => this.renderMail(), home: () => this.renderPhoneHome(), work: () => this.renderWork(), contacts: () => this.renderContacts(), chats: () => this.renderChats(),
-      underworld:()=>this.renderUnderworld(),playstore:()=>playStoreHtml(this.player,this.state,button),gangapp:()=>gangAppHtml(this.player,this.state,button), news: () => this.renderNews(), map: () => this.renderMap(), house: () => this.renderHouse(), bank: () => this.renderBank(), bills: () => this.renderBills(), settings: () => this.renderSettings(),
+      underworld:()=>this.renderUnderworld(),playstore:()=>playStoreHtml(this.player,this.state,button),gangapp:()=>gangAppHtml(this.player,this.state,button),aid:()=>aidAppHtml(this.state,this.player), news: () => this.renderNews(), map: () => this.renderMap(), house: () => this.renderHouse(), bank: () => this.renderBank(), bills: () => this.renderBills(), settings: () => this.renderSettings(),
       shops: () => this.renderShops(), inventory: () => this.renderInventory(),
       travel: () => this.renderTravel(), food: () => this.renderFood(), police: () => this.renderPolice(),
       wardrobe: () => this.renderWardrobe(), pets: () => this.renderPets(), car: () => this.renderCar(),
@@ -631,7 +632,7 @@ export class GameUI {
     const p = this.player!, s = this.state!;
     const meetings = s.appointments.filter(a => a.playerId === p.id && ['scheduled', 'arrived'].includes(a.status));
     const next = meetings.sort((a, b) => a.at - b.at)[0];
-    return `<div class="app-grid">${apps.filter(a=>a.id==='gangapp'?Boolean((this.player as any)?.gangApp?.installed?.length):true).map(a => `<button type="button" class="app-tile" data-action="app" data-app="${a.id}" aria-label="${a.title}"><span style="--app-color:${a.color}" aria-hidden="true">${a.emoji}</span><small>${a.label}</small>${a.id === 'chats' && this.unread ? `<i class="app-badge">${this.unread}</i>` : ''}${a.id === 'mail' && this.unreadEmails ? `<i class="app-badge" data-email-unread>${this.unreadEmails}</i>` : ''}</button>`).join('')}</div>${next ? `<button type="button" class="next-meeting" data-action="app" data-app="chats" data-id="${esc(next.npcId)}">${icon('clock')}<span><small>MEETUP · ${time(next.at)}</small><strong>${esc(this.actor(next.npcId)?.name || 'A friend')}</strong><small>${esc(TOWN.buildings.find(b => b.id === next.buildingId)?.name || next.buildingId)}</small></span>${icon('arrow')}</button>` : ''}<div class="phone-lockline">${esc(day(s.minutes))} · Day ${Math.floor(s.minutes / 1440) + 1}<span>INDORE MOBILE</span></div>`;
+    return `<div class="app-grid">${apps.filter(a=>a.id==='gangapp'?Boolean((this.player as any)?.gangApp?.installed?.length):true).map(a => `<button type="button" class="app-tile" data-action="app" data-app="${a.id}" aria-label="${a.title}"><span style="--app-color:${a.color}" aria-hidden="true">${icon(a.id)}</span><small>${a.label}</small>${a.id === 'chats' && this.unread ? `<i class="app-badge">${this.unread}</i>` : ''}${a.id === 'mail' && this.unreadEmails ? `<i class="app-badge" data-email-unread>${this.unreadEmails}</i>` : ''}</button>`).join('')}</div>${next ? `<button type="button" class="next-meeting" data-action="app" data-app="chats" data-id="${esc(next.npcId)}">${icon('clock')}<span><small>MEETUP · ${time(next.at)}</small><strong>${esc(this.actor(next.npcId)?.name || 'A friend')}</strong><small>${esc(TOWN.buildings.find(b => b.id === next.buildingId)?.name || next.buildingId)}</small></span>${icon('arrow')}</button>` : ''}<div class="phone-lockline">${esc(day(s.minutes))} · Day ${Math.floor(s.minutes / 1440) + 1}<span>INDORE MOBILE</span></div>`;
   }
 
   private updateUnreadEmails() {
@@ -874,7 +875,7 @@ export class GameUI {
     const catalogue = Object.entries(UNDERWORLD_ITEMS).map(([key,item]) => `<article class="product-card underworld-product" data-underworld-item="${esc(key)}"><span class="product-icon" aria-hidden="true">${item.emoji}</span><div><strong>${esc(item.name)}</strong><small>${money(item.price)} · ${p.inventory[key] || 0} carried</small><p>${esc(item.description)}</p></div>${button('Order', 'underworld-order', 'btn buy-button', `data-item="${esc(key)}" aria-label="Order ${esc(item.name)}" ${!available || pending || p.cash < item.price ? 'disabled' : ''}`)}</article>`).join('');
     const shipment = deliveries.map(order => `<article class="underworld-delivery" data-underworld-delivery="${esc(order.id)}"><strong>${esc(UNDERWORLD_ITEMS[order.item as keyof typeof UNDERWORLD_ITEMS]?.name || order.item)} × ${order.quantity}</strong><span>${esc(({outbound:'Courier on the way',leaving:'Delivered · courier leaving',delivered:'Delivered',cancelled:'Cancelled · refunded'} as Record<string,string>)[order.status] || order.status)} · ${money(order.total)}</span>${order.status === 'outbound' ? '<small>Meet outside your building. Your items enter the bag only at the physical handoff.</small>' : ''}</article>`).join('');
     const lootRows = loot.map(([key,item]) => `<article class="product-card underworld-loot" data-fence-item="${esc(key)}"><span class="product-icon" aria-hidden="true">${item.emoji}</span><div><strong>${esc(item.name)}</strong><small>${p.inventory[key]} carried · ${money(item.sellPrice)} each</small></div>${button('Sell 1','underworld-sell','btn buy-button',`data-item="${esc(key)}" aria-label="Sell ${esc(item.name)} to fence" ${available && selling ? '' : 'disabled'}`)}</article>`).join('');
-    return `<div class="underworld-hero"><span class="eyebrow">PRIVATE MARKET · 💀</span><h2>Below the city.</h2><p>Night work. Rival crews.<br>Real money, real consequences.</p></div>${renderGangCareer(s,p,this.api.getConnection()==='connected')}${renderGangRecruitment(s,p,this.api.getConnection()==='connected',this.gangConsents)}<div class="underworld-rule"><strong>Night locks · 22:00–06:00</strong><p>Your home and authorised workplaces accept your key. Breaking another lock takes time and tools; police can investigate.</p></div><div class="section-heading"><h3>Discreet supplies</h3><span>Physical delivery</span></div>${catalogue}${pending ? '<p class="dark-note" role="status">One delivery at a time. Meet the courier outside; they leave town after the handoff.</p>' : ''}${shipment ? `<div class="section-heading"><h3>Your deliveries</h3></div>${shipment}` : ''}<div class="section-heading"><h3>At the door</h3><span>Use carried tools</span></div>${attempt ? `<div class="underworld-rule" role="status"><strong>Opening ${esc(TOWN.buildings.find(b=>b.id===attempt.buildingId)?.name || attempt.buildingId)}</strong><progress max="100" value="${Math.max(0,Math.min(100,(s.minutes-attempt.startedAt)/(attempt.completeAt-attempt.startedAt)*100))}" aria-label="Break-in progress"></progress><p>Stay beside the door for ${Math.max(0,Math.ceil(attempt.completeAt-s.minutes))} more game minutes. Moving away cancels the attempt.</p>${button('Cancel attempt','cancel-break-in','btn btn-dark btn-full')}</div>` : door ? `<p class="dark-note">${esc(door.name)} is locked. Choose a carried tool and stay by its door.</p><div class="crime-actions">${Object.entries(UNDERWORLD_ITEMS).map(([key,item]) => button(`Use ${esc(item.name)}`,'break-in','btn btn-dark',`data-tool="${esc(key)}" data-building-id="${esc(door.id)}" ${available && p.inventory[key]>0 && !p.vehicle && !p.taskUntil ? '' : 'disabled'}`)).join('')}</div>` : '<p class="dark-note">Stand beside a locked entrance at night to use a tool. Open Inventory with I to see what you carry.</p>'}${p.zone !== 'town' && nightLockState(s,p.zone,p).broken ? button('Search nearby valuables cache','search-loot','btn btn-dark btn-full') : ''}<div class="section-heading"><h3>💀 The quiet buyer</h3><span>Rang Tailors</span></div><div class="underworld-rule"><p>A normal clothing shop out front. Use the secret side-alley gate for the hidden counter, then sell stolen goods in person. Each place holds only a small amount of loot per night.</p>${button('Mark secret side gate','underworld-waypoint','btn btn-dark btn-full')}${p.underworldAccess && p.zone==='tailor' ? button('Leave through secret gate','underworld-gate','btn btn-dark btn-full','data-gate-action="leave"') : button('Enter secret gate','underworld-gate','btn btn-dark btn-full',`data-gate-action="enter" ${available && nearGate ? '' : 'disabled'}`)}<small>${selling ? 'At the hidden counter · buyer ready' : p.underworldAccess && p.zone==='tailor' ? 'Move beside the hidden counter.' : 'Selling is available only inside the secret room.'}</small></div>${lootRows || '<p class="dark-note">No stolen goods in your bag. Search nearby containers after a successful break-in.</p>'}<div class="section-heading"><h3>Street contacts</h3><span>${contacts.length}</span></div>${contacts.length ? networks : '<div class="dark-empty">Connections start face to face. Get to know the people behind the ordinary jobs.</div>'}<div class="section-heading"><h3>Your reputation</h3></div><div class="underworld-stats"><span>WANTED<strong>${wanted ? '★'.repeat(wanted) : 'Clear'}</strong></span><span>AFFILIATION<strong>${esc(p.gang || 'Independent')}</strong></span></div>${p.gang&&!p.gangCareer?'<p class="dark-note">Your existing affiliation is an association. Complete recruitment above to choose a full-time gang career.</p>':''}<div class="section-heading"><h3>Street actions</h3><span>At your location</span></div><div class="crime-actions">${button(`${icon('bank')} Rob nearby ATM`, 'crime', 'btn btn-dark', 'data-kind="atm"')}${button(`${icon('truck')} Steal vehicle`, 'crime', 'btn btn-dark', 'data-kind="vehicle"')}${this.selectedNpc ? button(`${icon('bolt')} Confront selected person`, 'crime', 'btn btn-dark', 'data-kind="assault"') : ''}${armedAction}</div>${wanted ? button(`${icon('shield')} Surrender at police station`, 'surrender', 'btn btn-dark btn-full') : ''}<p class="dark-note">Police sight, darkness and obstacles matter. Reports alone cannot identify a suspect.</p>`;
+    return `<div class="underworld-hero"><span class="eyebrow">PRIVATE MARKET · 💀</span><h2>Below the city.</h2><p>Night work. Rival crews.<br>Real money, real consequences.</p></div>'<div class="card"><h3>Plan Heist</h3><p>Weekly gang raid on Community Aid surplus. Join a gang, download its app from Play Store with active recharge, unlock with the Underworld code, then answer the heist invitation in the gang app.</p></div>'+${renderGangCareer(s,p,this.api.getConnection()==='connected')}${renderGangRecruitment(s,p,this.api.getConnection()==='connected',this.gangConsents)}<div class="underworld-rule"><strong>Night locks · 22:00–06:00</strong><p>Your home and authorised workplaces accept your key. Breaking another lock takes time and tools; police can investigate.</p></div><div class="section-heading"><h3>Discreet supplies</h3><span>Physical delivery</span></div>${catalogue}${pending ? '<p class="dark-note" role="status">One delivery at a time. Meet the courier outside; they leave town after the handoff.</p>' : ''}${shipment ? `<div class="section-heading"><h3>Your deliveries</h3></div>${shipment}` : ''}<div class="section-heading"><h3>At the door</h3><span>Use carried tools</span></div>${attempt ? `<div class="underworld-rule" role="status"><strong>Opening ${esc(TOWN.buildings.find(b=>b.id===attempt.buildingId)?.name || attempt.buildingId)}</strong><progress max="100" value="${Math.max(0,Math.min(100,(s.minutes-attempt.startedAt)/(attempt.completeAt-attempt.startedAt)*100))}" aria-label="Break-in progress"></progress><p>Stay beside the door for ${Math.max(0,Math.ceil(attempt.completeAt-s.minutes))} more game minutes. Moving away cancels the attempt.</p>${button('Cancel attempt','cancel-break-in','btn btn-dark btn-full')}</div>` : door ? `<p class="dark-note">${esc(door.name)} is locked. Choose a carried tool and stay by its door.</p><div class="crime-actions">${Object.entries(UNDERWORLD_ITEMS).map(([key,item]) => button(`Use ${esc(item.name)}`,'break-in','btn btn-dark',`data-tool="${esc(key)}" data-building-id="${esc(door.id)}" ${available && p.inventory[key]>0 && !p.vehicle && !p.taskUntil ? '' : 'disabled'}`)).join('')}</div>` : '<p class="dark-note">Stand beside a locked entrance at night to use a tool. Open Inventory with I to see what you carry.</p>'}${p.zone !== 'town' && nightLockState(s,p.zone,p).broken ? button('Search nearby valuables cache','search-loot','btn btn-dark btn-full') : ''}<div class="section-heading"><h3>💀 The quiet buyer</h3><span>Rang Tailors</span></div><div class="underworld-rule"><p>A normal clothing shop out front. Use the secret side-alley gate for the hidden counter, then sell stolen goods in person. Each place holds only a small amount of loot per night.</p>${button('Mark secret side gate','underworld-waypoint','btn btn-dark btn-full')}${p.underworldAccess && p.zone==='tailor' ? button('Leave through secret gate','underworld-gate','btn btn-dark btn-full','data-gate-action="leave"') : button('Enter secret gate','underworld-gate','btn btn-dark btn-full',`data-gate-action="enter" ${available && nearGate ? '' : 'disabled'}`)}<small>${selling ? 'At the hidden counter · buyer ready' : p.underworldAccess && p.zone==='tailor' ? 'Move beside the hidden counter.' : 'Selling is available only inside the secret room.'}</small></div>${lootRows || '<p class="dark-note">No stolen goods in your bag. Search nearby containers after a successful break-in.</p>'}<div class="section-heading"><h3>Street contacts</h3><span>${contacts.length}</span></div>${contacts.length ? networks : '<div class="dark-empty">Connections start face to face. Get to know the people behind the ordinary jobs.</div>'}<div class="section-heading"><h3>Your reputation</h3></div><div class="underworld-stats"><span>WANTED<strong>${wanted ? '★'.repeat(wanted) : 'Clear'}</strong></span><span>AFFILIATION<strong>${esc(p.gang || 'Independent')}</strong></span></div>${p.gang&&!p.gangCareer?'<p class="dark-note">Your existing affiliation is an association. Complete recruitment above to choose a full-time gang career.</p>':''}<div class="section-heading"><h3>Street actions</h3><span>At your location</span></div><div class="crime-actions">${button(`${icon('bank')} Rob nearby ATM`, 'crime', 'btn btn-dark', 'data-kind="atm"')}${button(`${icon('truck')} Steal vehicle`, 'crime', 'btn btn-dark', 'data-kind="vehicle"')}${this.selectedNpc ? button(`${icon('bolt')} Confront selected person`, 'crime', 'btn btn-dark', 'data-kind="assault"') : ''}${armedAction}</div>${wanted ? button(`${icon('shield')} Surrender at police station`, 'surrender', 'btn btn-dark btn-full') : ''}<p class="dark-note">Police sight, darkness and obstacles matter. Reports alone cannot identify a suspect.</p>`;
   }
   private renderMap(): string {
     const s = this.state!, p = this.player!;
@@ -958,8 +959,7 @@ export class GameUI {
 
   private onClick = (event: Event) => {
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-action]'); if (!target) return;
-    const action = target.dataset.action!;
-    if ((target as HTMLButtonElement).disabled) return;
+      if ((target as HTMLButtonElement).disabled) return; const action = target.dataset.action!; if(action!=='app'&&action!=='phone-home'){this.pendingBtn=target as HTMLButtonElement; this.pendingBtn.disabled=true; setTimeout(()=>this.pendingBtn?.removeAttribute('disabled'),4000);} 
     const p = this.player, s = this.state;
     switch (action) {
       case 'emergency-call': {
@@ -1027,8 +1027,8 @@ export class GameUI {
       case 'phone-home': this.chatId = ''; this.navigate('home'); break;
       case 'read-work-email': target.closest('details')?.setAttribute('open',''); break;
       case 'recharge-buy': this.api.send({type:'rechargeBuy'}); break;
-case 'gang-download': this.api.send({type:'appDownload'}); break;
-case 'gang-unlock': {const el=document.querySelector('#gang-code') as HTMLInputElement|null; this.api.send({type:'gangAppUnlock',code:el?.value??''}); break;}
+case 'gang-download': this.api.send({type:'appDownload',gang:(this.player as any)?.gangCareer?.gang}); break;
+case 'gang-unlock': {const el=document.querySelector('#gang-code') as HTMLInputElement|null; this.api.send({type:'gangAppUnlock',gang:(this.player as any)?.gangCareer?.gang,code:el?.value||sessionStorage.getItem('gang-code')||''}); break;}
 case 'gang-role-produce': this.api.send({type:'gangRole',role:'produce'}); break;
 case 'gang-role-sell': this.api.send({type:'gangRole',role:'sell'}); break;
 case 'gang-heist-yes': this.api.send({type:'gangHeistRespond',accept:true}); break;
