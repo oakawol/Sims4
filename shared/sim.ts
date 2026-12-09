@@ -21,7 +21,7 @@ import { CONTACT_CONVERSATIONS, CONTACT_DISTANCE, CONTACT_TRUST, CONVERSATION_IN
 import { isNight, UnderworldService } from './underworld';
 import { PolicePatrols } from './police';
 import { npcNeedKind, npcNeedsRecovery, npcNeedSatisfied } from './npc-needs';
-import { buyClothing, ownedOutfits, syncWorkOutfit, wearClothing } from './clothing';
+import { buyClothing, ownedOutfits, OUTFITS, clothingKey, uniformForRole, syncWorkOutfit, wearClothing } from './clothing';
 import { payExistingDebt, payPlayerBill, recordPlayerBill, restoreWorkplaceFineHistory, type BillPaymentSource } from './bills';
 import { beginRemoteWorkDay, isRemoteWorkDay, remoteWorkStatus, verifyRemoteWorkDay } from './remote-work';
 import { ensureGangWorld, GANGS } from './gang-world';
@@ -533,7 +533,7 @@ export class Simulation {
     if(/Coding at (?:home )?laptop|Reviewing project tasks/.test(g.activity))a.facing='up';
     delete a.target;delete a.targetZone;this.goals.delete(a.id);
     if(g.activity.includes('Buying food'))this.npcMeal(a);
-    if(g.activity.includes('Buying groceries'))this.npcGroceries(a);
+    if(g.activity.includes('Buying groceries'))this.npcGroceries(a);if(g.activity.includes('Buying medicine'))this.npcMedicine(a);if(g.activity.includes('Buying clothes'))this.npcClothing(a);
     if(g.activity==='Cooking a meal')this.eat(a,'groceries');
     if(g.activity.includes('Shower'))a.needs.hygiene=100;
     if(g.activity==='Drinking water')a.needs.water=100;
@@ -653,7 +653,7 @@ export class Simulation {
     }else this.setGoal(a,a.home,this.anchor(a,'shower',a.home),'Showering','need');
     return true;
   }
-  private think(a:RichActor){
+  private think(a:RichActor){if(!this.activeShift(a)&&this.state.minutes>=480&&this.state.minutes<1260&&a.needs.health<60&&!(a.inventory.medicine>0)&&this.state.stock.pharmacy.medicine>0&&this.shopStaff('pharmacy')){if(a.zone==='pharmacy'){this.npcMedicine(a);return;}this.setGoal(a,'pharmacy',{x:7,y:12},'Buying medicine');return;} if(!this.activeShift(a)&&this.state.minutes>=600&&this.state.minutes<1140&&this.clothingDemand(a)&&this.shopStaff('tailor')){if(a.zone==='tailor'){this.npcClothing(a);return;}this.setGoal(a,'tailor',{x:7,y:12},'Buying clothes');return;} 
     if(a.medicalIncidentId)return;
     if(this.taxis.think(a))return;
     if((a.intoxication?.blackoutUntil||0)>this.state.minutes)return;
@@ -738,7 +738,7 @@ export class Simulation {
     this.setGoal(a,a.home,this.anchor(a,restWindow?'bed':'sofa',a.home),restWindow?'Sleeping':'Relaxing at home');
   }
   private npcMeal(a:Actor){this.restaurant.serve(a);}
-  private npcGroceries(a:Actor){
+  private shopStaff(zone:string){return Object.values(this.state.npcs).find(n=>n.workplace===zone&&n.zone===zone&&this.activeShift(n));} private npcMedicine(a:Actor){if(a.zone!=='pharmacy')return false;const stock=this.state.stock.pharmacy,price=SHOP_ITEMS.medicine.price;if(!stock||stock.medicine<=0||!this.shopStaff('pharmacy'))return false;const count=Math.min(2,stock.medicine,Math.floor((a.cash+a.bank)/price));if(count<1)return false;stock.medicine-=count;this.transaction(a,-count*price,'Pharmacy medicine',undefined,'pharmacy');a.inventory.medicine=(a.inventory.medicine||0)+count;if(a.needs.health<70&&a.inventory.medicine>0){a.inventory.medicine--;a.needs.health=clamp(a.needs.health+25);}a.activity='Buying medicine';return true;} private clothingDemand(a:Actor){const owned=ownedOutfits(a),uniform=uniformForRole(a.role);if(uniform&&!owned.includes(uniform.id))return a.cash+a.bank>=uniform.price+200?uniform:undefined;const day=Math.floor(this.state.minutes/1440),hash=[...a.id].reduce((sum,c)=>sum+c.charCodeAt(0),0);if((hash+day)%7!==0)return undefined;const casual=OUTFITS.filter(o=>!o.role),outfit=casual[(hash+day)%casual.length];return outfit&&!owned.includes(outfit.id)&&a.cash+a.bank>=outfit.price+200?outfit:undefined;} private npcClothing(a:Actor){if(a.zone!=='tailor'||!this.shopStaff('tailor'))return false;const outfit=this.clothingDemand(a);if(!outfit)return false;a.inventory[clothingKey(outfit.id)]=1;this.transaction(a,-outfit.price,'Clothing: '+outfit.name,undefined,'tailor');a.outfitId=outfit.id;a.activity='Buying clothes';return true;} private npcGroceries(a:Actor){
     const stock=this.state.stock.grocer;if(a.zone!=='grocer'||stock.groceries<=0)return;const count=Math.min(1,stock.groceries,Math.floor(npcPurchaseFunds(this.state,a)/110));if(count<1){a.inventory.groceries=(a.inventory.groceries||0)+4;a.debt=(a.debt||0)+110;}else{stock.groceries-=count;this.transaction(a,-count*110,'Household grocery shopping');a.inventory.groceries=(a.inventory.groceries||0)+count*4;}a.activity='Bought groceries for home';
   }
   private eat(a:Actor,item?:string):string{
