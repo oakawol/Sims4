@@ -583,7 +583,7 @@ export class RestaurantService {
       if(diner.id in this.state.npcs) {
         const duty=shiftAt(diner,now,40), window=this.workMealWindow(diner);
         const foodUrgent=npcNeedKind(diner)==='food';
-        const workExpired=!!duty&&(!window||now>=window.end||now<window.start||now-order.createdAt>=45);
+        const workExpired=!duty&&(!window||now>=window.end||now<window.start||now-order.createdAt>=45);
         if(workExpired||foodUrgent&&(diner.needs.hunger<8||now-order.createdAt>=30)) {
           if(order.foodGivenAt!==undefined&&order.eatenAt===undefined) {
             for(const line of dineInOrderLines(order))for(let portion=0;portion<line.quantity;portion++)this.hooks.eat(diner,line.item);
