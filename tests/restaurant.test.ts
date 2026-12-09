@@ -139,7 +139,7 @@ function tableService(saved?: WorldState) {
   if (!saved) {
     const {rahul,sunita,priya} = state.npcs;
     state.npcs = {rahul,sunita,priya}; state.minutes = 500;
-    for (const actor of Object.values(state.npcs)) Object.assign(actor,{zone:'cafe',x:23,y:8,lastMeal:-1,cash:1000,inventory:{},needs:{...actor.needs,hunger:25}});
+    for (const actor of Object.values(state.npcs)) Object.assign(actor,{zone:'cafe',x:23,y:8,lastMeal:-1,cash:1000,inventory:{},needs:{...actor.needs,hunger:25,health:100,water:100,toilet:100,hygiene:100,energy:100,sleep:0}});
     state.ledger = [];
   }
   const goals = new Map<string,{zone:string;point:Point;activity:string}>(), notices:string[] = [];
@@ -157,7 +157,7 @@ function tableService(saved?: WorldState) {
 
 describe('persisted physical table service',()=>{
   it('serves a paid food-and-water meal from real stock and consumes both exactly once across reloads',()=>{
-    let h=tableService();h.diner.needs.hunger=25;Object.assign(diner.needs,{health:100,water:100,toilet:100,hygiene:100,energy:100,sleep:0});diner.cash=10000;h.diner.needs.water=30;
+    let h=tableService();h.diner.needs.hunger=25;Object.assign(h.diner.needs,{health:100,water:100,toilet:100,hygiene:100,energy:100,sleep:0});h.diner.cash=10000;h.diner.needs.water=30;
     const cash=h.diner.cash,waterStock=h.state.stock.cafe.water;
     h.service.serve(h.diner);const order=h.state.dineInOrders![0],dish=FOOD_MENU.find(item=>item.id===order.item)!,foodStock=h.state.stock.cafe[order.item];
     expect(order.waterQuantity).toBe(1);expect(order.price).toBe(dish.price+12);
