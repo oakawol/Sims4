@@ -1,4 +1,6 @@
 import type { Actor, WorldState, Vehicle } from './types';
+import { building } from './world';
+import { chooseParkingSpot, chooseRoadsideStop } from './parking';
 
 /** NPCs refuel before fuel falls below 30%. */
 export const FUEL_LOW_PERCENT = 30;
@@ -24,16 +26,17 @@ export function chooseOwnVehicle(actor: Actor, vehicles: Vehicle[], distance: nu
 
 function charge(actor: Actor, amount: number): number { const paid = Math.min(actor.cash, Math.round(amount)); actor.cash -= paid; return paid; }
 
-export function refuelAtPump(_state: WorldState, actor: Actor, vehicle: Vehicle): number {
-  if (actor.zone !== PETROL_PUMP_ID && vehicle.zone !== PETROL_PUMP_ID) return 0;
-  const cost = charge(actor, (100 - vehicle.fuel) * FUEL_PRICE_PER_PERCENT);
-  vehicle.fuel = 100; actor.activity = 'Refuelling at petrol pump'; return cost;
+export function petrolAttendant(state: WorldState): Actor | undefined { const door = building(PETROL_PUMP_ID)?.door; const minute = state.minutes % 1440; return Object.values(state.npcs).find(a => a.job === 'Petrol pump attendant' && a.workplace === PETROL_PUMP_ID && minute >= (a.shift?.[0] ?? 0) && minute < (a.shift?.[1] ?? 1440) && (a.zone === PETROL_PUMP_ID || (a.zone === 'town' && door && Math.hypot(a.x - door.x, a.y - door.y) < 14))); }
+export function refuelAtPump(state: WorldState, actor: Actor, vehicle: Vehicle): number {
+  const door = building(PETROL_PUMP_ID)?.door; const atPump = actor.zone === PETROL_PUMP_ID || vehicle.zone === PETROL_PUMP_ID || (vehicle.zone === 'town' && door && Math.hypot(vehicle.x - door.x, vehicle.y - door.y) < 14); if (!atPump) return 0;
+  const affordable = Math.min(100 - vehicle.fuel, (actor.cash + actor.bank) / FUEL_PRICE_PER_PERCENT); if (affordable <= 0) return 0; const cost = Math.round(affordable * FUEL_PRICE_PER_PERCENT); const cashPaid = charge(actor, cost); if (cashPaid < cost) actor.bank -= cost - cashPaid;
+  vehicle.fuel = Math.min(100, vehicle.fuel + affordable); const attendant = petrolAttendant(state); actor.activity = attendant ? 'Refuelled by petrol pump attendant ' + attendant.name : 'Refuelled at petrol pump (self-service)'; const day = Math.floor(state.minutes / 1440); const key = day + ':' + PETROL_PUMP_ID; state.businessRevenue ??= {}; state.businessRevenue[key] = (state.businessRevenue[key] || 0) + cost; const stock = state.stock?.[PETROL_PUMP_ID]; if (stock) stock.cash = (stock.cash || 0) + cost; state.ledger.push({ at: state.minutes, actor: actor.id, amount: -cost, reason: 'Petrol refuel' }); return cost;
 }
 
-export function repairAtPatelMotors(_state: WorldState, actor: Actor, vehicle: Vehicle): number {
-  if (actor.zone !== PATEL_MOTORS_ID && vehicle.zone !== PATEL_MOTORS_ID) return 0;
-  const cost = charge(actor, (100 - vehicle.health) * REPAIR_PRICE_PER_PERCENT);
-  vehicle.health = 100; actor.activity = 'Repairing vehicle at Patel Motors'; return cost;
+export function repairAtPatelMotors(state: WorldState, actor: Actor, vehicle: Vehicle): number {
+  const door = building(PATEL_MOTORS_ID)?.door; const atGarage = actor.zone === PATEL_MOTORS_ID || vehicle.zone === PATEL_MOTORS_ID || (vehicle.zone === 'town' && door && Math.hypot(vehicle.x - door.x, vehicle.y - door.y) < 14); if (!atGarage) return 0;
+  const affordable = Math.min(100 - vehicle.health, (actor.cash + actor.bank) / REPAIR_PRICE_PER_PERCENT); if (affordable <= 0) return 0; const cost = Math.round(affordable * REPAIR_PRICE_PER_PERCENT); const cashPaid = charge(actor, cost); if (cashPaid < cost) actor.bank -= cost - cashPaid;
+  vehicle.health = Math.min(100, vehicle.health + affordable); actor.activity = 'Repairing vehicle at Patel Motors'; const day = Math.floor(state.minutes / 1440); const key = day + ':' + PATEL_MOTORS_ID; state.businessRevenue ??= {}; state.businessRevenue[key] = (state.businessRevenue[key] || 0) + cost; const stock = state.stock?.[PATEL_MOTORS_ID]; if (stock) stock.cash = (stock.cash || 0) + cost; state.ledger.push({ at: state.minutes, actor: actor.id, amount: -cost, reason: 'Garage repair' }); return cost;
 }
 
 /** Stranded owner calls the Patel Motors mechanic from phone contacts; mechanic fills fuel on the spot. */
@@ -57,14 +60,14 @@ export function vehicleServiceGoal(vehicle: Vehicle): string | undefined {
 export const BIKE_PRICE = 8000;
 export const CAR_PRICE = 60000;
 /** Save from wages: no vehicle -> bike, bike -> car, keeping a living-cost buffer. */
-export function maybeBuyVehicle(actor: Actor, vehicles: Vehicle[]): Vehicle | undefined {
+export function maybeBuyVehicle(actor: Actor, vehicles: Vehicle[], state?: WorldState): Vehicle | undefined {
   const owned = vehicles.filter(v => v.ownerId === actor.id);
   const kind = owned.length === 0 ? 'bike' : owned.some(v => v.kind === 'bike') && !owned.some(v => v.kind === 'car') ? 'car' : undefined;
   if (!kind) return undefined;
   const price = kind === 'bike' ? BIKE_PRICE : CAR_PRICE;
   if (actor.cash < price + 2000) return undefined;
   actor.cash -= price;
-  const vehicle: Vehicle = { id: `owned-${actor.id}-${kind}`, kind, name: `${actor.name} ${kind}`, x: actor.x, y: actor.y, zone: actor.zone, color: 0x3366cc, facing: 'right', fuel: 100, health: 100, ownerId: actor.id, occupants: [] };
+  const home = building(actor.home)?.door ?? { x: actor.x, y: actor.y }; const spot = state ? (chooseParkingSpot(state, actor.home, 'dealership') ?? chooseRoadsideStop(state, actor.home, 'dealership')) : undefined; const vehicle: Vehicle = { id: `owned-${actor.id}-${kind}`, kind, name: `${actor.name} ${kind}`, x: spot?.x ?? home.x, y: spot?.y ?? home.y, zone: 'town', color: 0x3366cc, facing: spot?.facing ?? 'down', fuel: 100, health: 100, ownerId: actor.id, occupants: [] };
   vehicles.push(vehicle); return vehicle;
 }
 

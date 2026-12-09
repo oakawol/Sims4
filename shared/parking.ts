@@ -146,3 +146,18 @@ export function chooseEmergencyStop(state: WorldState, target: string | Point, v
   const selected = candidates[0];
   return selected ? { ...selected.spot, road: { ...selected.spot.road } } : undefined;
 }
+
+/** Migrate saved parked vehicles out of buildings/overlaps into free bays. */
+export function migrateParking(state: WorldState): number {
+  let moved = 0;
+  for (const vehicle of state.vehicles) {
+    if (vehicle.zone !== 'town' || vehicle.driver) continue;
+    const overlapping = state.vehicles.some(v => v !== vehicle && v.zone === 'town' && distance(v, vehicle) < 2);
+    const invalid = !bodyClear(vehicle) && !isRoadPoint(vehicle);
+    if (vehicle.parkingTarget && distance(vehicle.parkingTarget, vehicle) > 3.1) delete vehicle.parkingTarget;
+    if (!overlapping && !invalid) continue;
+    const spot = chooseParkingSpot(state, vehicle, vehicle.id) ?? chooseRoadsideStop(state, vehicle, vehicle.id);
+    if (spot) { vehicle.x = spot.x; vehicle.y = spot.y; vehicle.facing = spot.facing; delete vehicle.parkingTarget; moved++; }
+  }
+  return moved;
+}

@@ -44,7 +44,7 @@ export const FURNITURE_PRICES: Record<string, number> = { bed: 500, desk: 350, c
 const p = (id: string, kind: string, name: string, x: number, y: number, w = 1, h = 1): Prop => ({ id, kind, name, x, y, w, h });
 const ADDED_HOUSEHOLDS: Record<string, string[]> = {
   home_market: ['bar_bartender','bar_server1','bar_server2','pub_bartender','pub_server1','pub_bouncer'],
-  home_garden: ['club_bartender','club_server','club_bouncer','club_dj','taxi_day1','taxi_day2'],
+  home_garden: ['petrol_day1','bus_day1','club_bartender','club_server','club_bouncer','club_dj','taxi_day1','taxi_day2'],
   home_station: ['taxi_night1','taxi_night2','taxi_relief','restaurant_chef_relief','food_courier_relief','police_relief'],
   home_lake: ['paramedic_relief','fire_relief','ward_nurse_day','ward_nurse_night','arms_assistant','showroom_relief'],
 };
@@ -618,7 +618,7 @@ const residents: Resident[] = [
   ['club_server','Rohit Bedi','male','Club server','nightclub','home_garden',undefined,1200,1680],
   ['club_bouncer','Anika Rana','female','Bouncer','nightclub','home_garden',undefined,1200,1680],
   ['club_dj','DJ Naman','male','DJ','nightclub','home_garden',undefined,1200,1680],
-  ['taxi_day1','Ganesh More','male','Taxi driver','garage','home_garden',undefined,360,840],
+  ['petrol_day1','Suresh','male','Petrol pump attendant','petrol','home_garden',undefined,360,1200],['bus_day1','Imran','male','Bus driver','garage','home_garden',undefined,360,840],['taxi_day1','Ganesh More','male','Taxi driver','garage','home_garden',undefined,360,840],
   ['taxi_day2','Reshma Ali','female','Taxi driver','garage','home_garden',undefined,840,1320],
   ['taxi_night1','Pranav Rao','male','Taxi driver','garage','home_station',undefined,1320,1800],
   ['taxi_night2','Hina Mirza','female','Taxi driver','garage','home_station',undefined,360,840],

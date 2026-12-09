@@ -10,7 +10,7 @@ export interface TaxiRide {
   id: string; passengerId: string; driverId?: string; vehicleId?: string;
   destinationId: string; pickup: VehicleParking; dropoff: VehicleParking;
   fare: number; paidCash: number; paidBank: number; distance: number;
-  stage: TaxiStage; bookedAt: number; stageAt: number; deadline: number;
+  stage: TaxiStage; bookedAt: number; stageAt: number; deadline: number; etaMinutes?: number;
   boardedAt?: number; settledAt?: number; refundedAt?: number; stopRequested?: boolean;
   lastProgressAt?: number; lastPosition?: Point; failure?: string;
 }
@@ -155,20 +155,20 @@ export class TaxiService {
       && !this.state.taxiRides!.some(item => activeTaxiRide(item) && item.id !== ride.id && item.vehicleId === vehicle.id));
     const pairs = drivers.flatMap(driver => cars.map(vehicle => {
       const origin = driver.zone === 'town' ? driver : building(driver.zone)?.door || driver;
-      return { driver, vehicle, score: distance(origin, vehicle) + distance(vehicle, ride.pickup) };
+      return { driver, vehicle, score: distance(origin, vehicle) + distance(vehicle, ride.pickup) + (driver.zone === 'town' || driver.zone === 'garage' ? 0 : 40) };
     })).sort((a, b) => a.score - b.score || a.driver.id.localeCompare(b.driver.id) || a.vehicle.id.localeCompare(b.vehicle.id));
     const pair = pairs[0]; if (!pair) return;
     ride.driverId = pair.driver.id; ride.vehicleId = pair.vehicle.id;
     ride.stage = 'collecting_driver'; ride.stageAt = this.state.minutes; ride.lastProgressAt = this.state.minutes;
     this.hooks.stop(pair.driver.id); this.legs.delete(`walk-${pair.driver.id}`);
     pair.driver.activity = 'Collecting the taxi for a pickup';
-    this.hooks.say(ride.passengerId, `${pair.driver.name} is collecting your taxi. Walk to the pickup bay shown in Travel.`);
+    ride.etaMinutes = Math.ceil(distance(pair.driver.zone === 'town' ? pair.driver : building(pair.driver.zone)?.door ?? pair.driver, pair.vehicle) / 1.5 + distance(pair.vehicle, ride.pickup) / 3); this.hooks.say(ride.passengerId, `${pair.driver.name} is collecting your taxi. Walk to the pickup bay shown in Travel.`);
   }
 
   private board(ride: TaxiRide, passenger: Actor): string {
     const vehicle = this.state.vehicles.find(item => item.id === ride.vehicleId);
     if (ride.stage !== 'waiting_pickup' || !vehicle || distance(vehicle, ride.pickup) > .5) return 'Your taxi has not reached the pickup bay yet.';
-    if (passenger.zone !== 'town' || distance(passenger, vehicle) > 2.5) return 'Walk beside your stopped taxi to board.';
+    if ((passenger.zone !== 'town' || distance(passenger, vehicle) > 2.5) && !(ride.pickup.buildingId && passenger.zone === ride.pickup.buildingId)) return 'Walk beside your stopped taxi to board.';
     if (passenger.vehicle || !this.healthy(passenger)) return 'You cannot board a taxi right now.';
     this.hooks.stop(passenger.id); this.legs.delete(`walk-${passenger.id}`);
     passenger.ridingVehicleId = vehicle.id; passenger.taxiRideId = ride.id;

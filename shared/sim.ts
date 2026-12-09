@@ -6,10 +6,11 @@ import { building, CAREERS, createState, ensureUnderworldFixtures, freshNeeds, F
 import { closestOnRoad, findPath, isOpen, isOpenHoldingCell, isRoadPoint, lineOfSight, standAt } from './pathfinding';
 import { ensureCommuterVehicles, isMealJourney } from './transport';
 import { assignedCompanyVehicle, canDriveVehicle, ensureCompanyVehicle, beginDeliveryTrip, deliveryVehicleProblem, journeyVehicle, requiresDeliveryVehicle, recordDeliveryDrive, purchaseVehicle, purchaseRestaurant, vehicleEconomyTick } from './vehicle-economy';
+import { refuelAtPump, repairAtPatelMotors } from './vehicle-service';
 import { assignedBed, bedFoot, canUseBed } from './beds';
 import { npcRestWindow } from './sleep-schedule';
 import { movementSpeed, vehicleSpeed, impairmentFactor, impairedDirection } from './movement';
-import { chooseEmergencyStop, chooseParkingSpot, parkingConnector, type ParkingSpot } from './parking';
+import { chooseEmergencyStop, chooseParkingSpot, migrateParking, parkingConnector, type ParkingSpot } from './parking';
 import { onShift, propDistance, shiftAt, nextShift } from './work';
 import { isWorkstation, workplaceStatus } from './workplace';
 import { employmentDailyPay, employmentResumed, employmentTaskCanComplete, employmentTaskCompleted, employmentTaskFailed, employmentTick, hireEmployment, PLAYER_WEEKLY_RENT, replyWorkEmail, remoteWorkEmail } from './employment';
@@ -31,6 +32,7 @@ import { GangCombat } from './gang-combat';
 import { applyNpcRosters } from './rosters';
 import { NightlifeService, alcoholLevel, canServeDrinks, nightlifeVenue, riskyNightlifeDriver } from './nightlife';
 import { TaxiService, taxiOnDuty } from './taxis';
+import { ensureBus, tickBus, requestBus, alightBus } from './bus';
 import { PetService } from './pets';
 import { ensureLifeExpansion, npcCareerTick, homeActivityThink, homeActivityTick, homeDesk, residentAssigned } from './resident-life';
 import { workUnitPay } from './work-rewards';
@@ -78,7 +80,7 @@ export class Simulation {
     this.state=state||createState();
     migrateResidents(this.state);
     this.state.players ||= {}; this.state.furniture ||= Object.fromEntries(TOWN.buildings.map(b=>[b.id,structuredClone(b.interior.props)]));
-    ensureCommuterVehicles(this.state);
+    ensureCommuterVehicles(this.state);ensureBus(this.state);migrateParking(this.state);
     if(migrateLayouts(this.state)){
       const relocate=(zone:string,point:Point)=>{
         const props=this.props(zone);if(isOpen(zone,point.x,point.y,props))return;
@@ -324,7 +326,7 @@ export class Simulation {
     this.economyTime+=gm;const _ed=Math.floor(this.state.minutes/1440);if(_ed!==this.lastEconomyDay){this.lastEconomyDay=_ed;this.economyTime=15;}if(this.economyTime>=15){this.economyTime=0;this.economy();}
     this.relationships.tick();
     this.restaurant.tick(gm);
-    this.taxis.tick(gm); if(!this.state.townLife)this.state.townLife={animals:createAnimals()}; const _d=Math.floor(this.state.minutes/1440); this.state.townLife.weather=weatherForDay(_d); this.state.townLife.event=townEventForDay(_d); tickAnimals(this.state.townLife.animals,1); this.state.townLife.news=townNews(_d,[]); if(!this.state.communityAid)this.state.communityAid=createCommunityAid(); if(this.state.townLife.civic==null){const ids=Object.keys(this.state.npcs);this.state.townLife.civic={buildings:[{id:'community_aid',beds:12,toilets:4},{id:'bijli_vibhag'},{id:'venue'},{id:'mandir'},{id:'masjid'}],staff:ids,fund:this.state.communityAid.balance,housing:'community_aid',services:{electricity:'bijli_vibhag',recharge:[149,299,499],venue:'every 4 days',illness:'doctor and hospital',potholes:'road crew repair',cleaning:'daily safai round',prayer:'aarti and namaz',night:'police whistle and dogs'}};}
+    this.taxis.tick(gm);tickBus(this.state,gm,{transaction:(a,amount,reason)=>this.transaction(a,amount,reason),ledger:(a,amount,reason)=>this.state.ledger.push({at:this.state.minutes,actor:a.id,amount,reason}),settleFare:(fare)=>{const _day=Math.floor(this.state.minutes/1440);const _k=_day+':garage';this.state.businessRevenue??={};this.state.businessRevenue[_k]=(this.state.businessRevenue[_k]||0)+fare;const _stock=this.state.stock?.garage;if(_stock)_stock.cash=(_stock.cash||0)+fare;}}); if(!this.state.townLife)this.state.townLife={animals:createAnimals()}; const _d=Math.floor(this.state.minutes/1440); this.state.townLife.weather=weatherForDay(_d); this.state.townLife.event=townEventForDay(_d); tickAnimals(this.state.townLife.animals,1); this.state.townLife.news=townNews(_d,[]); if(!this.state.communityAid)this.state.communityAid=createCommunityAid(); if(this.state.townLife.civic==null){const ids=Object.keys(this.state.npcs);this.state.townLife.civic={buildings:[{id:'community_aid',beds:12,toilets:4},{id:'bijli_vibhag'},{id:'venue'},{id:'mandir'},{id:'masjid'}],staff:ids,fund:this.state.communityAid.balance,housing:'community_aid',services:{electricity:'bijli_vibhag',recharge:[149,299,499],venue:'every 4 days',illness:'doctor and hospital',potholes:'road crew repair',cleaning:'daily safai round',prayer:'aarti and namaz',night:'police whistle and dogs'}};}
     this.drivingConsequences();
     this.underworld.tick(gm);
     this.gangs.tick(gm);this.gangCombat.tick(gm);
@@ -831,7 +833,7 @@ export class Simulation {
     if(!this.state.speed&&!['contact','relationship','appointment','playerMessage','acceptAffection','workEmailReply'].includes(c.type))return 'The shared town is paused. Ask the host to resume.';
     if((p.jailUntil>this.state.minutes||p.hospitalUntil>this.state.minutes||p.needs.health<6)&&!['contact','relationship','appointment','playerMessage','aid','workEmailReply','payBill'].includes(c.type))return p.jailUntil?'You are serving your sentence at the police station.': 'You are receiving emergency medical care.';
     const gangCleanup=c.type==='gangLeave'||c.type==='gangJob'&&c.action==='cancel';
-    if(p.ridingVehicleId&&!gangCleanup&&!['taxiStop','taxiCancel','contact','playerMessage','workEmailReply','payBill'].includes(c.type))return 'You are a passenger. Request a safe stop in Travel.';
+    if(p.ridingVehicleId&&!gangCleanup&&!['busAlight','taxiStop','taxiCancel','contact','playerMessage','workEmailReply','payBill'].includes(c.type))return 'You are a passenger. Request a safe stop in Travel.';
     const taxiResult=this.taxis.command(p,c);if(taxiResult!==undefined)return taxiResult;
     const socialResult=this.relationships.command(p,c);if(socialResult!==undefined)return socialResult;
     const nightlifeResult=this.nightlife.command(p,c);if(nightlifeResult!==undefined)return nightlifeResult;
@@ -949,6 +951,10 @@ export class Simulation {
       }
       case 'vehiclePurchase':return purchaseVehicle(this.state,p,str('modelId'));
       case 'businessPurchase':return purchaseRestaurant(this.state,p);
+      case 'bus':return requestBus(this.state,p,str('destination')||str('buildingId'),{transaction:(a,amount,reason)=>this.transaction(a,amount,reason),ledger:(a,amount,reason)=>this.state.ledger.push({at:this.state.minutes,actor:a.id,amount,reason}),settleFare:(fare)=>{const _day=Math.floor(this.state.minutes/1440);const _k=_day+':garage';this.state.businessRevenue??={};this.state.businessRevenue[_k]=(this.state.businessRevenue[_k]||0)+fare;const _stock=this.state.stock?.garage;if(_stock)_stock.cash=(_stock.cash||0)+fare;}});
+      case 'busAlight':return alightBus(this.state,p);
+      case 'refuel':{const v=this.state.vehicles.find(v=>v.id===(str('vehicleId')||p.vehicle));if(!v)return 'Bring your vehicle to the petrol pump to refuel.';const cost=refuelAtPump(this.state,p,v);return cost>0?'Refuelled for '+cost+'. Fuel '+Math.round(v.fuel)+'%.':'Drive beside the Indore Petrol Pump with money for fuel to refuel.';}
+      case 'repair':{const v=this.state.vehicles.find(v=>v.id===(str('vehicleId')||p.vehicle));if(!v)return 'Bring your vehicle to Patel Motors garage to repair it.';const cost=repairAtPatelMotors(this.state,p,v);return cost>0?'Repaired for '+cost+'. Health '+Math.round(v.health)+'%.':'Drive beside Patel Motors garage with money for repairs.';}
       case 'vehicle':return this.vehicle(p,str('vehicleId'));
       case 'crime':return this.crime(p,str('kind'),str('targetId'));
       case 'surrender':{if(!p.wanted)return 'You are not wanted.';if(p.zone!=='police')return 'Visit the police station to surrender.';if(p.needs.health<=25)return 'You need medical care before surrendering. Your case remains on file.';this.arrest(p);return 'You surrendered and your case has been processed.';}
