@@ -315,7 +315,7 @@ export class GameUI {
     bar.append(more);
 
     const playerHud = document.createElement('section');
-    playerHud.className = 'player-hud player-hud-connecting'; playerHud.textContent='Connecting...';
+    playerHud.className = 'player-hud player-hud-connecting'; playerHud.innerHTML='<span class="hud-connecting-label">Connecting...</span>';
     playerHud.setAttribute('aria-label', 'Player map and status');
     const minimapSlot = document.createElement('div');
     minimapSlot.className = 'player-hud-map';
@@ -412,7 +412,7 @@ export class GameUI {
     }
   }
 
-  private renderHud() {
+  private renderHud() { const ph=document.querySelector(".player-hud"); ph?.classList.remove("player-hud-connecting"); ph?.querySelector(".hud-connecting-label")?.remove();
     const state = this.state, p = this.player; if (!state || !p) return;
     this.workProgress.update(state, p, this.api.getConnection() === 'connected');
     this.restaurantMenu.update(state, p);
