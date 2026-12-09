@@ -7,10 +7,13 @@ import { propDistance } from './work';
 export const SHOWROOM_ID = 'showroom';
 export const RESTAURANT_PURCHASE_PRICE = 90000;
 export const VEHICLE_CATALOGUE = [
-  { id: 'city-scooter', name: 'City commuter scooter', kind: 'scooter', price: 6500, color: 0xd5b365, description: 'Affordable two-wheeler for everyday trips.' },
-  { id: 'roadster-bike', name: 'Roadster motorcycle', kind: 'motorcycle', price: 12500, color: 0xa34d43, description: 'A personal motorbike for a longer commute.' },
-  { id: 'city-hatchback', name: 'City hatchback', kind: 'hatchback', price: 28000, color: 0x6e93bb, description: 'A compact car to work toward.' },
-  { id: 'family-sedan', name: 'Family sedan', kind: 'sedan', price: 42000, color: 0x73917c, description: 'A comfortable car bought with your savings.' },
+  { id: 'city-scooter', name: 'City commuter scooter', kind: 'scooter', price: 6500, power: 12, topSpeed: 90, color: 0xd5b365, description: 'Affordable two-wheeler for everyday trips.' },
+  { id: 'roadster-bike', name: 'Roadster motorcycle', kind: 'motorcycle', price: 12500, power: 45, topSpeed: 140, color: 0xa34d43, description: 'A personal motorbike for a longer commute.' },
+  { id: 'city-hatchback', name: 'City hatchback', kind: 'hatchback', price: 28000, power: 110, topSpeed: 170, color: 0x6e93bb, description: 'A compact car to work toward.' },
+  { id: 'family-sedan', name: 'Family sedan', kind: 'sedan', price: 42000, power: 150, topSpeed: 190, color: 0x73917c, description: 'A comfortable car bought with your savings.' },
+  { id: 'performance-coupe', name: 'Performance coupe', kind: 'sports', price: 85000, power: 320, topSpeed: 240, color: 0xc0392b, description: 'A powerful turbo coupe for fast highway runs.' },
+  { id: 'v8-muscle', name: 'V8 muscle car', kind: 'muscle', price: 140000, power: 510, topSpeed: 270, color: 0x222222, description: 'A thundering V8 muscle car with huge torque.' },
+  { id: 'apex-supercar', name: 'Apex supercar', kind: 'supercar', price: 250000, power: 720, topSpeed: 320, color: 0xf1c40f, description: 'A flagship supercar: the most powerful car in the catalogue.' },
 ] as const;
 const distance = (a: Point, b: Point) => Math.hypot(a.x-b.x,a.y-b.y);
 export function companyVehicleForRole(role?: Role): string | undefined {
@@ -73,7 +76,7 @@ function buy(state: WorldState, actor: Actor, modelId: string, destination=SHOWR
   const id = 'owned-' + actor.id + '-' + model.id;
   const spot=chooseParkingSpot(state,destination,id);if(!spot)return;
   const vehicle:Vehicle={id,kind:model.kind,name:actor.name.split(' ')[0]+"'s "+model.name,color:model.color,
-    x:spot.x,y:spot.y,zone:'town',facing:spot.facing,fuel:100,health:100,parking:spot,ownerId:actor.id,modelId:model.id,purchasedAt:state.minutes};
+    x:spot.x,y:spot.y,zone:'town',facing:spot.facing,fuel:100,health:100,parking:spot,ownerId:actor.id,modelId:model.id,power:model.power,topSpeed:model.topSpeed,purchasedAt:state.minutes};
   spend(state,actor,model.price,'Showroom purchase: '+model.name);state.vehicles.push(vehicle);actor.lastVehiclePurchaseDay=Math.floor(state.minutes/1440);return vehicle;
 }
 export function purchaseVehicle(state: WorldState, actor: Actor, modelId: string): string {

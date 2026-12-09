@@ -7,7 +7,7 @@ const VEHICLES = {
   van: { label: 'Van', icon: '🚐' }, pickup: { label: 'Pickup', icon: '🛻' },
   auto: { label: 'Auto rickshaw', icon: '🛺' }, motorcycle: { label: 'Motorcycle', icon: '🏍' },
   scooter: { label: 'Scooter', icon: '🛵' }, police: { label: 'Police car', icon: '🚓' },
-  bus: { label: 'City bus', icon: 'bus' }, ambulance: { label: 'Ambulance', icon: '🚑' }, fireengine: { label: 'Fire engine', icon: '🚒' },
+  sports: { label: 'Performance coupe', icon: '🏎️' }, muscle: { label: 'V8 muscle car', icon: '🏎️' }, supercar: { label: 'Supercar', icon: '🏎️' }, bus: { label: 'City bus', icon: 'bus' }, ambulance: { label: 'Ambulance', icon: '🚑' }, fireengine: { label: 'Fire engine', icon: '🚒' },
 } as const;
 type VehicleKind = keyof typeof VEHICLES;
 

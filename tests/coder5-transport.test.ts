@@ -3,6 +3,8 @@ import { createState, TOWN } from '../shared/world';
 import { chooseParkingSpot, chooseRoadsideStop } from '../shared/parking';
 import { taxiQuote } from '../shared/taxis';
 import { Simulation } from '../shared/sim';
+import { VEHICLE_CATALOGUE, purchaseVehicle } from '../shared/vehicle-economy';
+import { movementSpeed } from '../shared/movement';
 
 describe('coder5 transport fixes', () => {
   it('quotes a taxi from a roadside stop when parking bays are occupied', () => {
@@ -54,5 +56,14 @@ describe('coder5 transport fixes', () => {
     const scooter: any = sim.state.vehicles.find((v: any) => v.id === 'scooter'); scooter.driver = player.id;
     (sim as any).step(1);
     expect(ride.stage).toBe('to_destination'); expect(player.vehicle).toBeUndefined(); expect(scooter.driver).toBeUndefined();
+  });
+  it('catalogue includes powerful cars that drive faster', () => {
+    const powerful = VEHICLE_CATALOGUE.filter((m: any) => m.power >= 300);
+    expect(powerful.map((m: any) => m.id)).toEqual(['performance-coupe', 'v8-muscle', 'apex-supercar']);
+    const sim = new Simulation(); const player: any = sim.addPlayer('p2', 'Resident', 'male'); player.cash = 300000; player.bank = 0; player.zone = 'showroom'; (sim.state.furniture as any).showroom = [{ kind: 'counter', x: player.x, y: player.y, w: 1, h: 1 }];
+    const result: any = purchaseVehicle(sim.state, player, 'apex-supercar');
+    expect(result).toContain('Purchased'); const vehicle: any = sim.state.vehicles.find((v: any) => v.modelId === 'apex-supercar'); expect(vehicle.power).toBe(720); expect(vehicle.topSpeed).toBe(320);
+    const sedan: any = { kind: 'sedan', fuel: 100, health: 100, power: 150 };
+    expect(movementSpeed(player, vehicle)).toBeGreaterThan(movementSpeed(player, sedan) * 1.5);
   });
 });
