@@ -98,7 +98,7 @@ export function npcCareerTick(state:WorldState,a:Actor,gm:number,productive:bool
  if(a.gangResident||a.job==='Unemployed'||gm<=0)return;
  const now=state.minutes,shift=shiftAt(a,now-1e-7)||shiftAt(a,now),day=shift?.day??Math.floor(now/1440);
  const legacyPaid=(a.lastPaidDay??-1)>=day;
- const r=a.npcCareer||={level:0,points:0,qualifyingShifts:0,perfectShifts:0,title:a.job,dailyRate:a.role?careerDailyPay(a.role):a.salary??430,recentPay:0,day,tasks:legacyPaid?6:0,productiveMinutes:0,attendance:0,uniformMinutes:0,missingUniform:0,uniformFined:false,misses:0,perfectDays:[],baseRate:a.salary??430,scheduledMinutes:0,uniformTasks:0,reviewEligible:!!shift&&!legacyPaid&&now-gm<=shift.start+1e-6};
+ const r=a.npcCareer||={level:0,points:0,qualifyingShifts:0,perfectShifts:0,title:a.job,dailyRate:a.role?careerDailyPay(a.role):a.salary??930,recentPay:0,day,tasks:legacyPaid?6:0,productiveMinutes:0,attendance:0,uniformMinutes:0,missingUniform:0,uniformFined:false,misses:0,perfectDays:[],baseRate:a.salary??930,scheduledMinutes:0,uniformTasks:0,reviewEligible:!!shift&&!legacyPaid&&now-gm<=shift.start+1e-6};
  const credit=(amount:number,reason:string)=>{if(amount<=0)return;const earned=a.earnedIncome||0;pay(a,amount,reason,'work');r.recentPay+=amount;const entry=state.ledger[state.ledger.length-1];if(entry?.actor===a.id&&entry.amount===amount)entry.incomeKind='work';if((a.earnedIncome||0)===earned)a.earnedIncome=earned+amount;};
  const fine=(amount:number,title:string)=>{const paid=Math.min(Math.max(0,a.cash),amount);if(paid)pay(a,-paid,title);a.debt=(a.debt||0)+amount-paid;recordWorkplaceFine(state,a,`npc-${r.day}-${title}`,title,amount,paid);};
  const review=()=>{
@@ -129,7 +129,7 @@ export function npcCareerTick(state:WorldState,a:Actor,gm:number,productive:bool
  if(!shift){review();return;}
  if(r.day!==day)Object.assign(r,{day,tasks:legacyPaid?6:0,productiveMinutes:0,attendance:0,uniformMinutes:0,missingUniform:0,uniformFined:false,reviewed:false,excused:false,excusedMinutes:0,scheduledMinutes:0,uniformTasks:0,recentPay:0,reviewEligible:!legacyPaid&&now-gm<=shift.start+1e-6});
  if(!r.scheduledMinutes&&!legacyPaid&&now-gm<=shift.start+1e-6)r.reviewEligible=true;
- r.baseRate??=a.salary??430;
+ r.baseRate??=a.salary??930;
  if(!r.scheduledMinutes)r.dailyRate=a.role?careerDailyPay(a.role,r.level):Math.floor(r.baseRate*(1+.12*r.level));
  r.title=a.role?careerTitle(a.role,r.level):`${r.level?['','Senior ','Lead ','Head '][r.level]:''}${a.job}`;
  const minutes=Math.max(0,Math.min(now,shift.end)-Math.max(now-gm,shift.start));

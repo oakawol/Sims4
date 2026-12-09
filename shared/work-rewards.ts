@@ -37,7 +37,7 @@ export function workPerformance(input:{length:number;scheduledMinutes:number;att
   return {attendance:round(attendance*100),qualifies,perfect,points};
 }
 export function careerTitle(role:Role,level=0):string { return TITLES[role][Math.max(0,Math.min(3,level))]; }
-export function careerDailyPay(role:Role,level=0):number { return Math.floor(Math.floor(CAREERS[role].salary*.65)*(1+.12*Math.max(0,Math.min(3,level)))); }
+export function careerDailyPay(role:Role,level=0):number { return Math.floor(Math.floor(CAREERS[role].salary)*(1+.12*Math.max(0,Math.min(3,level)))); }
 export function contractShiftLength(e:EmploymentState):number { const start=CAREERS[e.role].shift[0];return Math.min(1440,start+(e.role==='bartender'?480:600)+(e.role==='bartender'?0:e.extraShift))-start; }
 export function newEmploymentRewards(day:number):EmploymentRewards {
   return {level:0,points:0,qualifyingShifts:0,perfectShifts:0,managerPoints:0,

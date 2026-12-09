@@ -29,15 +29,15 @@ export const SHOP_ITEMS: Record<string, { name: string; price: number; hunger: n
   ammo: { name: 'Ammunition', price: 200, hunger: 0 },
 };
 export const CAREERS: Record<Role, { name: string; buildingId: string; salary: number; shift: [number, number]; workdays: number; task: string; prop: string }> = {
-  coder: { name: 'Software developer', buildingId: 'office', salary: 900, shift: [540, 1020], workdays: 5, task: 'Resolve a development ticket at your laptop', prop: 'desk' },
-  barista: { name: 'Barista', buildingId: 'cafe', salary: 420, shift: [780, 1260], workdays: 6, task: 'Prepare and serve a coffee order', prop: 'counter' },
-  shop: { name: 'Shop assistant', buildingId: 'grocer', salary: 400, shift: [780, 1260], workdays: 6, task: 'Stock shelves and complete customer sales', prop: 'counter' },
-  courier: { name: 'Delivery rider', buildingId: 'garage', salary: 480, shift: [780, 1260], workdays: 6, task: 'Collect supplies, then deliver to the marked shop', prop: 'workbench' },
-  mechanic: { name: 'Mechanic', buildingId: 'garage', salary: 550, shift: [780, 1260], workdays: 6, task: 'Repair a vehicle using your workshop tools', prop: 'workbench' },
-  police: { name: 'Police officer', buildingId: 'police', salary: 650, shift: [540, 1020], workdays: 6, task: 'Patrol and resolve witnessed crime incidents', prop: 'desk' },
-  paramedic: { name: 'Paramedic', buildingId: 'hospital', salary: 600, shift: [540, 1020], workdays: 6, task: 'Respond to an injured resident and deliver treatment', prop: 'medical' },
-  firefighter: { name: 'Firefighter', buildingId: 'firestation', salary: 600, shift: [780, 1260], workdays: 6, task: 'Inspect equipment and respond to active fires', prop: 'workbench' },
-  bartender: { name: 'Bartender', buildingId: 'bar', salary: 650, shift: [960, 1440], workdays: 5, task: 'Prepare and serve a drink order', prop: 'counter' },
+  coder: { name: 'Software developer', buildingId: 'office', salary: 1400, shift: [540, 1020], workdays: 5, task: 'Resolve a development ticket at your laptop', prop: 'desk' },
+  barista: { name: 'Barista', buildingId: 'cafe', salary: 920, shift: [780, 1260], workdays: 6, task: 'Prepare and serve a coffee order', prop: 'counter' },
+  shop: { name: 'Shop assistant', buildingId: 'grocer', salary: 900, shift: [780, 1260], workdays: 6, task: 'Stock shelves and complete customer sales', prop: 'counter' },
+  courier: { name: 'Delivery rider', buildingId: 'garage', salary: 980, shift: [780, 1260], workdays: 6, task: 'Collect supplies, then deliver to the marked shop', prop: 'workbench' },
+  mechanic: { name: 'Mechanic', buildingId: 'garage', salary: 1050, shift: [780, 1260], workdays: 6, task: 'Repair a vehicle using your workshop tools', prop: 'workbench' },
+  police: { name: 'Police officer', buildingId: 'police', salary: 1150, shift: [540, 1020], workdays: 6, task: 'Patrol and resolve witnessed crime incidents', prop: 'desk' },
+  paramedic: { name: 'Paramedic', buildingId: 'hospital', salary: 1100, shift: [540, 1020], workdays: 6, task: 'Respond to an injured resident and deliver treatment', prop: 'medical' },
+  firefighter: { name: 'Firefighter', buildingId: 'firestation', salary: 1100, shift: [780, 1260], workdays: 6, task: 'Inspect equipment and respond to active fires', prop: 'workbench' },
+  bartender: { name: 'Bartender', buildingId: 'bar', salary: 1150, shift: [960, 1440], workdays: 5, task: 'Prepare and serve a drink order', prop: 'counter' },
 };
 export const FURNITURE_PRICES: Record<string, number> = { bed: 500, desk: 350, chair: 100, sofa: 450, stove: 600, fridge: 700, shower: 400, toilet: 300, plant: 80, table: 180 };
 
@@ -644,7 +644,7 @@ function createResidents(): Record<string, Actor> {
     const white = ['Software developer','Office manager','Doctor','Banker'].includes(v[3]);
     const employed = v[3] !== 'Unemployed', newOfficer = ['manav','aparna','imtiyaz'].includes(v[0]);
       npcs[v[0]] = { id:v[0],name:v[1],gender:v[2],job:v[3],workplace:v[4],home:v[5],zone:v[5],x:10 + (i%3),y:14,
-      gang:v[6],...(employed ? {shift:[v[7]!,v[8]!] as [number,number],workdays:v[0].startsWith('food_courier')||newOfficer ? 7 : white ? 5 : 6,salary:newOfficer ? 650 : white ? 900 : 430} : {workdays:0}),color:[0x5583bc,0xbd6c79,0x6b9775,0xd49a4f,0x8d78ac][i%5],skin:[0xb77852,0xcb946d,0xd9ae87,0xa56c46][i%4],hair:i%6===0 ? 0x514139 : 0x252129,
+      gang:v[6],...(employed ? {shift:[v[7]!,v[8]!] as [number,number],workdays:v[0].startsWith('food_courier')||newOfficer ? 7 : white ? 5 : 6,salary:newOfficer ? 1150 : white ? 1400 : 930} : {workdays:0}),color:[0x5583bc,0xbd6c79,0x6b9775,0xd49a4f,0x8d78ac][i%5],skin:[0xb77852,0xcb946d,0xd9ae87,0xa56c46][i%4],hair:i%6===0 ? 0x514139 : 0x252129,
       facing:'down',activity:employed?'Getting ready at home':'Spending the morning at home',cash:employed?1000+i*85:650,bank:employed?3000+i*100:2200,needs:freshNeeds(),inventory:{groceries:5},relationships:{},contacts:[],wanted:0,jailUntil:0,hospitalUntil:0,lastPaidDay:-1,taskProgress:0,rentDue:480+7*1440 };
   });
   const staffBeds:Record<string,string>={restaurant_server_day:'home_market:bed5',restaurant_server_day2:'home_market:bed6',restaurant_server_evening:'home_market:bed7',restaurant_chef_evening:'home_lake:bed4',food_courier3:'home_garden:bed5',food_courier4:'home_station:bed5'};
@@ -701,7 +701,7 @@ export function migrateResidents(state: WorldState): boolean {
   if((state.populationVersion||0)<POPULATION_VERSION) {
     for(const [id,workplace,start]of [['ajay','bar',960],['varun','nightclub',1200]] as const) {
       const actor=state.npcs[id];
-      if(actor&&actor.job==='Unemployed')Object.assign(actor,{job:'Bartender',workplace,shift:[start,start+480],workdays:5,salary:650});
+      if(actor&&actor.job==='Unemployed')Object.assign(actor,{job:'Bartender',workplace,shift:[start,start+480],workdays:5,salary:1150});
     }
     state.populationVersion=POPULATION_VERSION;changed=true;
   }
