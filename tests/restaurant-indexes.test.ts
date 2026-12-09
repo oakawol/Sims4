@@ -7,7 +7,7 @@ import { ensureCompanyVehicle } from '../shared/vehicle-economy';
 function restaurant() {
   const state = createState(), template = structuredClone(state.npcs.rahul);
   state.minutes = 500;
-  state.npcs = { sunita:state.npcs.sunita,priya:state.npcs.priya,food_courier:state.npcs.food_courier }; ensureCompanyVehicle(state,state.npcs.food_courier); state.npcs.food_courier.shift=[0,1440]; state.npcs.food_courier.npcRoster=Array(7).fill([0,1440]); state.npcs.food_courier.health=100;
+  state.npcs = { sunita:state.npcs.sunita,priya:state.npcs.priya,food_courier:state.npcs.food_courier }; ensureCompanyVehicle(state,state.npcs.food_courier); state.npcs.food_courier.shift=[0,1440]; state.npcs.food_courier.npcRoster=Array(7).fill([0,1440]); state.npcs.food_courier.needs.health=100;
   for (const worker of Object.values(state.npcs)) {
     Object.assign(worker,{zone:'cafe',x:23,y:8,hospitalUntil:0,jailUntil:0});
     for (const key of Object.keys(worker.needs) as (keyof Actor['needs'])[]) worker.needs[key] = 100;
