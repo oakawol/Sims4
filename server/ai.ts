@@ -103,7 +103,7 @@ export class TownAI {
         if(channel==='nearby') {
           const messages=buildNpcChatMessages(system,context,text,(state.messages||[]).filter(m=>m.from===player.id&&m.to===npc.id||m.from===npc.id&&m.to===player.id).map(m=>({role:m.from===player.id?'user':'assistant',content:m.text})));
           proposal=await this.nearbyDialogue(messages,reservation,signal,deadline,decode,release);
-        }else proposal=await this.generate([modelIndex],system,prompt,decode,1,signal,deadline,512);
+        }else proposal=await this.generate([1,0],system,prompt,decode,1,signal,deadline,512);
         if (/\bmeet\b|milte|milna|aao.*\b(?:pm|am)\b/i.test(text) && proposal.action !== 'appointment' && /\b(?:yes|sure|confirmed|see you|i.ll be there)\b|pakka|aa jaunga|aa jaungi/i.test(proposal.reply)) {
           proposal.reply = 'Time aur jagah clear kar lete hain—abhi meeting confirm nahi hui hai.';
         }
@@ -198,7 +198,7 @@ export class TownAI {
   }
   async review(kind:string,context:object):Promise<{value:number;reason:string}|undefined>{
   if(!this.enabledFor('background')||this.queued)return undefined;
-  try{return await this.enqueue((signal,deadline)=>this.generate([1,2],'You are reviewing a fictional town simulation every 2 days. Return ONLY JSON {value:number,reason:string}. Clamp value to the range in context. Never invent money.',JSON.stringify({kind,...context}),raw=>{const v=this.object(raw);if(!Number.isFinite(v.value))throw new Error('invalid review');return {value:Number(v.value),reason:String(v.reason??'').slice(0,240)};},0,signal,deadline),3);}catch{return undefined;}
+  try{return await this.enqueue((signal,deadline)=>this.generate([2],'You are reviewing a fictional town simulation every 2 days. Return ONLY JSON {value:number,reason:string}. Clamp value to the range in context. Never invent money.',JSON.stringify({kind,...context}),raw=>{const v=this.object(raw);if(!Number.isFinite(v.value))throw new Error('invalid review');return {value:Number(v.value),reason:String(v.reason??'').slice(0,240)};},0,signal,deadline),3);}catch{return undefined;}
  }
  private enqueue<T>(run: (signal:AbortSignal,deadline:number) => Promise<T>, priority: number, signal?:AbortSignal): Promise<T> {
     if (this.queue.length >= this.maxQueue) return Promise.reject(new Error('Town conversation queue is full'));
