@@ -133,8 +133,8 @@ export class TaxiService {
     if (this.state.speed <= 0) return 'Resume the town before booking a taxi.';
     const quote = taxiQuote(this.state, actor, destinationId);
     if (!quote.ready) return quote.reason;
-    if (actor.cash + actor.bank < quote.fare) return `The taxi costs ₹${quote.fare}. Save enough cash or bank funds first.`;
-    const paidCash = Math.min(actor.cash, quote.fare), paidBank = quote.fare - paidCash;
+    if (Math.max(0,actor.cash) + Math.max(0,actor.bank) < quote.fare) return `The taxi costs ₹${quote.fare}. Save enough cash or bank funds first.`;
+    const paidCash = Math.min(Math.max(0,actor.cash), quote.fare), paidBank = quote.fare - paidCash;
     if (paidCash) this.hooks.transaction(actor, -paidCash, 'Taxi fare reservation');
     if (paidBank) { actor.bank -= paidBank; this.ledger(actor, -paidBank, 'Taxi fare reservation (bank)'); }
     const ride: TaxiRide = { id: `taxi-${actor.id}-${Date.now().toString(36)}-${++sequence}`, passengerId: actor.id,

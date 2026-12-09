@@ -50,7 +50,7 @@ export function residentAssigned(state:WorldState,id:string):boolean {
  return !!(state.players[id]||state.npcs[id])?.medicalIncidentId||state.incidents.some(i=>!['resolved','treated','extinguished'].includes(i.status)&&(i.responderId===id||i.actorId===id&&i.kind==='injury'&&(state.npcs[id]?.needs.health??0)<=25))
  ||!!state.policeTeams?.some(t=>t.officerIds.includes(id))||!!state.gangs?.clashes?.some(c=>c.status!=='resolved'&&c.actorIds.includes(id));
 }
-export function ensureLifeExpansion(state:WorldState):void {
+export function ensureLifeExpansion(state:WorldState):void {for(const id of ['malwa_enforcer3','malwa_enforcer4','sarafa_enforcer3','sarafa_enforcer4'])delete state.npcs[id];for(const [id,workplace,start] of [['ajay','bar',960],['varun','nightclub',1200]] as const){const actor=state.npcs[id];if(actor&&actor.job==='Unemployed')Object.assign(actor,{job:'Bartender',workplace,shift:[start,start+480],workdays:5,salary:1550});}
  const first=(state.lifeExpansionVersion||0)<1;
  const wingBases:Record<string,number>={home_market:50,home_police:26,home_medical:26,home_craft:26,gang_malwa:26,gang_sarafa:26};
 
@@ -68,7 +68,7 @@ export function ensureLifeExpansion(state:WorldState):void {
  for(const [id,job,home,workplace,salary] of [['civic_mayor','Mayor','home_market','office',2200],['civic_safai_1','Safai Karmachari','home_market','cleaner',1000],['civic_safai_2','Safai Karmachari','home_craft','cleaner',1000],['civic_road_1','Road Repair Worker','home_craft','workshop',1050],['civic_road_2','Road Repair Worker','home_market','workshop',1050],['civic_bijli_1','Bijli Lineman','home_medical','utility',1150],['civic_clerk_1','Bill Clerk','home_market','office',1050]] as const){add(id,job,home,20);const a=state.npcs[id];if(a){a.workplace=workplace;a.salary=salary;}}
   for(let i=0;i<11;i++)add(`police_officer_${i+1}`,'Police officer','home_police',i);
  for(let i=0;i<10;i++)add(`paramedic_${i+1}`,'Paramedic','home_medical',i);
- for(const gang of ['malwa','sarafa'] as const)for(let i=0;i<2;i++)add(`${gang}_enforcer${i+3}`,'Gang enforcer',`gang_${gang}`,i,gang);
+ 
  for(let i=0;i<2;i++)add(`freelancer_${i+1}`,'Unemployed','home_craft',i);
  for(const room of TOWN.buildings.filter(b=>b.kind==='home'||b.id==='playerhome')){
   const props=state.furniture[room.id]||=[];
