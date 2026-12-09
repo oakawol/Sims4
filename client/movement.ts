@@ -89,12 +89,12 @@ export class RemoteMovement {
   position(actor: Actor, now: number): Point {
     const list = this.samples.get(actor.id);
     if (!list?.length || list.at(-1)!.zone !== actor.zone) return actor;
-    const at = now - 220;
+    const at = now - 480;
     if (at <= list[0].at) return list[0];
     for (let i = 1; i < list.length; i++) if (list[i].at >= at) {
       const a = list[i - 1], b = list[i], t = (at - a.at) / Math.max(1, b.at - a.at);
       return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
     }
-    return list.at(-1)!;
+    const last=list.at(-1)!,prev=list[list.length-2]; if(prev&&prev.zone===last.zone&&last.at>prev.at){const dt=Math.min(at-last.at,300);const vx=(last.x-prev.x)/(last.at-prev.at),vy=(last.y-prev.y)/(last.at-prev.at);if(Math.hypot(vx,vy)<0.02)return{x:last.x+vx*dt,y:last.y+vy*dt};} return last;
   }
 }

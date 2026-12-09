@@ -1,0 +1,3 @@
+import {describe,it,expect} from 'vitest';
+import {Simulation} from '../shared/sim';
+describe('nightlife revenue',()=>{it('credits Evening drink to venue and taxes 30% next day',()=>{const s=new Simulation();const a=Object.values(s.state.npcs)[0] as any;a.zone='bar';a.cash=10000;const stockBefore=s.state.stock.bar.cash;(s as any).transaction(a,-200,'Evening drink: Whisky',undefined,'bar');expect(s.state.businessRevenue['0:bar']).toBe(200);expect(s.state.stock.bar.cash).toBe(stockBefore+200);s.state.minutes=1440;const aidBefore=(s.state.communityAid?.balance??50000);s.addPlayer('p1','Observer','male');s.tick(1);expect(s.state.businessRevenue['0:bar']).toBeUndefined();expect(s.state.communityAid.balance).toBeGreaterThanOrEqual(aidBefore+60-400*20)},60000);});

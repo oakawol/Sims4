@@ -82,7 +82,7 @@ export function canServeDrinks(actor: Actor, venueId: string, at: number, onDuty
 export interface NightlifeHooks {
   goal(actor: Actor, zone: string, point: Point, activity: string): void;
   stop(id: string): void;
-  transaction(actor: Actor, amount: number, reason: string): void;
+  transaction(actor: Actor, amount: number, reason: string, businessId?: string): void;
   say(id: string, text: string): unknown;
   props(zone: string): Prop[];
   activeShift(actor: Actor, at?: number, lead?: number): boolean;
