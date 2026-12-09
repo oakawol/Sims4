@@ -22,7 +22,7 @@ import { isNight, UnderworldService } from './underworld';
 import { PolicePatrols } from './police';
 import { npcNeedKind, npcNeedsRecovery, npcNeedSatisfied } from './npc-needs';
 import { buyClothing, ownedOutfits, OUTFITS, clothingKey, uniformForRole, syncWorkOutfit, wearClothing } from './clothing';
-import { payExistingDebt, payPlayerBill, recordPlayerBill, restoreWorkplaceFineHistory, type BillPaymentSource } from './bills';
+import { payExistingDebt, settleElectricityBill, payPlayerBill, recordPlayerBill, restoreWorkplaceFineHistory, type BillPaymentSource } from './bills';
 import { beginRemoteWorkDay, isRemoteWorkDay, remoteWorkStatus, verifyRemoteWorkDay } from './remote-work';
 import { ensureGangWorld, GANGS } from './gang-world';
 import { GangService } from './gangs';
@@ -275,7 +275,7 @@ export class Simulation {
     if(this.state.players[id]){this.setOnline(id,true);return this.state.players[id];}
     if(Object.keys(this.state.players).length>=4)throw new Error('This private town already has four residents.');
     const spawn=safePosition('playerhome',building('playerhome')!.interior.spawn,this.props('playerhome'),this.actors().filter(actor=>actor.zone==='playerhome'));
-    const p:Actor={id,age:25,name:name.trim().slice(0,24)||'New resident',gender:gender==='female'?'female':'male',zone:'playerhome',home:'playerhome',workplace:'',job:'Unemployed',...spawn,color,skin:0xc9946e,hair:0x272329,facing:'down',activity:'Arriving in Indore',cash:2500,bank:1500,needs:freshNeeds(),inventory:{groceries:2,poha:1},relationships:{},contacts:[],wanted:0,jailUntil:0,hospitalUntil:0,online:true,debt:0,rentDue:this.state.minutes+7*1440,taskProgress:0};
+    const p:Actor={id,age:25,name:name.trim().slice(0,24)||'New resident',gender:gender==='female'?'female':'male',zone:'playerhome',home:'playerhome',workplace:'',job:'Unemployed',...spawn,color,skin:0xc9946e,hair:0x272329,facing:'down',activity:'Arriving in Indore',cash:2500,bank:1500,needs:freshNeeds(),inventory:{groceries:2,poha:1},relationships:{},contacts:[],wanted:0,jailUntil:0,hospitalUntil:0,online:true,debt:0,rentDue:this.state.minutes+7*1440, electricityDue: this.state.minutes + 30 * 1440,taskProgress:0};
     this.state.players[id]=p;p.sleepBedId=assignedBed(p,this.props(p.home),this.actors())?.id;ensureRentals(this.state);rentalTick(this.state);if(!this.state.hostId)this.state.hostId=id;this.say(id,'Welcome home! E opens doors and interacts. Your phone has jobs, contacts and the map.');return p;
   }
   setOnline(id:string,online:boolean){
@@ -760,6 +760,11 @@ export class Simulation {
         a.taskProgress=(a.taskProgress||0)+15;if(a.taskProgress>=60){a.inventory.completedOrders=(a.inventory.completedOrders||0)+1;a.taskProgress=0;const stock=this.state.stock[a.workplace];if(stock&&['Barista','Night food vendor','Poha vendor'].includes(a.job)&&stock.ingredients>0){stock.ingredients--;stock[a.job==='Barista'?'coffee':a.job==='Poha vendor'?'poha':'thali']++;}}
       }
       settleRent(this.state,a,this.employmentHooks());
+      const issuedElectricity =
+        settleElectricityBill(this.state, a);
+      if (issuedElectricity) this.news('Electricity bill',
+        'Your monthly electricity bill (bijli) '
+        + 'is ready in Bills. Pay within 7 days.');
       if(a.debtDay!==day){a.debtDay=day;if((a.debt||0)>0)a.debt=Math.round(a.debt!*1.012);}
       if(this.state.npcs[a.id]===a&&a.lastSupportDay!==day&&(a.job==='Unemployed'&&!a.gangResident)){const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());const paid=payUnemployedSupport(aid,day,a);if(paid>0){a.lastSupportDay=day;this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:paid,reason:'Daily unemployment support'});}}
 

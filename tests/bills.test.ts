@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { payPlayerBill, playerBills, recordPlayerBill, recordWorkplaceFine } from '../shared/bills';
+import { ELECTRICITY_BILL_AMOUNT, ELECTRICITY_BILL_PERIOD, payPlayerBill, playerBills, recordPlayerBill, recordWorkplaceFine, settleElectricityBill } from '../shared/bills';
 import { Simulation } from '../shared/sim';
 import { STREET_PROPS } from '../shared/world';
 import { settleRent } from '../shared/housing';
@@ -51,7 +51,7 @@ describe('Paisa and the personal Bills app', () => {
     expect(bills.filter(item=>item.title==='Other outstanding debt')).toHaveLength(0);
     p.cash=1800;
     expect(sim.command(p.id,{type:'payBill',billId:bills.find(item=>item.category==='rent')!.id,source:'cash'})).toContain('Paid ₹1,800');
-    expect(p.debt).toBe(0);expect(playerBills(sim.state,p).filter(item=>item.status==='unpaid')).toHaveLength(0);
+    expect(p.debt).toBe(0);expect(playerBills(sim.state,p).filter(item=>item.status==='unpaid'&&!item.upcoming)).toHaveLength(0);
     expect(playerBills(sim.state,p).some(item=>item.category==='rent'&&item.status==='paid')).toBe(true);
   });
 
@@ -59,7 +59,7 @@ describe('Paisa and the personal Bills app', () => {
     const sim=new Simulation();sim.addPlayer('p','Resident','male');const p=sim.state.players.p;
     p.cash=0;p.bank=300;p.debt=160;p.employment={role:'coder',day:0,hiredAt:0,attendanceMinutes:0,scheduledMinutes:0,tasks:0,misses:2,fines:240,extraShift:30,extraWorkdays:0,reviewEligible:true};
     recordWorkplaceFine(sim.state,p,'workplace-fine-one','Workplace absence fine',240,80);
-    const unpaid=playerBills(sim.state,p).filter(item=>item.status==='unpaid');
+    const unpaid=playerBills(sim.state,p).filter(item=>item.status==='unpaid'&&!item.upcoming);
     expect(unpaid.filter(item=>item.category==='workplace_fine')).toHaveLength(1);
     expect(unpaid.find(item=>item.category==='workplace_fine')).toMatchObject({amount:240,paidAmount:80,outstanding:160,debtBacked:true});
     expect(unpaid.some(item=>item.title==='Other outstanding debt')).toBe(false);
@@ -127,5 +127,25 @@ describe('Paisa and the personal Bills app', () => {
     const reloaded=new Simulation(structuredClone(restored.state));const saved=reloaded.state.players[p.id];
     expect(saved).toMatchObject({cash:p.cash,bank:p.bank,debt:1800,workplaceFinesAccounted:140});
     expect(saved.bills).toEqual(worker.bills);
+  });
+});
+describe('monthly electricity bill', () => {
+  it('issues bijli once per 30 days and lets the player pay it', () => {
+    const sim = new Simulation(); sim.addPlayer('p', 'Resident', 'male');
+    const p = sim.state.players.p; p.cash = 10000;
+    p.electricityDue = sim.state.minutes + ELECTRICITY_BILL_PERIOD;
+    sim.state.minutes = p.electricityDue - 1; settleElectricityBill(sim.state, p);
+    expect(playerBills(sim.state, p).filter(b => b.category === 'electricity' && !b.upcoming)).toHaveLength(0);
+    expect(playerBills(sim.state, p).some(b => b.category === 'electricity' && b.upcoming)).toBe(true);
+    sim.state.minutes = p.electricityDue; settleElectricityBill(sim.state, p); settleElectricityBill(sim.state, p);
+    const due = playerBills(sim.state, p).filter(b => b.category === 'electricity' && !b.upcoming && b.status === 'unpaid');
+    expect(due).toHaveLength(1); expect(due[0].amount).toBe(ELECTRICITY_BILL_AMOUNT);
+    expect(due[0].title).toContain('Electricity'); const before = p.cash;
+    expect(sim.command(p.id, { type: 'payBill', billId: due[0].id, source: 'cash' })).toContain('Paid');
+    expect(p.cash).toBe(before - ELECTRICITY_BILL_AMOUNT);
+    expect(sim.state.ledger.some(e => e.actor === p.id && e.reason === 'Electricity bill payment')).toBe(true);
+    expect(playerBills(sim.state, p).filter(b => b.category === 'electricity' && !b.upcoming && b.status === 'unpaid')).toHaveLength(0);
+    sim.state.minutes += ELECTRICITY_BILL_PERIOD; settleElectricityBill(sim.state, p);
+    expect(playerBills(sim.state, p).filter(b => b.category === 'electricity' && !b.upcoming && b.status === 'unpaid')).toHaveLength(1);
   });
 });

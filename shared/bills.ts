@@ -1,9 +1,15 @@
 import type { Actor, PlayerBill, WorldState } from './types';
 import { PLAYER_WEEKLY_RENT } from './economy-constants';
+import { electricityBill } from './town-services';
 
 const WEEK = 7 * 1440;
+export const ELECTRICITY_BILL_DAYS = 30;
+export const ELECTRICITY_BILL_PERIOD =
+ ELECTRICITY_BILL_DAYS * 1440;
+export const ELECTRICITY_BILL_AMOUNT =
+ electricityBill(1, false);
 export type BillPaymentSource = 'cash' | 'bank';
-export interface BillView extends PlayerBill { upcoming?: boolean; source?: 'rent_due' | 'legacy_debt' }
+export interface BillView extends PlayerBill { upcoming?: boolean; source?: 'rent_due' | 'electricity_due' | 'legacy_debt' }
 type Transaction = (actor: Actor, amount: number, reason: string) => void;
 const money = (amount: number) => Math.round(amount * 100) / 100;
 
@@ -68,6 +74,8 @@ function makeUpcomingRent(dueAt: number): BillView {
 export function playerBills(state: WorldState, actor: Actor): BillView[] {
   const bills: BillView[] = [...(actor.bills || [])];
   if (Number.isFinite(actor.rentDue)) bills.unshift(makeUpcomingRent(actor.rentDue!));
+  if (Number.isFinite(actor.electricityDue))
+    bills.unshift(makeUpcomingElectricity(actor.electricityDue!));
   const categorizedDebt = (actor.bills || []).filter(item => item.debtBacked && item.status === 'unpaid')
     .reduce((sum, item) => sum + item.outstanding, 0);
   const legacyDebt = money(Math.max(0, (actor.debt || 0) - categorizedDebt));
@@ -125,6 +133,36 @@ export function payExistingDebt(actor: Actor, amount: number, paidAt: number, tr
 
 /** Manually pay the full current bill from cash or bank, with server-side validation. */
 export function payPlayerBill(state: WorldState, actor: Actor, billId: string, source: BillPaymentSource, transaction: Transaction): string {
+  const upcomingElectricity =
+    Number.isFinite(actor.electricityDue)
+      ? makeUpcomingElectricity(actor.electricityDue!)
+      : undefined;
+  if (upcomingElectricity &&
+      billId === upcomingElectricity.id) {
+    if (state.players[actor.id] !== actor)
+      return 'Only the current player can pay a personal bill.';
+    if (state.minutes >= actor.electricityDue!)
+      return 'This electricity bill is already due. '
+        + 'Refresh Bills after it is issued.';
+    const problem = charge(state, actor,
+      ELECTRICITY_BILL_AMOUNT, source,
+      'Monthly electricity bill', transaction);
+    if (problem) return problem;
+    recordPlayerBill(actor, {
+      id: `electricity-${Math.round(actor.electricityDue!)}`,
+      category: 'electricity',
+      title: 'Electricity bill (bijli)',
+      amount: ELECTRICITY_BILL_AMOUNT,
+      paidAmount: ELECTRICITY_BILL_AMOUNT,
+      outstanding: 0, createdAt: state.minutes,
+      dueAt: actor.electricityDue, status: 'paid',
+      paidAt: state.minutes, debtBacked: false });
+    actor.electricityDue =
+      actor.electricityDue! + ELECTRICITY_BILL_PERIOD;
+    return `Paid ${ELECTRICITY_BILL_AMOUNT} for the `
+      + 'monthly electricity bill. '
+      + 'Your next bill is due in 30 days.';
+  }
   const upcomingRent = Number.isFinite(actor.rentDue) ? makeUpcomingRent(actor.rentDue!) : undefined;
   if (upcomingRent && billId === upcomingRent.id) {
     if (state.players[actor.id] !== actor) return 'Only the current player can pay a personal bill.';
@@ -152,7 +190,7 @@ export function payPlayerBill(state: WorldState, actor: Actor, billId: string, s
   }
   const bill = actor.bills?.find(item => item.id === billId && item.status === 'unpaid' && item.outstanding > 0);
   if (!bill) return 'Choose one of your own outstanding bills.';
-  const reason = bill.category === 'rent' ? 'Rent arrears payment' : bill.category === 'traffic_fine' ? 'Traffic fine payment' : bill.category==='medical'?'Medical bill payment':'Workplace fine payment';
+  const reason = bill.category === 'rent' ? 'Rent arrears payment' : bill.category === 'traffic_fine' ? 'Traffic fine payment' : bill.category==='medical'?'Medical bill payment':bill.category==='electricity'?'Electricity bill payment':'Workplace fine payment';
   const amount = money(bill.outstanding);
   const problem = charge(state, actor, amount, source, reason, transaction);
   if (problem) return problem;
@@ -168,4 +206,46 @@ export function recordRentSettlement(state: WorldState, actor: Actor, dueAt: num
   recordPlayerBill(actor, { id: `rent-${Math.round(dueAt)}`, category: 'rent', title: 'Rent and utilities', amount,
     paidAmount: paid ? amount : 0, outstanding: paid ? 0 : amount, createdAt: state.minutes, dueAt,
     status: paid ? 'paid' : 'unpaid', ...(paid ? { paidAt: state.minutes } : {}), debtBacked: !paid });
+}
+
+function makeUpcomingElectricity(dueAt: number): BillView {
+  return { id: `electricity-due-${Math.round(dueAt)}`,
+    category: 'electricity',
+    title: 'Electricity bill (bijli)',
+    amount: ELECTRICITY_BILL_AMOUNT, paidAmount: 0,
+    outstanding: ELECTRICITY_BILL_AMOUNT,
+    createdAt: dueAt - ELECTRICITY_BILL_PERIOD,
+    dueAt, status: 'unpaid', debtBacked: false,
+    upcoming: true, source: 'electricity_due' };
+}
+/** Issue the monthly electricity (bijli) bill. */
+export function settleElectricityBill(
+  state: WorldState, actor: Actor): number {
+  if (state.players[actor.id] !== actor) return 0;
+  if (!actor.online) return 0;
+  if (!Number.isFinite(actor.electricityDue)) {
+    actor.electricityDue =
+      state.minutes + ELECTRICITY_BILL_PERIOD;
+    return 0;
+  }
+  let issued = 0;
+  while (actor.electricityDue! <= state.minutes
+      && issued < 24) {
+    const dueAt = actor.electricityDue!;
+    recordPlayerBill(actor, {
+      id: `electricity-${Math.round(dueAt)}`,
+      category: 'electricity',
+      title: 'Electricity bill (bijli)',
+      amount: ELECTRICITY_BILL_AMOUNT,
+      paidAmount: 0,
+      outstanding: ELECTRICITY_BILL_AMOUNT,
+      createdAt: dueAt, dueAt: dueAt + 7 * 1440,
+      status: 'unpaid', debtBacked: false });
+    actor.electricityDue = dueAt + ELECTRICITY_BILL_PERIOD;
+    issued++;
+  }
+  if (actor.electricityDue! <= state.minutes)
+    actor.electricityDue =
+      state.minutes + ELECTRICITY_BILL_PERIOD;
+  return issued;
 }

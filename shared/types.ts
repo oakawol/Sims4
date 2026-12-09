@@ -47,7 +47,7 @@ export interface RentalState {
   lastBill?: { at: number; amount: number; status: 'paid' | 'missed' };
 }
 export interface PlayerBill {
-  id: string; category: 'rent' | 'workplace_fine' | 'traffic_fine' | 'medical'; title: string;
+  id: string; category: 'rent' | 'workplace_fine' | 'traffic_fine' | 'medical' | 'electricity'; title: string;
   amount: number; paidAmount: number; outstanding: number; createdAt: number; dueAt?: number;
   status: 'paid' | 'unpaid' | 'recorded'; paidAt?: number; debtBacked: boolean;
 }
@@ -104,7 +104,7 @@ export interface Actor extends Point {
   workDay?: number; workCount?: number; taskUntil?: number; workStarted?: number; delivery?: string; taskZone?: string; taskStationId?: string; taskTargetId?: string;
   lastMeal?: number; mealSlot?: number; diningUntil?: number;
   speech?: { text: string; until: number };
-  debt?: number; rentDue?: number; bills?: PlayerBill[];
+  debt?: number; rentDue?: number; electricityDue?: number; bills?: PlayerBill[];
   /** Lifetime workplace fines represented in Bills, including trimmed receipts. */
   workplaceFinesAccounted?: number;
   marriedTo?: string; following?: string; suspendedAt?: number;
