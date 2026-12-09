@@ -35,16 +35,16 @@ export function renderTaxi(state: WorldState, player: Actor, connected = true): 
       dropping_off: 'Parking safely for drop-off',
       completed: 'Arrived', cancelled: 'Cancelled', failed: 'Trip ended',
     };
-    const eta = Math.max(0, Math.ceil(ride.deadline - state.minutes));
+    const eta = Math.max(0, Math.ceil(ride.deadline - state.minutes)); const arrivalEta = ride.etaMinutes ?? eta;
     const vehicle = state.vehicles.find(vehicle => vehicle.id === ride.vehicleId);
-    const canBoard = !unavailable && ride.stage === 'waiting_pickup' && !!vehicle && player.zone === 'town' && Math.hypot(player.x-vehicle.x,player.y-vehicle.y) <= 2.5
+    const canBoard = !unavailable && ride.stage === 'waiting_pickup' && !!vehicle && ((player.zone === 'town' && Math.hypot(player.x-vehicle.x,player.y-vehicle.y) <= 2.5) || player.zone === ride.pickup.buildingId)
       && !player.vehicle && player.needs.health >= 30 && player.jailUntil <= state.minutes && player.hospitalUntil <= state.minutes;
     return `<section class="taxi-panel" data-taxi-ride="${escape(ride.id)}" aria-label="Your taxi">
       <div class="section-heading"><h3>🚕 Your taxi</h3><span>${money(ride.fare)} reserved</span></div>
       <p role="status" data-taxi-status>${statuses[ride.stage]}</p>
       <p>${escape(building(ride.destinationId)?.name || ride.destinationId)}${driver ? `<br><small>Driver: ${escape(driver.name)}</small>` : ''}</p>
       ${onboard ? `<p class="muted small-text">Your driver handles the journey. The car stops safely before you get out.</p>${ride.stopRequested ? '' : button('Request a safe stop', 'taxi-stop', unavailable ? 'disabled' : '')}`
-        : `<p class="muted small-text">${ride.stage === 'waiting_pickup' ? `Board within ${eta} game minutes. Walk beside the stopped taxi and press E / F, or use Board below.` : 'Walk to the pickup marker; your car will stop in a safe bay.'} Cancellation before boarding returns your full fare.</p>${button('Show pickup bay', 'taxi-pickup-waypoint')}${ride.stage === 'waiting_pickup' ? button('Board taxi', 'taxi-board', canBoard ? '' : 'disabled') : ''}${button('Cancel taxi · full refund', 'taxi-cancel', unavailable ? 'disabled' : '')}`}
+        : `<p class="muted small-text">${ride.stage === 'waiting_pickup' ? `Board within ${eta} game minutes. Walk beside the stopped taxi and press E / F, or use Board below.` : 'Taxi arriving in about ' + arrivalEta + ' game minutes. Walk to the pickup marker; your car will stop in a safe bay.'} Cancellation before boarding returns your full fare.</p>${button('Show pickup bay', 'taxi-pickup-waypoint')}${ride.stage === 'waiting_pickup' ? button('Board taxi', 'taxi-board', canBoard ? '' : 'disabled') : ''}${button('Cancel taxi · full refund', 'taxi-cancel', unavailable ? 'disabled' : '')}`}
       </section>`;
   }
   const destinations = TOWN.buildings.filter(place => place.id === player.home || !['home', 'playerhome'].includes(place.kind));
