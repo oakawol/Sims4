@@ -47,3 +47,4 @@ mountStartup(connect);
 window.addEventListener('beforeunload', () => { gameUI?.destroy(); connection?.destroy(); gameAudio.destroy(); game?.destroy(true); });
 
 window.addEventListener('keydown',e=>{if((e.key==='e'||e.key==='E')&&!e.repeat){const b=document.querySelector('#context-action') as HTMLButtonElement|null;if(b&&b.offsetParent!==null)b.click()}});
+document.addEventListener('click',e=>{const b=(e.target as HTMLElement).closest('[data-aid-apply]');if(b){localStorage.setItem('aidApplied','1');b.textContent='Applied - support active'}});
