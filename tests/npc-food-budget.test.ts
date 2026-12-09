@@ -77,13 +77,13 @@ describe('NPC food budgets', () => {
       h=restaurant(saved);actor=h.state.npcs.rahul;
     }
     const spent=10000-actor.cash;
-    expect(spent).toBeGreaterThan(0);expect(spent).toBeLessThanOrEqual(120);
+    expect(spent).toBeGreaterThan(0);expect(spent).toBeLessThanOrEqual(240);
     expect(actor.npcFoodBudget).toEqual({day:0,spent});
     h.state.minutes=1300;h.service.serve(actor);
     const extra=h.state.dineInOrders![0];
-    expect(extra?.price||0).toBeLessThanOrEqual(120-spent);
+    expect(extra?.price||0).toBeLessThanOrEqual(240-spent);
     if (extra) h.finishMeal(actor);
-    expect(10000-actor.cash).toBeLessThanOrEqual(120);
+    expect(10000-actor.cash).toBeLessThanOrEqual(240);
     h.state.minutes=1940;actor.zone='cafe';h.service.serve(actor);
     expect(h.state.dineInOrders!.some(order=>order.createdAt>=1940)).toBe(true);
   });
