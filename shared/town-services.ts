@@ -1,5 +1,5 @@
 export const SUPPORT_PER_DAY=400;
-export const TOWN_WORKER_JOBS=[{job:'Safai Karmachari',salary:1800,workplace:'safai_depot'},{job:'Garbage Vehicle Driver',salary:1900,workplace:'safai_depot'},{job:'Road Repair Worker',salary:1850,workplace:'road_depot'},{job:'Bijli Lineman',salary:2000,workplace:'bijli_vibhag'},{job:'Bill Clerk',salary:1850,workplace:'bijli_vibhag'},{job:'Electricity Engineer',salary:2700,workplace:'bijli_vibhag'}];
+export const TOWN_WORKER_JOBS=[{job:'Safai Karmachari',salary:1800,workplace:'cleaner'},{job:'Garbage Vehicle Driver',salary:1900,workplace:'cleaner'},{job:'Road Repair Worker',salary:1850,workplace:'road_depot'},{job:'Bijli Lineman',salary:2000,workplace:'utility'},{job:'Bill Clerk',salary:1850,workplace:'utility'},{job:'Electricity Engineer',salary:2700,workplace:'utility'}];
 export function electricityBill(homeSize:number,heat:boolean){return Math.round(300+homeSize*120+(heat?250:0))}
 export function payElectricityBill(cash:number,amount:number,daysLate:number){const late=daysLate>7?Math.round(amount*0.1):0;const total=amount+late;return{paid:cash>=total,total,late,powerCut:daysLate>14&&cash<total}}
 export const RECHARGE_PACKS=[{price:149,validityDays:28},{price:299,validityDays:56},{price:499,validityDays:84}];
