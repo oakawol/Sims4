@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { createState, TOWN } from '../shared/world';
+import { chooseParkingSpot, chooseRoadsideStop } from '../shared/parking';
+import { taxiQuote } from '../shared/taxis';
+import { Simulation } from '../shared/sim';
+
+describe('coder5 transport fixes', () => {
+  it('quotes a taxi from a roadside stop when parking bays are occupied', () => {
+    const state: any = createState();
+    const passenger: any = state.npcs.ananya;
+    passenger.cash = 10000; passenger.bank = 10000;
+    let n = 0;
+    for (const target of [TOWN.buildings.find((b: any) => b.id === passenger.zone)?.door ?? passenger, TOWN.buildings.find((b: any) => b.id === 'office')!.door]) {
+      let spot = chooseParkingSpot(state, target, 'quote');
+      while (spot && n < 200) {
+        state.vehicles.push({ id: 'blocker-' + n++, kind: 'car', zone: 'town', x: spot.x, y: spot.y, facing: spot.facing });
+        spot = chooseParkingSpot(state, target, 'quote');
+      }
+    }
+    expect(chooseRoadsideStop(state, 'office', 'quote')).toBeTruthy();
+    expect(taxiQuote(state, passenger, 'office').ready).toBe(true);
+  });
+
+  it('faces parked vehicles along their road segment in every direction', () => {
+    const state: any = createState();
+    const facings = new Set<string>();
+    for (const building of TOWN.buildings) {
+      const spot = chooseParkingSpot(state, building.door, 'quote');
+      if (spot) facings.add(spot.facing);
+      const stop = chooseRoadsideStop(state, building.id, 'quote');
+      if (stop) facings.add(stop.facing);
+    }
+    expect(facings.has('right')).toBe(true); expect(facings.has('down')).toBe(true);
+  });
+
+  it('lets a player leave a scooter even when registered indoors', () => {
+    const sim = new Simulation();
+    const player: any = sim.addPlayer('p', 'Resident', 'male');
+    const scooter: any = sim.state.vehicles.find((v: any) => v.id === 'scooter');
+    player.zone = 'playerhome'; player.x = 10; player.y = 9; player.vehicle = 'scooter';
+    scooter.driver = player.id; scooter.parkingTarget = { x: scooter.x, y: scooter.y };
+    expect(sim.command(player.id, { type: 'vehicle', vehicleId: 'scooter' })).toContain('parked');
+    expect(player.vehicle).toBeUndefined();
+    expect(scooter.driver).toBeUndefined();
+    expect(player.zone).toBe('playerhome');
+  });
+});
