@@ -429,7 +429,7 @@ export class TownScene extends Phaser.Scene {
     const colors = homeColors[b.id] || (nightlifeVenue(b.id) ? b.id === 'nightclub' ? [0x705379,0x35354e] : b.id === 'pub' ? [0xb0996c,0x4c665c] : [0xbb8b93,0x664955] : palette[b.kind]) || [0xe7c48e, 0x99715b];
     g.fillStyle(0xddc395); g.fillRect(x - 7, y - 5, w + 14, h + 20);
     g.fillStyle(0x293f3c, .25); g.fillRect(x + 7, y + 8, w + 3, h + 5);
-    g.fillStyle(colors[0]); g.fillRect(x, y, w, h);
+    g.fillStyle(colors[0]); g.fillRect(x, y, w, h);const signColors:Record<string,number>={cafe:0xb45309,shop:0x0f766e,gunshop:0x334155,police:0x1d4ed8,hospital:0xdc2626,bank:0x166534,office:0x475569,bar:0x7c2d12,pub:0x713f12,nightclub:0x6d28d9,community_aid:0x16a34a,road_depot:0x92400e,utility:0xeab308,cleaner:0x0891b2,mandir:0xf97316,masjid:0x059669,venue:0xdb2777}; const sc=signColors[b.kind]??signColors[b.id]; if(sc){g.fillStyle(sc,1);g.fillRect(x+8,y+6,Math.min(w-16,96),11);g.fillStyle(0xffffff,.92);g.fillRect(x+13,y+10,Math.min(w-26,66),3);g.lineStyle(3,sc,1);g.lineBetween(x,y+2,x+w,y+2);} 
     g.fillStyle(colors[1]); g.fillRect(x - 2, y - 4, w + 4, h - 21);
     g.fillStyle(0x000000, .12); g.fillRect(x, y + h - 26, w, 5);
     // Roof tiles, parapets, water tank and facade windows.
@@ -733,7 +733,8 @@ export class TownScene extends Phaser.Scene {
       const prop = candidates.filter(prop => isWorkstation(player, prop, player.zone)).sort((a,b) => propDistance(player,a)-propDistance(player,b))[0]
         || (this.zone === RESTAURANT_ID ? candidates.filter(p => p.kind === 'chair').sort((a,b) => dist(a,player)-dist(b,player))[0] : undefined)
         || candidates.sort((a,b) => Number(a.kind === 'chair')-Number(b.kind === 'chair') || propDistance(player,a)-propDistance(player,b))[0];
-      if (prop && this.zone === 'gunshop' && ['counter','shelf','wardrobe'].includes(prop.kind)) return { text: 'E - Buy guns and gear at the counter', shopCatalogue: true }; if (prop && this.zone === 'showroom' && ['counter','vehicle'].includes(prop.kind)) return { text: prop.kind === 'counter' ? 'E · Browse cars and bikes / sales counter' : 'E · View showroom catalogue', showroomCatalogue: true };
+      if (prop && (this.zone === 'arms' || this.zone === 'gunshop') && ['counter','table','shelf'].includes(prop.kind)) return { text: 'E · Browse Malwa Sporting Arms', propId: prop.id, shopCatalogue: true };
+      if (prop && this.zone === 'showroom' && ['counter','vehicle'].includes(prop.kind)) return { text: prop.kind === 'counter' ? 'E · Browse cars and bikes / sales counter' : 'E · View showroom catalogue', showroomCatalogue: true };
       if (prop && this.zone === 'tailor' && !player.underworldAccess && isTailorDisplay(prop)) return { text: 'E · Browse clothes at Rang Tailors', tailorCatalogue: true };
       if (prop && nightlifeVenue(this.zone) && prop.kind === 'dancefloor') return {text:'E · Dance at Pulse Nightclub',nightlifeDance:true};
       if (prop && nightlifeVenue(this.zone) && ['counter','table','chair'].includes(prop.kind) && !isWorkstation(player,prop,player.zone)) return {text:'E · Drinks, soft drinks & a ride home',nightlifeMenu:true};
@@ -796,7 +797,7 @@ export class TownScene extends Phaser.Scene {
       return;
     }
     if (context.restaurantMenu) { window.dispatchEvent(new CustomEvent('restaurant-menu',{detail:{seatId:context.seatId}})); return; }
-    if (context.shopCatalogue) { window.dispatchEvent(new CustomEvent('open-shop')); return; } if (context.showroomCatalogue) { window.dispatchEvent(new CustomEvent('showroom-catalogue')); return; }
+    if ((context as any).shopCatalogue) { window.dispatchEvent(new CustomEvent('open-shop')); return; } if (context.showroomCatalogue) { window.dispatchEvent(new CustomEvent('showroom-catalogue')); return; }
     if (context.exit) this.api.send({ type: 'exit' });
     else if (context.buildingId) this.api.send({ type: 'enter', buildingId: context.buildingId });
     else if (context.propId) {

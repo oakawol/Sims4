@@ -79,10 +79,8 @@
 .need-track { background: #080f1c; height: 6px; border: 1px solid #00000070; border-radius: 1px; }
 .need-track i { border-radius: 0; box-shadow: inset 0 1px #ffffff50; }
 .need small { font-size: 9px; color: #c1c8b9; width: 20px; }
-.activity-line { display: none; }
 .activity-line > span:last-child { max-width: 220px; }
 .game-footer { left: 24px; right: 24px; bottom: 18px; justify-content: flex-end; gap: 10px; }
-.controls-hint { display: none; }
 .game-ui kbd { font: 10px Consolas, monospace; color: #f5e3b8; background: #293b48; border: 1px solid #6f7b77; border-bottom-width: 2px; border-radius: 2px; padding: 2px 4px; }
 .phone-toggle, .town-view-toggle {
   display: flex; align-items: center; justify-content: center; gap: 9px;
@@ -229,13 +227,11 @@
   .district-brand small { font-size: 6px; max-width: 96px; letter-spacing: .3px; }
   .time-pill { min-width: 129px; padding: 7px; gap: 7px; border-width: 1px; }
   .time-pill strong { font-size: 19px; }
-  .time-pill > div > span { font-size: 6px; }
   .time-pill > span:first-child { display: none; }
   .time-speed { font-size: 8px; min-width: 23px; padding: 4px; }
   .time-speed.paused { font-size: 6px; }
   .balance-pill { min-width: 93px; padding: 6px 7px; }
   .balance-pill strong { font-size: 18px; }
-  .balance-pill small { font-size: 8px; }
   .balance-pill > span:first-child { display: none; }
   .town-ribbon { left: 12px; top: 65px; font-size: 8px; }
   .ribbon-summary { min-height: 30px; gap: 5px; padding: 4px 6px; }
@@ -311,11 +307,6 @@
   box-shadow: 0 3px 0 #0b1624, inset 0 1px #ffffff14; pointer-events: auto;
   overflow: hidden;
 }
-.player-hud-map { min-width: 0; }
-.player-hud-map .hud-minimap {
-  position: relative; inset: auto; width: 100%; max-width: none; border: 0; border-radius: 0;
-  box-shadow: none; background: #172a24; pointer-events: auto;
-}
 .player-hud-map .minimap-stage { height: 148px; }
 .player-hud-map .minimap-info { padding: 7px 10px; border-bottom: 1px solid #78877d66; }
 .player-hud .life-card {
@@ -382,7 +373,6 @@
 @media (pointer: coarse) and (orientation: landscape) {
   .player-hud { flex-direction: row; align-items: stretch; width: min(440px, 52vw); max-height: min(43vh, 240px); }
   .player-hud-map { flex: 1.25; min-width: 0; border-right: 1px solid #78877d66; }
-  .player-hud-map .minimap-stage { height: 112px; }
   .player-hud-map .minimap-info { border-bottom: 0; }
   .life-card { flex: 1; min-width: 0; align-self: center; }
   .player-hud.minimized { left: auto; right: max(12px, env(safe-area-inset-right)); }

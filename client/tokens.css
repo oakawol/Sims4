@@ -3,3 +3,9 @@
 .app-page h2,.app-page h3{color:#fff}
 .app-page .card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin:12px 0}
 .app-page button,.phone button{min-height:var(--tap);border-radius:12px}
+.hud-ribbon{position:fixed;top:10px;left:10px;z-index:40;max-width:min(62vw,640px)}
+.player-hud{position:fixed;left:10px;bottom:10px;z-index:40;max-width:min(70vw,420px)}
+.toast-stack{position:fixed;right:10px;bottom:10px;z-index:60;max-width:min(80vw,360px);display:flex;flex-direction:column;gap:8px}
+.app-tile svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:640px){.hud-ribbon{max-width:94vw}.player-hud{bottom:76px;max-width:94vw}.toast-stack{bottom:150px}}
+.app-tile[data-app="underworld"]{opacity:1;filter:none}
