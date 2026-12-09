@@ -133,7 +133,8 @@ const paths: Record<string, string> = {
   people: '<circle cx="9" cy="8" r="4"/><path d="M1 22v-2a8 8 0 0 1 16 0v2M17 4a4 4 0 0 1 0 8M20 16a7 7 0 0 1 3 6"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 3"/>',
 };
-const icon = (name: string, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.pin}</svg>`;
+const ICON_ALIAS:Record<string,string>={chats:"chat",inventory:"tool",house:"home",bills:"wallet",police:"shield",pets:"heart",car:"truck",playstore:"plus",gangapp:"gang",aid:"medical"};
+const icon = (name: string, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[ICON_ALIAS[name]||name] || paths.pin}</svg>`;
 const avatar = (actor: Actor, large = false) => `<span class="avatar sprite-avatar${large ? ' avatar-lg' : ''}" role="img" aria-label="${esc(actor.name)}"><img data-actor-portrait="${esc(actor.id)}" alt="" hidden></span>`;
 const empty = (name: string, title: string, description: string) => `<div class="empty-state">${icon(name)}<h3>${esc(title)}</h3><p>${esc(description)}</p></div>`;
 const button = (label: string, action: string, cls = 'btn', attrs = '') => `<button type="button" class="${cls}" data-action="${action}" ${attrs}>${label}</button>`;
@@ -314,7 +315,7 @@ export class GameUI {
     bar.append(more);
 
     const playerHud = document.createElement('section');
-    playerHud.className = 'player-hud'; playerHud.textContent='Connecting...';
+    playerHud.className = 'player-hud player-hud-connecting'; playerHud.textContent='Connecting...';
     playerHud.setAttribute('aria-label', 'Player map and status');
     const minimapSlot = document.createElement('div');
     minimapSlot.className = 'player-hud-map';

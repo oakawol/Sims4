@@ -1,7 +1,7 @@
 import type { Actor, Command, Point, Prop, Vehicle, VehicleParking, WorldState } from './types';
 import { building, TOWN } from './world';
 import { closestOnRoad, findPath, isOpen, isRoadPoint, standAt } from './pathfinding';
-import { chooseParkingSpot, parkingConnector } from './parking';
+import { chooseParkingSpot, chooseRoadsideStop, parkingConnector } from './parking';
 import { vehicleSpeed } from './movement';
 import { onShift } from './work';
 
@@ -18,6 +18,7 @@ export interface TaxiHooks {
   goal(actor: Actor, zone: string, point: Point, activity: string): void;
   stop(id: string): void;
   transaction(actor: Actor, amount: number, reason: string): void;
+  settleFare?(fare: number): void;
   say(id: string, text: string): void;
   props(zone: string): Prop[];
 }
@@ -44,7 +45,8 @@ function freeBay(state: WorldState, target: string | Point, vehicleId: string, e
         color: 0, fuel: 100, health: 100 });
     }
   }
-  return chooseParkingSpot({ ...state, vehicles: [...state.vehicles, ...reserved] }, target, vehicleId);
+  const withReserved = { ...state, vehicles: [...state.vehicles, ...reserved] };
+  return chooseParkingSpot(withReserved, target, vehicleId) ?? chooseRoadsideStop(withReserved, target, vehicleId);
 }
 
 /** The fare uses the actual street route, fixed before any money changes hands. */
@@ -206,7 +208,7 @@ export class TaxiService {
       }
       this.hooks.say(passenger.id, message);
     }
-    if (!refund && ride.settledAt === undefined) ride.settledAt = this.state.minutes;
+    if (!refund && ride.settledAt === undefined) { ride.settledAt = this.state.minutes; if (ride.fare > 0) this.hooks.settleFare?.(ride.fare); }
     if (vehicle && vehicle.driver === driver?.id) { delete vehicle.driver; delete vehicle.parkingTarget; }
     if (driver) {
       const wasDriving = !!vehicle && driver.vehicle === vehicle.id;
