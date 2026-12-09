@@ -411,6 +411,8 @@ const buildings: Building[] = [
   b('tailor', 'Rang Tailors', 'shop', 3, 45, 11, 9),
   b('utility', 'Nagar Electric Works', 'utility', 3, 63, 11, 10),
   b('cleaner', 'Swachh Nagar Depot', 'utility', 31, 63, 10, 9),
+ b('community_aid', 'Community Aid Bhavan', 'utility', 16, 63, 10, 9),
+ b('road_depot', 'Nagar Road Depot', 'utility', 16, 83, 10, 8),
   b('home_office', 'Mehta House', 'home', 38, 9, 8, 7),
   b('home_cafe', 'Verma House', 'home', 31, 33, 10, 7),
   b('home_medical', 'Sehat Residency', 'home', 3, 83, 10, 8),
