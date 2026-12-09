@@ -18,7 +18,7 @@ function undergroundRoom(gang: GangDefinition): Building {
   const props:Prop[] = [
     // Three rooms have open doors onto the central aisle. Every bed and work
     // station has a clear approach, including after a large co-op group enters.
-    ...[[3,3],[6,3],[9,3],[3,8],[6,8],[9,8]].map(([x,y],i)=>prop(`bed${i+1}`,'bed',`${gang.name} bunk ${i+1}`,x,y,2,3)),
+    ...[[3,3],[6,3],[9,3],[3,8],[6,8],[9,8],[3,12],[6,12]].map(([x,y],i)=>prop(`bed${i+1}`,'bed',`${gang.name} bunk ${i+1}`,x,y,2,3)),
     prop('sleep-wall','wall','Sleeping quarters partition',12,2,.35,8),
     prop('sleep-wall-lower','wall','Sleeping quarters partition',12,12.5,.35,2),
     prop('lab','workbench','Drug lab workstation',21,4,4,2),
@@ -55,16 +55,20 @@ const CREWS: Record<GangId, {id:string;name:string;gender:Actor['gender'];duty:G
     {id:'malwa_lab',name:'Maya Bedi',gender:'female',duty:'lab'},
     {id:'malwa_runner1',name:'Nakul Bedi',gender:'male',duty:'runner'},
     {id:'malwa_runner2',name:'Zoya Sethi',gender:'female',duty:'runner'},
-    {id:'malwa_enforcer1',name:'Karan Rana',gender:'male',duty:'enforcer'},
+    {id:'malwa_enforcer1',name:'Karan Rana',gender:'male',duty:'lab'},
     {id:'malwa_enforcer2',name:'Tara Sen',gender:'female',duty:'lab'},
   ],
   sarafa:[
-    {id:'sarafa_recruiter',name:'Rehan Mirza',gender:'male',duty:'leader'},
+    {id:'malwa_lab3',name:'Ritu Malwa',gender:'female',duty:'lab'},
+ {id:'malwa_runner3',name:'Dev Malwa',gender:'male',duty:'runner'},
+ {id:'sarafa_recruiter',name:'Rehan Mirza',gender:'male',duty:'leader'},
     {id:'sarafa_lab',name:'Naina Roy',gender:'female',duty:'lab'},
     {id:'sarafa_runner1',name:'Armaan Roy',gender:'male',duty:'runner'},
     {id:'sarafa_runner2',name:'Kiara Bose',gender:'female',duty:'runner'},
-    {id:'sarafa_enforcer1',name:'Dhruv Bose',gender:'male',duty:'enforcer'},
+    {id:'sarafa_enforcer1',name:'Dhruv Bose',gender:'male',duty:'lab'},
     {id:'sarafa_enforcer2',name:'Saira Mirza',gender:'female',duty:'lab'},
+ {id:'sarafa_lab3',name:'Ira Sarafa',gender:'female',duty:'lab'},
+ {id:'sarafa_runner3',name:'Om Sarafa',gender:'male',duty:'runner'},
   ],
 };
 
