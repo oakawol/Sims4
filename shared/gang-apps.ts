@@ -1,0 +1,9 @@
+export const GANG_APPS={
+ malwa:{id:"malwa_app",gang:"malwa",name:"Malwa Adda",color:"#b91c1c",accent:"#f59e0b",clothing:{top:"crimson kurta",bottom:"black jeans",accessory:"saffron gamcha"}},
+ sarafa:{id:"sarafa_app",gang:"sarafa",name:"Sarafa Circle",color:"#1e3a8a",accent:"#e5e7eb",clothing:{top:"navy jacket",bottom:"grey trousers",accessory:"silver chain"}}} as const;
+export type GangId=keyof typeof GANG_APPS;
+export function gangInvitationCode(gang:string,playerId:string){let h=0;const s=gang+":"+playerId;for(const c of s)h=(h*33+c.charCodeAt(0))>>>0;return gang.slice(0,3).toUpperCase()+"-"+(h%100000).toString().padStart(5,"0");}
+export function canDownloadGangApp(opts:{joinedGang?:string;gang:string;rechargeActive:boolean}){return opts.joinedGang===opts.gang&&opts.rechargeActive;}
+export function unlockGangApp(gang:string,playerId:string,code:string,parcelDelivered:boolean){return parcelDelivered&&code.trim().toUpperCase()===gangInvitationCode(gang,playerId);}
+export function gangAppData(gang:GangId,funds:number,members:number,lastSales:number,lastRevenue:number,heist?:any){const app=GANG_APPS[gang];return {id:app.id,name:app.name,color:app.color,accent:app.accent,clothing:app.clothing,funds,members,lastSales,lastRevenue,heistInvitation:heist?{day:heist.day,policeExpected:heist.policeCount,lootCap:12000}:undefined};}
+export const HEIST_GEAR=[{id:"riot_shield",name:"Riot Shield",price:4500,shop:"gun_shop"},{id:"kevlar_vest",name:"Kevlar Vest",price:6000,shop:"gun_shop"},{id:"smoke_grenade",name:"Smoke Grenade",price:800,shop:"gun_shop"},{id:"night_goggles",name:"Night Goggles",price:3500,shop:"gun_shop"}];
