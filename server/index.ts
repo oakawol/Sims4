@@ -395,7 +395,7 @@ const ticker = setInterval(() => {
         }).catch(()=>{}).finally(()=>{job.pending=false;});
       }
       if (live.changed && Date.now() - live.lastSave > 10000) save(live);
-      if (snapshotCounter % 2 === 0) broadcast(live);
+      if (snapshotCounter % 4 === 0) broadcast(live);
       if (ai.enabled && ai.queued === 0) eventScheduler.tick(live);
     } catch (error) { console.error(`Simulation ${live.simulation.state.roomId}:`, error instanceof Error ? error.message : 'tick failed'); }
   }

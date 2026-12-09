@@ -26,7 +26,7 @@ export function createSnapshot(state: WorldState, playerId: string, ai: AIStatus
     const {crimeMemory,approachNights,jointAccountId,householdId,rental,rentDue,ownedHomes,bills,employment,previousEmployment,careerProgress,npcCareer,careerSummary,workplaceMessages,...publicActor}=actor;
     return {...publicActor,cash:0,bank:0,debt:0,earnedIncome:0,contacts:[],inventory:{}};
   };
-  view.messages = state.messages.filter(message => message.from === playerId || message.to === playerId || message.to === '*').slice(-180);
+  view.messages = state.messages.filter(message => message.from === playerId || message.to === playerId || message.to === '*').slice(-60);
   view.workEmails = state.workEmails?.filter(email => email.playerId === playerId);
   view.restaurantDeliverySummary = summary;
   view.foodOrders = state.foodOrders?.filter(order => order.customerId === playerId);
