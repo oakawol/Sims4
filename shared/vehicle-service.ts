@@ -33,10 +33,10 @@ export function refuelAtPump(state: WorldState, actor: Actor, vehicle: Vehicle):
   vehicle.fuel = Math.min(100, vehicle.fuel + affordable); const attendant = petrolAttendant(state); actor.activity = attendant ? 'Refuelled by petrol pump attendant ' + attendant.name : 'Refuelled at petrol pump (self-service)'; const day = Math.floor(state.minutes / 1440); const key = day + ':' + PETROL_PUMP_ID; state.businessRevenue ??= {}; state.businessRevenue[key] = (state.businessRevenue[key] || 0) + cost; const stock = state.stock?.[PETROL_PUMP_ID]; if (stock) stock.cash = (stock.cash || 0) + cost; state.ledger.push({ at: state.minutes, actor: actor.id, amount: -cost, reason: 'Petrol refuel' }); return cost;
 }
 
-export function repairAtPatelMotors(_state: WorldState, actor: Actor, vehicle: Vehicle): number {
-  if (actor.zone !== PATEL_MOTORS_ID && vehicle.zone !== PATEL_MOTORS_ID) return 0;
-  const cost = charge(actor, (100 - vehicle.health) * REPAIR_PRICE_PER_PERCENT);
-  vehicle.health = 100; actor.activity = 'Repairing vehicle at Patel Motors'; return cost;
+export function repairAtPatelMotors(state: WorldState, actor: Actor, vehicle: Vehicle): number {
+  const door = building(PATEL_MOTORS_ID)?.door; const atGarage = actor.zone === PATEL_MOTORS_ID || vehicle.zone === PATEL_MOTORS_ID || (vehicle.zone === 'town' && door && Math.hypot(vehicle.x - door.x, vehicle.y - door.y) < 14); if (!atGarage) return 0;
+  const affordable = Math.min(100 - vehicle.health, (actor.cash + actor.bank) / REPAIR_PRICE_PER_PERCENT); if (affordable <= 0) return 0; const cost = Math.round(affordable * REPAIR_PRICE_PER_PERCENT); const cashPaid = charge(actor, cost); if (cashPaid < cost) actor.bank -= cost - cashPaid;
+  vehicle.health = Math.min(100, vehicle.health + affordable); actor.activity = 'Repairing vehicle at Patel Motors'; const day = Math.floor(state.minutes / 1440); const key = day + ':' + PATEL_MOTORS_ID; state.businessRevenue ??= {}; state.businessRevenue[key] = (state.businessRevenue[key] || 0) + cost; const stock = state.stock?.[PATEL_MOTORS_ID]; if (stock) stock.cash = (stock.cash || 0) + cost; state.ledger.push({ at: state.minutes, actor: actor.id, amount: -cost, reason: 'Garage repair' }); return cost;
 }
 
 /** Stranded owner calls the Patel Motors mechanic from phone contacts; mechanic fills fuel on the spot. */

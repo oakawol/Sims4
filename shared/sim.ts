@@ -7,7 +7,7 @@ import {heistDamageMultiplier,heistNightLootMultiplier} from './gang-apps';
 import { closestOnRoad, findPath, isOpen, isOpenHoldingCell, isRoadPoint, lineOfSight, standAt } from './pathfinding';
 import { ensureCommuterVehicles, isMealJourney } from './transport';
 import { assignedCompanyVehicle, canDriveVehicle, ensureCompanyVehicle, beginDeliveryTrip, deliveryVehicleProblem, journeyVehicle, requiresDeliveryVehicle, recordDeliveryDrive, purchaseVehicle, purchaseRestaurant, vehicleEconomyTick } from './vehicle-economy';
-import { refuelAtPump } from './vehicle-service';
+import { refuelAtPump, repairAtPatelMotors } from './vehicle-service';
 import { assignedBed, bedFoot, canUseBed } from './beds';
 import { npcRestWindow } from './sleep-schedule';
 import { movementSpeed, vehicleSpeed, impairmentFactor, impairedDirection } from './movement';
@@ -953,6 +953,7 @@ export class Simulation {
       case 'bus':return requestBus(this.state,p,str('destination')||str('buildingId'),{transaction:(a,amount,reason)=>this.transaction(a,amount,reason),ledger:(a,amount,reason)=>this.state.ledger.push({at:this.state.minutes,actor:a.id,amount,reason}),settleFare:(fare)=>{const _day=Math.floor(this.state.minutes/1440);const _k=_day+':garage';this.state.businessRevenue??={};this.state.businessRevenue[_k]=(this.state.businessRevenue[_k]||0)+fare;const _stock=this.state.stock?.garage;if(_stock)_stock.cash=(_stock.cash||0)+fare;}});
       case 'busAlight':return alightBus(this.state,p);
       case 'refuel':{const v=this.state.vehicles.find(v=>v.id===(str('vehicleId')||p.vehicle));if(!v)return 'Bring your vehicle to the petrol pump to refuel.';const cost=refuelAtPump(this.state,p,v);return cost>0?'Refuelled for '+cost+'. Fuel '+Math.round(v.fuel)+'%.':'Drive beside the Indore Petrol Pump with money for fuel to refuel.';}
+      case 'repair':{const v=this.state.vehicles.find(v=>v.id===(str('vehicleId')||p.vehicle));if(!v)return 'Bring your vehicle to Patel Motors garage to repair it.';const cost=repairAtPatelMotors(this.state,p,v);return cost>0?'Repaired for '+cost+'. Health '+Math.round(v.health)+'%.':'Drive beside Patel Motors garage with money for repairs.';}
       case 'vehicle':return this.vehicle(p,str('vehicleId'));
       case 'crime':return this.crime(p,str('kind'),str('targetId'));
       case 'surrender':{if(!p.wanted)return 'You are not wanted.';if(p.zone!=='police')return 'Visit the police station to surrender.';if(p.needs.health<=25)return 'You need medical care before surrendering. Your case remains on file.';this.arrest(p);return 'You surrendered and your case has been processed.';}
