@@ -60,12 +60,12 @@ export function ensureLifeExpansion(state:WorldState):void {
   const room=building(home)!, props=state.furniture[home]||=[];
   const bed={id:`${home}:expansion-bed-${id}`,kind:'bed',name:`${id} reserved bed`,x:2+(index%6)*3,y:wingBases[home]+Math.floor(index/6)*5,w:2,h:3,bedReservedFor:id};
   props.push(bed);
-  const actor:Actor={id,name:id.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()),gender:index%2?'female':'male',job,home,workplace:job==='Police officer'?'police':job==='Paramedic'?'hospital':job==='Food delivery rider'?'cafe':gang?home:'',zone:home,x:bed.x,y:bed.y+3.5,sleepBedId:bed.id,color:0x668da5,skin:0xcb946d,hair:0x252129,facing:'down',activity:'Getting ready at home',cash:1000,bank:3000,needs:freshNeeds(),inventory:{groceries:5},relationships:{},contacts:[],wanted:0,jailUntil:0,hospitalUntil:0,salary:430,lastPaidDay:-1};
+  const actor:Actor={id,name:id.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()),gender:index%2?'female':'male',job,home,workplace:job==='Police officer'?'police':job==='Paramedic'?'hospital':job==='Food delivery rider'?'cafe':gang?home:'',zone:home,x:bed.x,y:bed.y+3.5,sleepBedId:bed.id,color:0x668da5,skin:0xcb946d,hair:0x252129,facing:'down',activity:'Getting ready at home',cash:1000,bank:3000,needs:freshNeeds(),inventory:{groceries:5},relationships:{},contacts:[],wanted:0,jailUntil:0,hospitalUntil:0,salary:1330,lastPaidDay:-1};
   if(gang){actor.gang=gang;actor.gangResident={gang,duty:'enforcer'};actor.workplace=home;}
   state.npcs[id]=actor;
  };
  for(let i=0;i<10;i++)add(`delivery_rider_${i+1}`,'Food delivery rider','home_market',i);
- for(const [id,job,home,workplace,salary] of [['civic_mayor','Mayor','home_market','office',1800],['civic_safai_1','Safai Karmachari','home_market','cleaner',600],['civic_safai_2','Safai Karmachari','home_craft','cleaner',600],['civic_road_1','Road Repair Worker','home_craft','workshop',650],['civic_road_2','Road Repair Worker','home_market','workshop',650],['civic_bijli_1','Bijli Lineman','home_medical','utility',750],['civic_clerk_1','Bill Clerk','home_market','office',650]] as const){add(id,job,home,20);const a=state.npcs[id];if(a){a.workplace=workplace;a.salary=salary;}}
+ for(const [id,job,home,workplace,salary] of [['civic_mayor','Mayor','home_market','office',2200],['civic_safai_1','Safai Karmachari','home_market','cleaner',1000],['civic_safai_2','Safai Karmachari','home_craft','cleaner',1000],['civic_road_1','Road Repair Worker','home_craft','workshop',1050],['civic_road_2','Road Repair Worker','home_market','workshop',1050],['civic_bijli_1','Bijli Lineman','home_medical','utility',1150],['civic_clerk_1','Bill Clerk','home_market','office',1050]] as const){add(id,job,home,20);const a=state.npcs[id];if(a){a.workplace=workplace;a.salary=salary;}}
   for(let i=0;i<11;i++)add(`police_officer_${i+1}`,'Police officer','home_police',i);
  for(let i=0;i<10;i++)add(`paramedic_${i+1}`,'Paramedic','home_medical',i);
  for(const gang of ['malwa','sarafa'] as const)for(let i=0;i<2;i++)add(`${gang}_enforcer${i+3}`,'Gang enforcer',`gang_${gang}`,i,gang);
@@ -98,7 +98,7 @@ export function npcCareerTick(state:WorldState,a:Actor,gm:number,productive:bool
  if(a.gangResident||a.job==='Unemployed'||gm<=0)return;
  const now=state.minutes,shift=shiftAt(a,now-1e-7)||shiftAt(a,now),day=shift?.day??Math.floor(now/1440);
  const legacyPaid=(a.lastPaidDay??-1)>=day;
- const r=a.npcCareer||={level:0,points:0,qualifyingShifts:0,perfectShifts:0,title:a.job,dailyRate:a.role?careerDailyPay(a.role):a.salary??930,recentPay:0,day,tasks:legacyPaid?6:0,productiveMinutes:0,attendance:0,uniformMinutes:0,missingUniform:0,uniformFined:false,misses:0,perfectDays:[],baseRate:a.salary??930,scheduledMinutes:0,uniformTasks:0,reviewEligible:!!shift&&!legacyPaid&&now-gm<=shift.start+1e-6};
+ const r=a.npcCareer||={level:0,points:0,qualifyingShifts:0,perfectShifts:0,title:a.job,dailyRate:a.role?careerDailyPay(a.role):a.salary??1330,recentPay:0,day,tasks:legacyPaid?6:0,productiveMinutes:0,attendance:0,uniformMinutes:0,missingUniform:0,uniformFined:false,misses:0,perfectDays:[],baseRate:a.salary??1330,scheduledMinutes:0,uniformTasks:0,reviewEligible:!!shift&&!legacyPaid&&now-gm<=shift.start+1e-6};
  const credit=(amount:number,reason:string)=>{if(amount<=0)return;const earned=a.earnedIncome||0;pay(a,amount,reason,'work');r.recentPay+=amount;const entry=state.ledger[state.ledger.length-1];if(entry?.actor===a.id&&entry.amount===amount)entry.incomeKind='work';if((a.earnedIncome||0)===earned)a.earnedIncome=earned+amount;};
  const fine=(amount:number,title:string)=>{const paid=Math.min(Math.max(0,a.cash),amount);if(paid)pay(a,-paid,title);a.debt=(a.debt||0)+amount-paid;recordWorkplaceFine(state,a,`npc-${r.day}-${title}`,title,amount,paid);};
  const review=()=>{
@@ -129,7 +129,7 @@ export function npcCareerTick(state:WorldState,a:Actor,gm:number,productive:bool
  if(!shift){review();return;}
  if(r.day!==day)Object.assign(r,{day,tasks:legacyPaid?6:0,productiveMinutes:0,attendance:0,uniformMinutes:0,missingUniform:0,uniformFined:false,reviewed:false,excused:false,excusedMinutes:0,scheduledMinutes:0,uniformTasks:0,recentPay:0,reviewEligible:!legacyPaid&&now-gm<=shift.start+1e-6});
  if(!r.scheduledMinutes&&!legacyPaid&&now-gm<=shift.start+1e-6)r.reviewEligible=true;
- r.baseRate??=a.salary??930;
+ r.baseRate??=a.salary??1330;
  if(!r.scheduledMinutes)r.dailyRate=a.role?careerDailyPay(a.role,r.level):Math.floor(r.baseRate*(1+.12*r.level));
  r.title=a.role?careerTitle(a.role,r.level):`${r.level?['','Senior ','Lead ','Head '][r.level]:''}${a.job}`;
  const minutes=Math.max(0,Math.min(now,shift.end)-Math.max(now-gm,shift.start));

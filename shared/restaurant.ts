@@ -254,7 +254,7 @@ export class RestaurantService {
   }
   private mealAllowance(actor: Actor, slot: number, current?: DineInOrder): number {
     const budget = this.foodBudget(actor);
-    const income = actor.job === 'Unemployed' ? 400 : actor.salary && actor.salary > 0 ? actor.salary : 930;
+    const income = actor.job === 'Unemployed' ? 400 : actor.salary && actor.salary > 0 ? actor.salary : 1330;
     // Keep 40% of daily income for the household, and a basic meal for each
     // remaining meal window. An unpaid table bill is already committed money.
     const reserved = (this.activeOrders().diners.get(actor.id) || []).filter(o => o !== current && o.paidAt === undefined).reduce((sum,o) => sum + o.price,0);

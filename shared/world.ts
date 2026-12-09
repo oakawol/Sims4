@@ -29,15 +29,15 @@ export const SHOP_ITEMS: Record<string, { name: string; price: number; hunger: n
   ammo: { name: 'Ammunition', price: 200, hunger: 0 },
 };
 export const CAREERS: Record<Role, { name: string; buildingId: string; salary: number; shift: [number, number]; workdays: number; task: string; prop: string }> = {
-  coder: { name: 'Software developer', buildingId: 'office', salary: 1400, shift: [540, 1020], workdays: 5, task: 'Resolve a development ticket at your laptop', prop: 'desk' },
-  barista: { name: 'Barista', buildingId: 'cafe', salary: 920, shift: [780, 1260], workdays: 6, task: 'Prepare and serve a coffee order', prop: 'counter' },
-  shop: { name: 'Shop assistant', buildingId: 'grocer', salary: 900, shift: [780, 1260], workdays: 6, task: 'Stock shelves and complete customer sales', prop: 'counter' },
-  courier: { name: 'Delivery rider', buildingId: 'garage', salary: 980, shift: [780, 1260], workdays: 6, task: 'Collect supplies, then deliver to the marked shop', prop: 'workbench' },
-  mechanic: { name: 'Mechanic', buildingId: 'garage', salary: 1050, shift: [780, 1260], workdays: 6, task: 'Repair a vehicle using your workshop tools', prop: 'workbench' },
-  police: { name: 'Police officer', buildingId: 'police', salary: 1150, shift: [540, 1020], workdays: 6, task: 'Patrol and resolve witnessed crime incidents', prop: 'desk' },
-  paramedic: { name: 'Paramedic', buildingId: 'hospital', salary: 1100, shift: [540, 1020], workdays: 6, task: 'Respond to an injured resident and deliver treatment', prop: 'medical' },
-  firefighter: { name: 'Firefighter', buildingId: 'firestation', salary: 1100, shift: [780, 1260], workdays: 6, task: 'Inspect equipment and respond to active fires', prop: 'workbench' },
-  bartender: { name: 'Bartender', buildingId: 'bar', salary: 1150, shift: [960, 1440], workdays: 5, task: 'Prepare and serve a drink order', prop: 'counter' },
+  coder: { name: 'Software developer', buildingId: 'office', salary: 1800, shift: [540, 1020], workdays: 5, task: 'Resolve a development ticket at your laptop', prop: 'desk' },
+  barista: { name: 'Barista', buildingId: 'cafe', salary: 1320, shift: [780, 1260], workdays: 6, task: 'Prepare and serve a coffee order', prop: 'counter' },
+  shop: { name: 'Shop assistant', buildingId: 'grocer', salary: 1300, shift: [780, 1260], workdays: 6, task: 'Stock shelves and complete customer sales', prop: 'counter' },
+  courier: { name: 'Delivery rider', buildingId: 'garage', salary: 1380, shift: [780, 1260], workdays: 6, task: 'Collect supplies, then deliver to the marked shop', prop: 'workbench' },
+  mechanic: { name: 'Mechanic', buildingId: 'garage', salary: 1450, shift: [780, 1260], workdays: 6, task: 'Repair a vehicle using your workshop tools', prop: 'workbench' },
+  police: { name: 'Police officer', buildingId: 'police', salary: 1550, shift: [540, 1020], workdays: 6, task: 'Patrol and resolve witnessed crime incidents', prop: 'desk' },
+  paramedic: { name: 'Paramedic', buildingId: 'hospital', salary: 1500, shift: [540, 1020], workdays: 6, task: 'Respond to an injured resident and deliver treatment', prop: 'medical' },
+  firefighter: { name: 'Firefighter', buildingId: 'firestation', salary: 1500, shift: [780, 1260], workdays: 6, task: 'Inspect equipment and respond to active fires', prop: 'workbench' },
+  bartender: { name: 'Bartender', buildingId: 'bar', salary: 1550, shift: [960, 1440], workdays: 5, task: 'Prepare and serve a drink order', prop: 'counter' },
 };
 export const FURNITURE_PRICES: Record<string, number> = { bed: 500, desk: 350, chair: 100, sofa: 450, stove: 600, fridge: 700, shower: 400, toilet: 300, plant: 80, table: 180 };
 
@@ -701,7 +701,7 @@ export function migrateResidents(state: WorldState): boolean {
   if((state.populationVersion||0)<POPULATION_VERSION) {
     for(const [id,workplace,start]of [['ajay','bar',960],['varun','nightclub',1200]] as const) {
       const actor=state.npcs[id];
-      if(actor&&actor.job==='Unemployed')Object.assign(actor,{job:'Bartender',workplace,shift:[start,start+480],workdays:5,salary:1150});
+      if(actor&&actor.job==='Unemployed')Object.assign(actor,{job:'Bartender',workplace,shift:[start,start+480],workdays:5,salary:1550});
     }
     state.populationVersion=POPULATION_VERSION;changed=true;
   }
