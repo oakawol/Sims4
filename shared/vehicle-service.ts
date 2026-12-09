@@ -26,10 +26,11 @@ export function chooseOwnVehicle(actor: Actor, vehicles: Vehicle[], distance: nu
 
 function charge(actor: Actor, amount: number): number { const paid = Math.min(actor.cash, Math.round(amount)); actor.cash -= paid; return paid; }
 
-export function refuelAtPump(_state: WorldState, actor: Actor, vehicle: Vehicle): number {
-  if (actor.zone !== PETROL_PUMP_ID && vehicle.zone !== PETROL_PUMP_ID) return 0;
-  const cost = charge(actor, (100 - vehicle.fuel) * FUEL_PRICE_PER_PERCENT);
-  vehicle.fuel = 100; actor.activity = 'Refuelling at petrol pump'; return cost;
+export function petrolAttendant(state: WorldState): Actor | undefined { const door = building(PETROL_PUMP_ID)?.door; const minute = state.minutes % 1440; return Object.values(state.npcs).find(a => a.job === 'Petrol pump attendant' && a.workplace === PETROL_PUMP_ID && minute >= (a.shift?.[0] ?? 0) && minute < (a.shift?.[1] ?? 1440) && (a.zone === PETROL_PUMP_ID || (a.zone === 'town' && door && Math.hypot(a.x - door.x, a.y - door.y) < 14))); }
+export function refuelAtPump(state: WorldState, actor: Actor, vehicle: Vehicle): number {
+  const door = building(PETROL_PUMP_ID)?.door; const atPump = actor.zone === PETROL_PUMP_ID || vehicle.zone === PETROL_PUMP_ID || (vehicle.zone === 'town' && door && Math.hypot(vehicle.x - door.x, vehicle.y - door.y) < 14); if (!atPump) return 0;
+  const affordable = Math.min(100 - vehicle.fuel, (actor.cash + actor.bank) / FUEL_PRICE_PER_PERCENT); if (affordable <= 0) return 0; const cost = Math.round(affordable * FUEL_PRICE_PER_PERCENT); const cashPaid = charge(actor, cost); if (cashPaid < cost) actor.bank -= cost - cashPaid;
+  vehicle.fuel = Math.min(100, vehicle.fuel + affordable); const attendant = petrolAttendant(state); actor.activity = attendant ? 'Refuelled by petrol pump attendant ' + attendant.name : 'Refuelled at petrol pump (self-service)'; const day = Math.floor(state.minutes / 1440); const key = day + ':' + PETROL_PUMP_ID; state.businessRevenue ??= {}; state.businessRevenue[key] = (state.businessRevenue[key] || 0) + cost; const stock = state.stock?.[PETROL_PUMP_ID]; if (stock) stock.cash = (stock.cash || 0) + cost; state.ledger.push({ at: state.minutes, actor: actor.id, amount: -cost, reason: 'Petrol refuel' }); return cost;
 }
 
 export function repairAtPatelMotors(_state: WorldState, actor: Actor, vehicle: Vehicle): number {
