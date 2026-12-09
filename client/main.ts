@@ -1,8 +1,8 @@
-import './tokens.css';
 import Phaser from 'phaser';
 import './fonts.css';
 import './style.css';
 import './game.css';
+import './tokens.css';
 import { GameUI } from './ui';
 import { mountStartup } from './startup';
 import { readSavedSession } from './session';

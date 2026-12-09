@@ -315,7 +315,7 @@ export class GameUI {
     bar.append(more);
 
     const playerHud = document.createElement('section');
-    playerHud.className = 'player-hud'; playerHud.textContent='Connecting...';
+    playerHud.className = 'player-hud player-hud-connecting'; playerHud.textContent='Connecting...';
     playerHud.setAttribute('aria-label', 'Player map and status');
     const minimapSlot = document.createElement('div');
     minimapSlot.className = 'player-hud-map';

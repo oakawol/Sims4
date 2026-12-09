@@ -12,4 +12,6 @@
 
 .player-hud{height:auto!important;min-height:0!important}.player-hud:empty{display:none}
 
-.player-hud{width:228px!important;max-height:calc(100vh - 118px)!important;overflow:auto!important}.minimap-stage{height:88px!important}.player-info{padding:8px 10px!important}.life-card{padding:8px 10px!important}#town-loading{pointer-events:none}
+.player-hud{width:228px!important;max-height:calc(100vh - 118px)!important;overflow:hidden!important;scrollbar-width:none}.minimap-stage{height:88px!important}.player-info{padding:8px 10px!important}.life-card{padding:8px 10px!important}#town-loading{pointer-events:none}
+
+.player-hud-connecting{height:44px!important;max-height:44px!important;overflow:hidden!important;display:flex;align-items:center;padding:0 14px!important}.player-hud::-webkit-scrollbar{display:none}
