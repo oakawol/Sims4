@@ -167,8 +167,9 @@ export class TaxiService {
 
   private board(ride: TaxiRide, passenger: Actor): string {
     const vehicle = this.state.vehicles.find(item => item.id === ride.vehicleId);
-    if (ride.stage !== 'waiting_pickup' || !vehicle || distance(vehicle, ride.pickup) > .5) return 'Your taxi has not reached the pickup bay yet.';
-    if ((passenger.zone !== 'town' || distance(passenger, vehicle) > 2.5) && !(ride.pickup.buildingId && passenger.zone === ride.pickup.buildingId)) return 'Walk beside your stopped taxi to board.';
+    if (!vehicle || (ride.stage !== 'waiting_pickup' && ride.stage !== 'to_pickup') || distance(vehicle, ride.pickup) > 8) return 'Your taxi has not reached the pickup bay yet.';
+    if ((passenger.zone !== 'town' || (distance(passenger, vehicle) > 8 && distance(passenger, ride.pickup) > 8)) && !(ride.pickup.buildingId && passenger.zone === ride.pickup.buildingId)) return 'Walk beside your stopped taxi to board.';
+    if (passenger.vehicle && passenger.vehicle !== vehicle.id) { const own = this.state.vehicles.find(item => item.id === passenger.vehicle); if (own && own.driver === passenger.id) { own.driver = undefined; own.parkingTarget = undefined; } passenger.vehicle = undefined; }
     if (passenger.vehicle || !this.healthy(passenger)) return 'You cannot board a taxi right now.';
     this.hooks.stop(passenger.id); this.legs.delete(`walk-${passenger.id}`);
     passenger.ridingVehicleId = vehicle.id; passenger.taxiRideId = ride.id;
@@ -347,7 +348,7 @@ export class TaxiService {
         }
       } else if (ride.stage === 'waiting_pickup') {
         driver.activity = 'Waiting at the taxi pickup bay';
-        if (this.state.npcs[passenger.id] && passenger.zone === 'town' && distance(passenger, vehicle) <= 2.5) this.board(ride, passenger);
+        if ((passenger.zone === 'town' && (distance(passenger, vehicle) <= 8 || distance(passenger, ride.pickup) <= 8)) || passenger.zone === ride.pickup.buildingId) this.board(ride, passenger);
       } else if (ride.stage === 'to_destination') {
         driver.activity = 'Driving a taxi passenger';
         if (this.drive(ride, driver, vehicle, ride.dropoff, gameMinutes)) { ride.stage = 'dropping_off'; ride.stageAt = now; }

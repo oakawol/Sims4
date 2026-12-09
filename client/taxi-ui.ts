@@ -37,7 +37,7 @@ export function renderTaxi(state: WorldState, player: Actor, connected = true): 
     };
     const eta = Math.max(0, Math.ceil(ride.deadline - state.minutes)); const arrivalEta = ride.etaMinutes ?? eta;
     const vehicle = state.vehicles.find(vehicle => vehicle.id === ride.vehicleId);
-    const canBoard = !unavailable && ride.stage === 'waiting_pickup' && !!vehicle && ((player.zone === 'town' && Math.hypot(player.x-vehicle.x,player.y-vehicle.y) <= 2.5) || player.zone === ride.pickup.buildingId)
+    const canBoard = !unavailable && (ride.stage === 'waiting_pickup' || ride.stage === 'to_pickup') && !!vehicle && ((player.zone === 'town' && (Math.hypot(player.x-vehicle.x,player.y-vehicle.y) <= 8 || Math.hypot(player.x-ride.pickup.x,player.y-ride.pickup.y) <= 8)) || player.zone === ride.pickup.buildingId)
       && !player.vehicle && player.needs.health >= 30 && player.jailUntil <= state.minutes && player.hospitalUntil <= state.minutes;
     return `<section class="taxi-panel" data-taxi-ride="${escape(ride.id)}" aria-label="Your taxi">
       <div class="section-heading"><h3>🚕 Your taxi</h3><span>${money(ride.fare)} reserved</span></div>

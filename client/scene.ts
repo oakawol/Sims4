@@ -247,7 +247,7 @@ export class TownScene extends Phaser.Scene {
     if (player?.medicalIncidentId || player?.ridingVehicleId) { window.dispatchEvent(new Event('open-travel')); return; }
     const ride = this.state?.taxiRides?.find(ride => ride.passengerId === player?.id && activeTaxiRide(ride));
     const taxi = this.state?.vehicles.find(vehicle => vehicle.id === ride?.vehicleId);
-    if (player && ride?.stage === 'waiting_pickup' && taxi && player.zone === 'town' && dist(player,taxi) <= 2.5) this.api.send({type:'taxiBoard'});
+    if (player && (ride?.stage === 'waiting_pickup' || ride?.stage === 'to_pickup') && taxi && player.zone === 'town' && dist(player,taxi) <= 8) this.api.send({type:'taxiBoard'});
     else if(player&&this.state){
       if(player.vehicle){this.api.send({type:'vehicle'});return;}
       const nearby=this.state.vehicles.filter(vehicle=>dist(player,vehicle)<2.5&&!vehicle.driver).sort((a,b)=>dist(player,a)-dist(player,b));
@@ -682,7 +682,7 @@ export class TownScene extends Phaser.Scene {
     if (player.ridingVehicleId) return {text:'E · Your taxi journey · Request a safe stop in Travel',taxiMenu:true};
     const ride = this.state!.taxiRides?.find(ride => ride.passengerId === player.id && activeTaxiRide(ride));
     const taxi = this.state!.vehicles.find(vehicle => vehicle.id === ride?.vehicleId);
-    if (ride?.stage === 'waiting_pickup' && taxi && player.zone === 'town' && dist(player,taxi) <= 2.5) return {text:'E / F · Board your taxi',taxiBoard:true};
+    if ((ride?.stage === 'waiting_pickup' || ride?.stage === 'to_pickup') && taxi && player.zone === 'town' && dist(player,taxi) <= 8) return {text:'E / F · Board your taxi',taxiBoard:true};
     const attempt = this.state!.underworld?.attempts[player.id];
     if (attempt) {
       const percent = Math.max(0,Math.min(100,Math.floor((this.state!.minutes-attempt.startedAt)/(attempt.completeAt-attempt.startedAt)*100)));

@@ -44,4 +44,15 @@ describe('coder5 transport fixes', () => {
     expect(scooter.driver).toBeUndefined();
     expect(player.zone).toBe('playerhome');
   });
+  it('boards a player standing at the pickup bay', () => {
+    const sim = new Simulation(); sim.state.minutes = 600;
+    const player: any = sim.addPlayer('p', 'Resident', 'male'); player.cash = 5000; player.zone = 'playerhome';
+    expect(sim.command(player.id, { type: 'bookTaxi', destinationId: 'office' })).toContain('booked');
+    let ride: any; for (let i = 0; i < 200; i++) { (sim as any).step(1); ride = sim.state.taxiRides!.find((r: any) => r.passengerId === player.id); if (ride?.stage === 'waiting_pickup') break; }
+    expect(ride.stage).toBe('waiting_pickup');
+    player.zone = 'town'; player.x = ride.pickup.x + 5; player.y = ride.pickup.y; player.vehicle = 'scooter';
+    const scooter: any = sim.state.vehicles.find((v: any) => v.id === 'scooter'); scooter.driver = player.id;
+    (sim as any).step(1);
+    expect(ride.stage).toBe('to_destination'); expect(player.vehicle).toBeUndefined(); expect(scooter.driver).toBeUndefined();
+  });
 });
