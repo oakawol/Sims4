@@ -25,6 +25,7 @@ import { renderWorkRewards, workPromotionTitle } from './work-rewards';
 import { renderRemoteWork } from './remote-work';
 import { gangDefinition, type GangId } from '../shared/gang-world';
 import { gangClashTarget, renderGangCareer, renderGangRecruitment } from './gang-ui';
+import {playStoreHtml,gangAppHtml} from './gang-phone';
 import { alcoholLevel, intoxicationLabel, nightlifeVenue, venueHours } from '../shared/nightlife';
 import { renderAlcoholStatus, renderDrinkInventory, renderNightlife, renderResidentRoster, residentScheduleSummary } from './nightlife-ui';
 import { renderTaxi } from './taxi-ui';
@@ -34,7 +35,7 @@ import { lineOfSight } from '../shared/pathfinding';
 import { petAction, petFoodCount, petHunger, petInteractionProblem } from './pet-ui';
 
 type AiRoutes = NonNullable<WorldSnapshot['ai']>['routes'];
-type App = 'mail' | 'home' | 'work' | 'contacts' | 'chats' | 'underworld' | 'news' | 'map' | 'house' | 'bank' | 'bills' | 'settings' | 'shops' | 'travel' | 'food' | 'inventory' | 'police' | 'wardrobe' | 'pets' | 'car' | 'tailor' | 'nightlife';
+type App = 'mail' | 'home' | 'work' | 'contacts' | 'chats' | 'underworld'|'playstore'|'gangapp' | 'news' | 'map' | 'house' | 'bank' | 'bills' | 'settings' | 'shops' | 'travel' | 'food' | 'inventory' | 'police' | 'wardrobe' | 'pets' | 'car' | 'tailor' | 'nightlife';
 type SubscribedApi=ClientApi&{
   offSnapshot?(listener:(snapshot:WorldSnapshot)=>void):void;
   offNotice?(listener:(text:string)=>void):void;
@@ -85,6 +86,8 @@ const apps: { id: App; label: string; title: string; emoji: string; color: strin
   { id: 'news', label: 'News', title: 'Indore Post', emoji: '📰', color: '#a9dccb' },
   { id: 'contacts', label: 'Social', title: 'Contacts', emoji: '👥', color: '#b6cce5' },
   { id: 'underworld', label: 'Underworld', title: 'Underworld', emoji: '💀', color: '#b9a5c1' },
+  {id:'playstore',label:'Play Store',title:'Play Store',emoji:'P',color:'#0f9d58'},
+  {id:'gangapp',label:'Gang',title:'Gang',emoji:'G',color:'#7c3aed'},
   { id: 'chats', label: 'Messages', title: 'Messages', emoji: '💬', color: '#bee8bb' },
   { id: 'police', label: 'Police', title: 'Police', emoji: '⛓', color: '#cec7e7' },
   { id: 'wardrobe', label: 'Wardrobe', title: 'Wardrobe', emoji: '👕', color: '#d7c2e4' },
@@ -519,7 +522,7 @@ export class GameUI {
     const className = `phone-content app-${this.app}`; if (content.className !== className) content.className = className;
     const renders: Record<App, () => string> = {
       mail: () => this.renderMail(), home: () => this.renderPhoneHome(), work: () => this.renderWork(), contacts: () => this.renderContacts(), chats: () => this.renderChats(),
-      underworld: () => this.renderUnderworld(), news: () => this.renderNews(), map: () => this.renderMap(), house: () => this.renderHouse(), bank: () => this.renderBank(), bills: () => this.renderBills(), settings: () => this.renderSettings(),
+      underworld:()=>this.renderUnderworld(),playstore:()=>playStoreHtml(this.player,this.state,button),gangapp:()=>gangAppHtml(this.player,this.state,button), news: () => this.renderNews(), map: () => this.renderMap(), house: () => this.renderHouse(), bank: () => this.renderBank(), bills: () => this.renderBills(), settings: () => this.renderSettings(),
       shops: () => this.renderShops(), inventory: () => this.renderInventory(),
       travel: () => this.renderTravel(), food: () => this.renderFood(), police: () => this.renderPolice(),
       wardrobe: () => this.renderWardrobe(), pets: () => this.renderPets(), car: () => this.renderCar(),
@@ -628,7 +631,7 @@ export class GameUI {
     const p = this.player!, s = this.state!;
     const meetings = s.appointments.filter(a => a.playerId === p.id && ['scheduled', 'arrived'].includes(a.status));
     const next = meetings.sort((a, b) => a.at - b.at)[0];
-    return `<div class="app-grid">${apps.map(a => `<button type="button" class="app-tile" data-action="app" data-app="${a.id}" aria-label="${a.title}"><span style="--app-color:${a.color}" aria-hidden="true">${a.emoji}</span><small>${a.label}</small>${a.id === 'chats' && this.unread ? `<i class="app-badge">${this.unread}</i>` : ''}${a.id === 'mail' && this.unreadEmails ? `<i class="app-badge" data-email-unread>${this.unreadEmails}</i>` : ''}</button>`).join('')}</div>${next ? `<button type="button" class="next-meeting" data-action="app" data-app="chats" data-id="${esc(next.npcId)}">${icon('clock')}<span><small>MEETUP · ${time(next.at)}</small><strong>${esc(this.actor(next.npcId)?.name || 'A friend')}</strong><small>${esc(TOWN.buildings.find(b => b.id === next.buildingId)?.name || next.buildingId)}</small></span>${icon('arrow')}</button>` : ''}<div class="phone-lockline">${esc(day(s.minutes))} · Day ${Math.floor(s.minutes / 1440) + 1}<span>INDORE MOBILE</span></div>`;
+    return `<div class="app-grid">${apps.filter(a=>a.id==='gangapp'?Boolean((this.player as any)?.gangApp?.installed?.length):true).map(a => `<button type="button" class="app-tile" data-action="app" data-app="${a.id}" aria-label="${a.title}"><span style="--app-color:${a.color}" aria-hidden="true">${a.emoji}</span><small>${a.label}</small>${a.id === 'chats' && this.unread ? `<i class="app-badge">${this.unread}</i>` : ''}${a.id === 'mail' && this.unreadEmails ? `<i class="app-badge" data-email-unread>${this.unreadEmails}</i>` : ''}</button>`).join('')}</div>${next ? `<button type="button" class="next-meeting" data-action="app" data-app="chats" data-id="${esc(next.npcId)}">${icon('clock')}<span><small>MEETUP · ${time(next.at)}</small><strong>${esc(this.actor(next.npcId)?.name || 'A friend')}</strong><small>${esc(TOWN.buildings.find(b => b.id === next.buildingId)?.name || next.buildingId)}</small></span>${icon('arrow')}</button>` : ''}<div class="phone-lockline">${esc(day(s.minutes))} · Day ${Math.floor(s.minutes / 1440) + 1}<span>INDORE MOBILE</span></div>`;
   }
 
   private updateUnreadEmails() {
@@ -1023,7 +1026,14 @@ export class GameUI {
       case 'town-view': dispatch('toggle-town-view'); break;
       case 'phone-home': this.chatId = ''; this.navigate('home'); break;
       case 'read-work-email': target.closest('details')?.setAttribute('open',''); break;
-      case 'app': this.navigate(target.dataset.app as App, target.dataset.id); break;
+      case 'recharge-buy': this.api.send({type:'rechargeBuy'}); break;
+case 'gang-download': this.api.send({type:'appDownload'}); break;
+case 'gang-unlock': {const el=document.querySelector('#gang-code') as HTMLInputElement|null; this.api.send({type:'gangAppUnlock',code:el?.value??''}); break;}
+case 'gang-role-produce': this.api.send({type:'gangRole',role:'produce'}); break;
+case 'gang-role-sell': this.api.send({type:'gangRole',role:'sell'}); break;
+case 'gang-heist-yes': this.api.send({type:'gangHeistRespond',accept:true}); break;
+case 'gang-heist-no': this.api.send({type:'gangHeistRespond',accept:false}); break;
+case 'app': this.navigate(target.dataset.app as App, target.dataset.id); break;
       case 'help': this.helpOpen = !this.helpOpen; $('#help-panel')!.hidden = !this.helpOpen; break;
       case 'toggle-ribbon': {
         const details = $('#ribbon-details', this.mountedElement)!, open = details.hidden;
