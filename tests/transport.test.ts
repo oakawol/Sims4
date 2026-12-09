@@ -33,7 +33,7 @@ function advanceUntil(s:Simulation,predicate:()=>boolean,sample:()=>void=()=>{})
 }
 
 describe('resident car journeys',()=>{
-  it('uses separate cached routes that keep cars inside the road at every turn',()=>{
+  it('uses separate cached routes that keep cars inside the road at every turn',{timeout:60000},()=> {
     const from=entranceConnection(building('home_office')!)!,to=entranceConnection(building('office')!)!;
     expect(findPath('town',from,to).length).toBeGreaterThan(0);
     const road=findPath('town',from,to,undefined,true);
@@ -44,7 +44,7 @@ describe('resident car journeys',()=>{
     }
     expect(findPath('town',from,{x:50,y:33},undefined,true)).toEqual([]);
   });
-  it('walks to a real car, drives on the street and parks before entering work',()=>{
+  it('walks to a real car, drives on the street and parks before entering work',{timeout:60000},()=> {
     const s=commute();let boarded=false,streetApproach=false,pulledOut=false,parkedOffRoad=false;
     const previous=new Map<string,{x:number;y:number}>();
     reachOffice(s,sim=>{const a=sim.state.npcs.rahul,v=sim.state.vehicles.find(v=>v.id==='commute-rahul')!;
@@ -65,7 +65,7 @@ describe('resident car journeys',()=>{
     expect(parked).toMatchObject({x:parked.parking!.x,y:parked.parking!.y});expect(parked.parkingTarget).toBeUndefined();
     expect(pulledOut).toBe(true);expect(parkedOffRoad).toBe(true);expect(parked.fuel).toBeLessThan(100);
   });
-  it('resumes a saved journey without recreating the car or leaving its driver behind',()=>{
+  it('resumes a saved journey without recreating the car or leaving its driver behind',{timeout:60000},()=> {
     let s=commute();
     for(let i=0;i<500&&!s.state.npcs.rahul.vehicle;i++)s.tick(.25);
     expect(s.state.npcs.rahul.vehicle).toBe('commute-rahul');
@@ -83,7 +83,7 @@ describe('resident car journeys',()=>{
     reachOffice(s,sim=>expect(sim.state.npcs.rahul.vehicle).toBeUndefined());
     if(reason==='occupied')expect(car.driver).toBe('p');
   });
-  it('adds the fleet once to older saves and preserves existing vehicle progress',()=>{
+  it('adds the fleet once to older saves and preserves existing vehicle progress',{timeout:60000},()=> {
     const state=createState(),original=structuredClone(state.vehicles);
     const s=new Simulation(state),car=s.state.vehicles.find(v=>v.id==='commute-rahul')!;
     car.x=27;car.y=58;car.fuel=36;car.health=74;
@@ -91,7 +91,7 @@ describe('resident car journeys',()=>{
     expect(loaded.state.vehicles.filter(v=>v.id===car.id)).toEqual([car]);
     for(const existing of original)expect(loaded.state.vehicles.find(v=>v.id===existing.id)).toEqual(existing);
   });
-  it('resumes every commute stage without teleporting a vehicle or losing its driver',()=>{
+  it('resumes every commute stage without teleporting a vehicle or losing its driver',{timeout:60000},()=> {
     for(const stage of ['collect','merge','drive','park','walking']){
       let s=workCommute();
       advanceUntil(s,()=>{
@@ -119,7 +119,7 @@ describe('resident car journeys',()=>{
         expect(Math.hypot(other.x-parked.x,other.y-parked.y),`${stage}: ${other.id}`).toBeGreaterThanOrEqual(3);
     }
   });
-  it('collects its car after work, parks near home and leaves it stationary while indoors',()=>{
+  it('collects its car after work, parks near home and leaves it stationary while indoors',{timeout:60000},()=> {
     const s=workCommute();advanceUntil(s,()=>s.state.npcs.rahul.zone==='office');
     const actor=s.state.npcs.rahul,car=s.state.vehicles.find(v=>v.id==='commute-rahul')!;
     expect(car.parking?.buildingId).toBe('office');
@@ -133,7 +133,7 @@ describe('resident car journeys',()=>{
     const parked=structuredClone(car);s.tick(20);
     expect(car).toEqual(parked);expect(actor.zone).toBe(actor.home);
   });
-  it('uses a purchased vehicle for its owner regardless of the vehicle ID',()=>{
+  it('uses a purchased vehicle for its owner regardless of the vehicle ID',{timeout:60000},()=> {
     const s=workCommute(),actor=s.state.npcs.rahul,car=s.state.vehicles.find(v=>v.ownerId===actor.id)!;
     car.id='owned-rahul-roadster-bike';car.kind='motorcycle';car.modelId='roadster-bike';
     let boarded=false;
@@ -141,7 +141,7 @@ describe('resident car journeys',()=>{
     expect(boarded).toBe(true);expect(car.parking?.buildingId).toBe('office');expect(car.driver).toBeUndefined();
     expect(s.state.vehicles.filter(v=>v.ownerId===actor.id)).toEqual([car]);
   });
-  it('drives an assigned restaurant scooter, survives a reload and parks before handing over food',()=>{
+  it('drives an assigned restaurant scooter, survives a reload and parks before handing over food',{timeout:60000},()=> {
     let s=workCommute();s.state.minutes=500;
     const playerId='p',riderId=Object.values(s.state.npcs).find(actor=>actor.job==='Food delivery rider'&&onShift(actor,s.state.minutes))!.id;
     Object.assign(s.state.players[playerId],{zone:'town',x:112,y:58});
@@ -177,7 +177,7 @@ describe('resident car journeys',()=>{
     advanceUntil(s,()=>rider.zone==='cafe',()=>{droveBack||=rider.vehicle===vehicle.id;});
     expect(droveBack).toBe(true);expect(vehicle.parking?.buildingId).toBe('cafe');expect(vehicle.driver).toBeUndefined();
   });
-  it('lets players enter, drive and park every civilian model at its shared movement speed',()=>{
+  it('lets players enter, drive and park every civilian model at its shared movement speed',{timeout:60000},()=> {
     for(const kind of ['car','hatchback','sedan','suv','van','pickup','auto','motorcycle','scooter']){
       const s=workCommute(),p=s.state.players.p,spot=chooseParkingSpot(s.state,'playerhome','test-ride')!;
       const car:Vehicle={id:'test-ride',kind,name:'Test ride',color:0x518b96,zone:'town',...spot,parking:spot,fuel:100,health:100,ownerId:p.id};

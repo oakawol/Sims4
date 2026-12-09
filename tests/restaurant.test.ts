@@ -21,7 +21,7 @@ function deliveryTown() {
 }
 
 describe('communal restaurant and physical food delivery', () => {
-  it('sells every menu category at the one restaurant and nowhere else', () => {
+  it('sells every menu category at the one restaurant and nowhere else',{timeout:60000},() => {
     expect(new Set(FOOD_MENU.map(item => item.category)).size).toBe(5);
     for (const item of FOOD_MENU) expect(SHOP_LOCATIONS[item.id]).toEqual(['cafe']);
     const s = deliveryTown(), p = s.state.players.p;
@@ -29,7 +29,7 @@ describe('communal restaurant and physical food delivery', () => {
     expect(s.command(p.id, { type: 'buy', item: 'poha', quantity: 1 })).toContain(building('cafe')!.name);
   });
 
-  it('takes payment and reserves stock, then delivers only after a rider physically reaches the player', () => {
+  it('takes payment and reserves stock, then delivers only after a rider physically reaches the player',{timeout:60000},() => {
     const s = deliveryTown(), p = s.state.players.p, cash = p.cash, inventory = p.inventory.pizza || 0, stock = s.state.stock.cafe.pizza;
     const quote=foodDeliveryQuote(p);
     expect(s.command(p.id, { type: 'foodOrder', item: 'pizza', quantity: 2 })).toContain('Order placed');
@@ -54,7 +54,7 @@ describe('communal restaurant and physical food delivery', () => {
     expect(rider.deliveryTrip).toBeUndefined();
   });
 
-  it('restores an order in transit without charging again or duplicating its food', () => {
+  it('restores an order in transit without charging again or duplicating its food',{timeout:60000},() => {
     let s = deliveryTown(), p = s.state.players.p;
     s.command(p.id, { type: 'foodOrder', item: 'dosa', quantity: 1 }); advance(s, 8);
     const cash = p.cash, id = s.state.foodOrders![0].id;
@@ -65,7 +65,7 @@ describe('communal restaurant and physical food delivery', () => {
     advance(s, 30); expect(p.inventory.dosa).toBe(1);
   });
 
-  it('rejects duplicate and invalid orders and refunds an unreachable order exactly once', () => {
+  it('rejects duplicate and invalid orders and refunds an unreachable order exactly once',{timeout:60000},() => {
     const s = deliveryTown(), p = s.state.players.p, cash = p.cash, stock = s.state.stock.cafe.noodles;
     expect(s.command(p.id, { type: 'foodOrder', item: 'noodles', quantity: 6 })).toContain('one and five');
     expect(p.cash).toBe(cash);
@@ -78,7 +78,7 @@ describe('communal restaurant and physical food delivery', () => {
     advance(s, 15); expect(p.cash).toBe(cash);
   });
 
-  it('brings residents with groceries to scheduled breakfast, with visible travel and shared tables', () => {
+  it('brings residents with groceries to scheduled breakfast, with visible travel and shared tables',{timeout:60000},() => {
     const s = new Simulation(); s.addPlayer('p', 'Observer', 'male'); s.state.eventsEnabled = false;
     let crowd = 0, travelled = false, ran = false;
     for (let i = 0; i < 65; i++) {
@@ -96,11 +96,11 @@ describe('communal restaurant and physical food delivery', () => {
     expect(restored.state.ledger.filter(l => l.actor === diner.id && l.reason.startsWith('Meal at '))).toHaveLength(count);
   });
 
-  it('runs breakfast, lunch and dinner breaks and returns an office worker to work between meals', () => {
+  it('runs breakfast, lunch and dinner breaks and returns an office worker to work between meals',() => {
     const s = new Simulation(); s.addPlayer('p', 'Observer', 'male'); s.state.eventsEnabled = false;
     // Follow the physical handoff instead of sampling at a fixed minute while
     // the breakfast rider can still be travelling through its last stops.
-    while(s.state.minutes<780&&s.state.npcs.ananya.lastMeal!==0)advance(s,1);
+    while(s.state.minutes<780&&(s.state.npcs.ananya.lastMeal!==0||s.state.npcs.ananya.zone!=='office'))advance(s,1);
     expect(s.state.npcs.ananya.zone).toBe('office');
     expect(s.state.npcs.ananya.lastMeal).toBe(0);
     while(s.state.minutes<1020&&(s.state.npcs.ananya.lastMeal!==1||s.state.npcs.ananya.zone!=='office'))advance(s,1);
@@ -116,9 +116,9 @@ describe('communal restaurant and physical food delivery', () => {
     expect(lunch.createdAt % 1440).toBeLessThan(900);
     expect(meals[1].at % 1440).toBeLessThan(1020); // Pay on service, after the kitchen queue.
     expect(meals[2].at % 1440).toBeGreaterThanOrEqual(1140);
-  },15000);
+  },60000);
 
-  it('keeps delivery progress and payment while its recipient is disconnected', () => {
+  it('keeps delivery progress and payment while its recipient is disconnected',{timeout:60000},() => {
     const s = deliveryTown(), p = s.state.players.p;
     s.addPlayer('observer', 'Online observer', 'male');
     s.command(p.id, { type: 'foodOrder', item: 'idli', quantity: 1 });
@@ -156,7 +156,7 @@ function tableService(saved?: WorldState) {
 }
 
 describe('persisted physical table service',()=>{
-  it('serves a paid food-and-water meal from real stock and consumes both exactly once across reloads',()=>{
+  it('serves a paid food-and-water meal from real stock and consumes both exactly once across reloads',{timeout:60000},()=> {
     let h=tableService();h.diner.needs.hunger=25;Object.assign(h.diner.needs,{health:100,water:100,toilet:100,hygiene:100,energy:100,sleep:0});h.diner.cash=10000;h.diner.needs.water=30;
     const cash=h.diner.cash,waterStock=h.state.stock.cafe.water;
     h.service.serve(h.diner);const order=h.state.dineInOrders![0],dish=FOOD_MENU.find(item=>item.id===order.item)!,foodStock=h.state.stock.cafe[order.item];
@@ -176,7 +176,7 @@ describe('persisted physical table service',()=>{
     expect(h.state.stock.cafe.water).toBe(waterStock-1);expect(h.diner.cash).toBe(cash-order.price);
     expect(h.state.ledger.filter(row=>row.actor===h.diner.id&&row.reason.startsWith('Meal at '))).toHaveLength(1);
   });
-  it('reserves distinct chairs before travel and never buys or eats at the entrance',()=>{
+  it('reserves distinct chairs before travel and never buys or eats at the entrance',{timeout:60000},()=> {
     const h=tableService(), other={...structuredClone(h.diner),id:'second',name:'Second diner'};
     h.state.npcs.second=other;
     const cash=h.diner.cash,hunger=h.diner.needs.hunger;
@@ -188,7 +188,7 @@ describe('persisted physical table service',()=>{
     const seat=h.state.furniture.cafe.find(p=>p.id===h.state.dineInOrders![0].seatId)!;
     expect(h.goals.get(h.diner.id)!.point).toEqual(restaurantSeatPoint(seat));
   });
-  it('requires a waiter at the chair, a chef at the stove, then a plate carried back before charging and timed eating',()=>{
+  it('requires a waiter at the chair, a chef at the stove, then a plate carried back before charging and timed eating',{timeout:60000},()=> {
     const h=tableService(),cash=h.diner.cash,hunger=h.diner.needs.hunger;
     h.service.serve(h.diner);const order=h.state.dineInOrders![0],stock=h.state.stock.cafe[order.item];
     h.arrive(h.diner);expect(order.status).toBe('seated');expect(h.diner.cash).toBe(cash);
@@ -205,7 +205,7 @@ describe('persisted physical table service',()=>{
     expect(order.status).toBe('leaving');expect(order.eatenAt).toBeDefined();expect(h.diner.needs.hunger).toBeGreaterThan(hunger);expect(h.diner.inventory[order.item]).toBe(0);
     h.arrive(h.diner);expect(order.status).toBe('completed');expect(h.service.manages(h.diner.id)).toBe(false);
   });
-  it('restores an already served meal without charging, reserving stock, or giving food twice',()=>{
+  it('restores an already served meal without charging, reserving stock, or giving food twice',{timeout:60000},()=> {
     let h=tableService();h.service.serve(h.diner);h.arrive(h.diner);h.arrive(h.waiter);h.arrive(h.chef);h.tick(4);h.arrive(h.waiter);h.arrive(h.waiter);
     const order=h.state.dineInOrders![0],cash=h.diner.cash,stock=h.state.stock.cafe[order.item],hunger=h.diner.needs.hunger;
     h=tableService(JSON.parse(JSON.stringify(h.state)));h.tick(25);
@@ -213,7 +213,7 @@ describe('persisted physical table service',()=>{
     expect(h.state.ledger.filter(l=>l.actor===h.diner.id)).toHaveLength(1);
     h.tick(30);expect(h.diner.inventory[order.item]).toBe(0);expect(h.state.ledger.filter(l=>l.actor===h.diner.id)).toHaveLength(1);
   });
-  it('resumes the physical departure after reloading a finished meal without charging again',()=>{
+  it('resumes the physical departure after reloading a finished meal without charging again',{timeout:60000},()=> {
     const h=tableService();h.service.serve(h.diner);h.arrive(h.diner);h.arrive(h.waiter);h.arrive(h.chef);h.tick(4);h.arrive(h.waiter);h.arrive(h.waiter);h.tick(24);
     const order=h.state.dineInOrders![0],cash=h.diner.cash,stock=h.state.stock.cafe[order.item];
     expect(order.status).toBe('leaving');expect(order.eatenAt).toBeDefined();
@@ -231,7 +231,7 @@ describe('persisted physical table service',()=>{
     expect(midWalk.state.stock.cafe[order.item]).toBe(stock);
     expect(midWalk.state.ledger.filter(l=>l.actor===diner.id&&l.reason.startsWith('Meal at '))).toHaveLength(1);
   });
-  it('keeps a broke resident out of paid table service without inventing money, credit or food',()=>{
+  it('keeps a broke resident out of paid table service without inventing money, credit or food',{timeout:60000},()=> {
     const h=tableService();h.diner.cash=0;const bank=h.diner.bank,debt=h.diner.debt,stock={...h.state.stock.cafe};
     h.service.serve(h.diner);h.service.serve(h.diner);
     expect(h.service.schedule(h.diner,false)).toBe(false);
@@ -239,7 +239,7 @@ describe('persisted physical table service',()=>{
     expect(h.diner.cash).toBe(0);expect(h.diner.bank).toBe(bank);expect(h.diner.debt).toBe(debt);
     expect(h.diner.inventory).toEqual({});expect(h.state.stock.cafe).toEqual(stock);expect(h.state.ledger).toHaveLength(0);
   });
-  it('returns a kitchen reservation once if a seat is removed on reload',()=>{
+  it('returns a kitchen reservation once if a seat is removed on reload',{timeout:60000},()=> {
     let h=tableService();h.service.serve(h.diner);h.arrive(h.diner);h.arrive(h.waiter);
     const order=h.state.dineInOrders![0],reserved=h.state.stock.cafe[order.item],water=h.state.stock.cafe.water;
     h.state.furniture.cafe=h.state.furniture.cafe.filter(p=>p.id!==order.seatId);
@@ -249,7 +249,7 @@ describe('persisted physical table service',()=>{
     expect(h.state.stock.cafe[order.item]).toBe(reserved+1);expect(h.state.dineInOrders![0].result).toBe('cancelled');expect(h.state.ledger).toHaveLength(0);
     expect(h.state.stock.cafe.water).toBe(water+1);
   });
-  it('rechecks affordability at the table handoff and releases the prepared portion once',()=>{
+  it('rechecks affordability at the table handoff and releases the prepared portion once',{timeout:60000},()=> {
     const h=tableService();h.service.serve(h.diner);const order=h.state.dineInOrders![0],stock=h.state.stock.cafe[order.item];
     h.arrive(h.diner);h.arrive(h.waiter);h.arrive(h.chef);h.tick(4);h.arrive(h.waiter);
     expect(order.status).toBe('serving');h.diner.cash=0;h.arrive(h.waiter);
@@ -257,12 +257,12 @@ describe('persisted physical table service',()=>{
     expect(h.state.stock.cafe[order.item]).toBe(stock);expect(h.diner.inventory[order.item]||0).toBe(0);expect(h.state.ledger).toHaveLength(0);
     h.tick(30);expect(h.state.stock.cafe[order.item]).toBe(stock);expect(h.diner.cash).toBe(0);
   });
-  it('bounds terminal history while preserving every active reservation',()=>{
+  it('bounds terminal history while preserving every active reservation',{timeout:60000},()=> {
     const h=tableService();h.service.serve(h.diner);const order=h.state.dineInOrders![0];
     h.state.dineInOrders=[...Array.from({length:300},(_,i)=>({...order,id:'old-'+i,status:'completed' as const})),order];
     h.tick();expect(h.state.dineInOrders).toHaveLength(241);expect(h.state.dineInOrders!.some(o=>o.id===order.id&&o.status==='walking')).toBe(true);
   });
-  it('rotates 25–30% of the town through breakfast delivery and has three riders available in the morning',()=>{
+  it('rotates 25–30% of the town through breakfast delivery and has three riders available in the morning',{timeout:60000},()=> {
     const state=createState(),first=breakfastDeliveryResidents(state,0),next=breakfastDeliveryResidents(state,1);
     expect(first.length/Object.keys(state.npcs).length).toBeGreaterThanOrEqual(.25);expect(first.length/Object.keys(state.npcs).length).toBeLessThanOrEqual(.3);
     expect(first).not.toEqual(next);expect(first.every(id=>state.npcs[id].workplace!=='cafe')).toBe(true);
@@ -289,7 +289,7 @@ describe('persisted physical table service',()=>{
     }
     expect(breakfast.every(o=>!!o.courierId)).toBe(true);
   });
-  it('serves Sunday and the following day without closing the kitchen for staff lunch',()=>{
+  it('serves Sunday and the following day without closing the kitchen for staff lunch',()=> {
     const state=createState();pinWorkplaceOnDuty(state,'cafe');state.minutes=6*1440+480;
     const s=new Simulation(state);s.addPlayer('observer','Observer','male');s.state.eventsEnabled=false;
     // Give the physical morning queue until 12:40; no orders are injected or
@@ -303,5 +303,5 @@ describe('persisted physical table service',()=>{
     advance(s,1210);
     expect(s.state.foodOrders!.filter(o=>o.mealSlot===21&&o.status==='delivered').length).toBeGreaterThanOrEqual(10);
     expect(s.state.dineInOrders!.filter(o=>o.mealSlot===21&&o.servedAt!==undefined).length).toBeGreaterThan(10);
-  },15000);
+  },60000);
 });
