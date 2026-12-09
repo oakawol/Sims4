@@ -3,6 +3,7 @@ import { npcPurchaseFunds } from './joint-funds';
 import { RelationshipsService, socialEligibility, socialNight } from './relationships';
 import type { AcknowledgedCommand, Actor, AIProposal, Appointment, Command, CommandResult, CrimeMemory, Gender, Incident, Message, Notice, Point, Prop, Relationship, Role, Vehicle, WorldState } from './types';
 import { building, CAREERS, createState, ensureUnderworldFixtures, freshNeeds, FURNITURE_PRICES, migrateLayouts, migrateResidents, SHOP_ITEMS, STREET_PROPS, TOWN } from './world';
+import {heistDamageMultiplier,heistNightLootMultiplier} from './gang-apps';
 import { closestOnRoad, findPath, isOpen, isOpenHoldingCell, isRoadPoint, lineOfSight, standAt } from './pathfinding';
 import { ensureCommuterVehicles, isMealJourney } from './transport';
 import { assignedCompanyVehicle, canDriveVehicle, ensureCompanyVehicle, beginDeliveryTrip, deliveryVehicleProblem, journeyVehicle, requiresDeliveryVehicle, recordDeliveryDrive, purchaseVehicle, purchaseRestaurant, vehicleEconomyTick } from './vehicle-economy';
@@ -762,7 +763,7 @@ export class Simulation {
       if(this.state.npcs[a.id])for(const other of Object.values(this.state.npcs)){if(other.id<=a.id||other.zone!==a.zone||distance(a,other)>4)continue;const r=this.relation(a,other.id),s=this.relation(other,a.id);r.trust=clamp(r.trust+.3);s.trust=clamp(s.trust+.3);a.needs.social=clamp(a.needs.social+2);other.needs.social=clamp(other.needs.social+2);if(['married','dating','family','siblings'].includes(r.status)){r.affection=clamp(r.affection+.15);s.affection=clamp(s.affection+.15);}}
     }
     if(this.state.lastEventDay<day){
-      this.state.lastEventDay=day;for(const [id,stock]of Object.entries(this.state.stock)){for(const key of Object.keys(stock)){if(key!=='cash')stock[key]=Math.min(stock[key]+(key==='pistol'?1:20),key==='pistol'?4:id==='cafe'&&key==='water'?Math.max(120,Object.keys(this.state.npcs).length*6):120);}}
+      this.state.lastEventDay=day;for(const [id,stock]of Object.entries(this.state.stock)){for(const key of Object.keys(stock)){if(key!=='cash')stock[key]=Math.min(stock[key]+(['pistol','revolver','shotgun','rifle','smg','riot_shield','kevlar_vest','night_goggles'].includes(key)?1:key==='smoke_grenade'?4:20),['pistol','revolver','shotgun','rifle','smg','riot_shield','kevlar_vest','night_goggles'].includes(key)?6:key==='smoke_grenade'?24:id==='cafe'&&key==='water'?Math.max(120,Object.keys(this.state.npcs).length*6):120);}}
       this.news('Morning supply deliveries arrive','Food, medicine and shop supplies have been replenished through the town delivery network.');
       const courier=this.state.npcs.deepak;if(courier&&courier.needs.health>20)this.setGoal(courier,'grocer',{x:16,y:11},'Delivering fresh shop supplies');
       if(this.state.eventsEnabled&&day%3===0)this.proposeEvent({kind:day%2?'fire':'injury',buildingId:day%2?'utility':'garage',targetId:'rohan'});
@@ -973,7 +974,7 @@ export class Simulation {
     if(!staff&&!playerStaff&&p.zone!=='hospital')return 'The shop is currently closed or staff are still arriving. Check their working hours.';
     const stock=this.state.stock[p.zone];if(!stock||stock[item]<quantity)return 'Not enough stock. Fresh deliveries arrive each morning.';
     const price=product.price*quantity;if(p.cash<price)return 'Not enough cash. Withdraw money at the bank or complete a work task.';
-    stock[item]-=quantity;this.transaction(p,-price,`Purchased ${quantity} ${product.name}`);p.inventory[item]=(p.inventory[item]||0)+quantity*(item==='groceries'?4:1);
+    stock[item]-=quantity;this.transaction(p,-price,`Purchased ${quantity} ${product.name}`,undefined,p.zone);p.inventory[item]=(p.inventory[item]||0)+quantity*(item==='groceries'?4:1);
     if(staff){this.transaction(staff,price*.1,'Customer sale','commission');staff.activity='Serving '+p.name;this.remember(staff,p.id,`Served them ${product.name}.`);}
     return `Bought ${quantity} ${product.name} for ₹${price}. ${product.hunger?'Use Eat to enjoy it.':''}`;
   }
@@ -1076,7 +1077,7 @@ export class Simulation {
     // The police and civilian witness pool is the saved resident roster only;
     // connected players and temporary visitors cannot create a police report.
     const witnesses=Object.values(this.state.npcs).filter(n=>n.id!==p.id&&this.visible(n,p));
-    const police=witnesses.filter(n=>this.capableOfficer(n));const identified=police.length>0,localBurglary=kind.startsWith('burglary');
+    const police=witnesses.filter(n=>this.capableOfficer(n));let identified=police.length>0;if(identified&&p.inventory?.smoke_grenade){p.inventory.smoke_grenade--;identified=false;this.news('Smoke grenade escape',p.name+' vanished in smoke before police could identify them.',p.id);}const localBurglary=kind.startsWith('burglary');
     for(const n of witnesses){this.remember(n,p.id,`I personally saw them commit ${kind}.`);this.relation(n,p.id).trust=clamp(this.relation(n,p.id).trust-25);}
     const severity=this.crimeSeverity(kind);
     if(identified){p.wanted=clamp(p.wanted+severity,1,5);this.news(`${p.name} wanted after ${kind}`,`Police personally witnessed ${p.name} near ${p.zone==='town'?'the street':building(p.zone)?.name}. Patrols are pursuing the suspect.`,p.id);}
@@ -1164,13 +1165,13 @@ export class Simulation {
     }
     if(kind==='atm'){
       if(p.zone!=='bank'&&(p.zone!=='town'||Math.min(distance(p,building('bank')!.door),distance(p,STREET_PROPS[0]))>4))return 'Move to the bank ATM.';
-      const stock=this.state.stock.bank,amount=Math.min(350,stock.cash??2500);if(amount<=0)return 'The ATM is empty. Wait for a cash delivery.';stock.cash=(stock.cash??2500)-amount;p.lastCrime=this.state.minutes;this.transaction(p,amount,'ATM robbery');this.recordCrime(p,'atm robbery');return `Took ₹${amount}. The ATM alarm triggered an investigation.`;
+      const stock=this.state.stock.bank,amount=Math.min(stock.cash??2500,Math.round(350*heistNightLootMultiplier(p.inventory,this.state.minutes)));if(amount<=0)return 'The ATM is empty. Wait for a cash delivery.';stock.cash=(stock.cash??2500)-amount;p.lastCrime=this.state.minutes;this.transaction(p,amount,'ATM robbery');this.recordCrime(p,'atm robbery');return `Took ₹${amount}. The ATM alarm triggered an investigation.`;
     }
     if(kind==='robbery'||kind==='home'||kind==='shop'){
        if(target){if(target.zone!==p.zone||distance(target,p)>2.8)return 'Move close to the person.';if(this.state.players[target.id]&&!this.state.pvp)return 'Player-target theft is disabled.';const amount=Math.min(target.cash,200);if(amount<=0)return 'They have no cash.';target.cash-=amount;this.transaction(p,amount,'Mugging');p.lastCrime=this.state.minutes;const seen=this.recordCrime(p,'robbery',target.id);this.remember(target,p.id,'They robbed me.');this.relation(target,p.id).trust=0;return `Stole ₹${Math.round(amount)} from ${target.name}. ${seen?'Police witnessed it and are pursuing you.':'Your identity is not known to police.'}`;}
       if(!b||['landmark','playerhome'].includes(b.kind)||p.zone===p.home)return 'Enter another home or a shop to attempt a robbery.';
       if(isNight(this.state.minutes))return this.underworld.command(p,{type:'searchLoot'});
-       const stash=this.state.stock[b.id];const amount=Math.min(500,stash?.cash??350);if(amount<=0)return 'There is no cash left here.';p.lastCrime=this.state.minutes;if(stash)stash.cash=(stash.cash??350)-amount;this.transaction(p,amount,'Robbery at '+b.name);const seen=this.recordCrime(p,'robbery');return `Stole ₹${amount} from ${b.name}. ${seen?'Police witnessed it and are pursuing you.':'Nearby witnesses may distrust you; police need direct sight to identify you.'}`;
+       const stash=this.state.stock[b.id];const amount=Math.min(stash?.cash??350,Math.round(500*heistNightLootMultiplier(p.inventory,this.state.minutes)));if(amount<=0)return 'There is no cash left here.';p.lastCrime=this.state.minutes;if(stash)stash.cash=(stash.cash??350)-amount;this.transaction(p,amount,'Robbery at '+b.name);const seen=this.recordCrime(p,'robbery');return `Stole ₹${amount} from ${b.name}. ${seen?'Police witnessed it and are pursuing you.':'Nearby witnesses may distrust you; police need direct sight to identify you.'}`;
     }
     return 'Choose robbery, ATM robbery, assault, vehicle theft or arson.';
   }
@@ -1197,7 +1198,7 @@ export class Simulation {
     calls.push({id:uid('call'),callerId:caller.id,service,actorId:service==='ambulance'?target.id:undefined,zone:target.zone,point:{x:target.x,y:target.y},at:this.state.minutes,status:'queued',incidentId:incident.id,severity:100-target.needs.health});
     return `${service==='police'?'Police':'Ambulance'} queued for dispatch.`;
   }
-  private injure(a:Actor,damage:number,reason:string){
+  private injure(a:Actor,damage:number,reason:string){damage=Math.round(damage*heistDamageMultiplier(a.inventory));
     a.needs.health=clamp(a.needs.health-damage);
     if(a.hospitalUntil>this.state.minutes||a.jailUntil>this.state.minutes)return;
     if(a.needs.health>25&&damage<=0&&a.needs.health>=80)return;
