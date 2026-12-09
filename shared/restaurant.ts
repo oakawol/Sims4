@@ -780,7 +780,7 @@ export class RestaurantService {
     const customer = this.actor(order.customerId), courier = this.actor(order.courierId || '');
     if (customer) { this.hooks.transaction(customer, order.total, 'Restaurant delivery refund'); this.recordFoodSpend(customer,-order.total,order.createdAt); }
     for(const line of foodOrderLines(order))this.state.stock[RESTAURANT_ID][line.item]+=line.quantity;
-    if (courier) { if (!this.recovering(courier)) this.hooks.stop(courier.id); delete courier.deliveryTrip; delete courier.deliveryVehicleId; this.returnScooter(courier); }
+    if (courier&&!this.state.foodOrders.some(other=>other.id!==order.id&&other.courierId===courier.id&&['preparing','delivering'].includes(other.status))) { if (!this.recovering(courier)) this.hooks.stop(courier.id); delete courier.deliveryTrip; delete courier.deliveryVehicleId; this.returnScooter(courier); }
     this.setFoodStatus(order,'cancelled'); order.updatedAt = this.state.minutes;
     this.hooks.say(order.customerId, reason + ' Your order was refunded.');
   }
@@ -835,7 +835,10 @@ export class RestaurantService {
     }
     this.tickDining();
     this.tickScooterReturns();
-    for (const order of this.activeOrders().food) {
+    const activeFood=this.activeOrders().food;
+    const queuedFood=activeFood.filter(o=>o.status==='queued'&&!o.courierId);
+    const dispatchWave=shouldDispatchDelivery(queuedFood.length,queuedFood.length?now-Math.min(...queuedFood.map(o=>o.createdAt)):0);
+    for (const order of activeFood) {
       if (!activeOrder(order)) continue;
       const customer = this.actor(order.customerId);
       if (!customer) { this.cancel(order, 'The recipient is unavailable.'); continue; }
@@ -853,12 +856,15 @@ export class RestaurantService {
         this.hooks.stop(courier.id); delete courier.deliveryTrip; delete courier.deliveryVehicleId;this.returnScooter(courier);delete order.courierId; this.setFoodStatus(order,'queued'); courier = undefined;
       }
       if (!courier) {
-        const candidates=this.roster().couriers.filter(a=>!a.deliveryReturn&&this.fitCourier(a)&&!this.manages(a.id)).map(a=>({a,eta:now+8+this.collectionMinutes(a)+(order.deliveryDistance||30)*.45})).filter(c=>c.eta<(shiftAt(c.a,now)?.end??now)&&(!order.address||c.eta<order.address.availableUntil)).sort((a,b)=>a.eta-b.eta);
+        const batchLoad=new Map<string,typeof activeFood>();
+        for(const other of activeFood)if(other.id!==order.id&&other.courierId&&['preparing','delivering'].includes(other.status)){const load=batchLoad.get(other.courierId)||[];load.push(other);batchLoad.set(other.courierId,load);}
+        const candidates=this.roster().couriers.filter(a=>!a.deliveryReturn&&this.fitCourier(a)&&(!this.manages(a.id)||((batchLoad.get(a.id)?.length||0)<2&&batchLoad.get(a.id)?.every(o=>o.status==='preparing')))).map(a=>{const load=batchLoad.get(a.id)||[];const first=load[0];const eta=first?Math.max(now+8,(first.eta||now+8)+Math.ceil(distance(first.address?.point||first.destination||{x:0,y:0},order.address?.point||order.destination||{x:0,y:0})*.45)+2):now+8+this.collectionMinutes(a)+(order.deliveryDistance||30)*.45;const sameDestination=!!first&&(first.address?.zone||first.destinationZone)===(order.address?.zone||order.destinationZone)&&distance(first.address?.point||first.destination||{x:0,y:0},order.address?.point||order.destination||{x:0,y:0})<=2.4;return {a,eta,load:load.length,sameDestination};}).filter(c=>(dispatchWave||customer.id in this.state.players||c.load>0)&&c.eta<(shiftAt(c.a,now)?.end??now)&&(!order.address||c.eta<order.address.availableUntil)).sort((a,b)=>Number(b.sameDestination)-Number(a.sameDestination)||a.load-b.load||a.eta-b.eta);
         courier=candidates[0]?.a;
         if (!courier) continue;
         order.eta=candidates[0].eta;
-        order.courierId = courier.id; this.setFoodStatus(order,'preparing'); order.updatedAt = now;
+        order.courierId = courier.id; if(candidates[0].load>0&&order.deliveryFee){const fee=order.deliveryFee;order.deliveryFee=0;order.total-=fee;this.hooks.transaction(customer,fee,'Batched delivery fee credit');this.hooks.recordFoodSpend?.(customer,-fee);} this.setFoodStatus(order,'preparing'); order.updatedAt = now;
       }
+      const batchLead=!activeFood.some(other=>other.id!==order.id&&other.courierId===order.courierId&&['preparing','delivering'].includes(other.status)&&(other.createdAt<order.createdAt||(other.createdAt===order.createdAt&&other.id<order.id)));
       if (order.status === 'preparing') {
         const pickup = this.pickup();
         const vehicle = assignedCompanyVehicle(this.state,courier);
@@ -870,15 +876,15 @@ export class RestaurantService {
           continue;
         }
         this.hooks.goal(courier, RESTAURANT_ID, pickup, 'Collecting a restaurant meal delivery');
-        if (courier.zone !== RESTAURANT_ID || distance(courier, pickup) > 1.5 || !this.vendor() || now < order.createdAt + 4) continue;
-        if (beginDeliveryTrip(this.state,courier)) continue;
-        this.setFoodStatus(order,'delivering'); order.updatedAt = now; order.eta = now + Math.max(5,(order.deliveryDistance||30)*.45);
+        const batchMate=activeFood.find(other=>other.id!==order.id&&other.courierId===order.courierId&&other.status==='preparing'); if (courier.zone !== RESTAURANT_ID || distance(courier, pickup) > 1.5 || !this.vendor() || now < order.createdAt + 4 || (batchLead&&batchMate&&now<batchMate.createdAt+4&&batchMate.createdAt-order.createdAt<=6)) continue;
+        if ((batchLead||!courier.deliveryTrip)&&beginDeliveryTrip(this.state,courier)) continue;
+        this.setFoodStatus(order,'delivering'); order.updatedAt = now; if(batchLead)order.eta = now + Math.max(5,(order.deliveryDistance||30)*.45);
         delete order.routedAt;
       }
       if (order.status === 'delivering') {
         // A walking recipient pauses for the rider to park and hand over the meal.
         // A moving patrol otherwise keeps changing the destination during every manoeuvre.
-        if (customer.id in this.state.npcs && !customer.vehicle && courier.zone === customer.zone && distance(courier,customer) < 8
+        if (batchLead && customer.id in this.state.npcs && !customer.vehicle && courier.zone === customer.zone && distance(courier,customer) < 8
           && !this.state.incidents.some(i => !['resolved','treated','extinguished','complete'].includes(i.status)
             && (i.responderId === customer.id || i.actorId === customer.id || i.suspectId === customer.id))) {
           this.hooks.stop(customer.id);delete customer.target;delete customer.targetZone;
@@ -890,14 +896,14 @@ export class RestaurantService {
         if (!courier.vehicle && courier.zone === customer.zone && distance(courier, customer) < 2.4 && lineOfSight(customer.zone,courier,customer,this.hooks.props(customer.zone)) && !deliveryVehicleProblem(this.state,courier,deliveryDestination)) {
           for(const line of foodOrderLines(order))customer.inventory[line.item]=(customer.inventory[line.item]||0)+line.quantity;
           this.setFoodStatus(order,'delivered'); order.updatedAt = now; order.eta = now;
-          this.hooks.stop(courier.id); delete courier.deliveryTrip; delete courier.deliveryVehicleId; this.hooks.transaction(courier, 7, 'Restaurant delivery completed','tip');this.returnScooter(courier);
+        const batchRemaining=activeFood.some(other=>other.id!==order.id&&other.courierId===courier.id&&['preparing','delivering'].includes(other.status)); if(!batchRemaining){this.hooks.stop(courier.id); delete courier.deliveryTrip; delete courier.deliveryVehicleId;} this.hooks.transaction(courier, 7, 'Restaurant delivery completed', 'tip'); if(!batchRemaining)this.returnScooter(courier);
           if (customer.id in this.state.npcs) {
             for(const line of foodOrderLines(order))for(let portion=0;portion<line.quantity;portion++)this.hooks.eat(customer,line.item);
             if (order.mealSlot !== undefined) customer.lastMeal = order.mealSlot;
             customer.diningUntil = now + 8;
           }
           this.hooks.say(customer.id, `${foodOrderLines(order).map(line=>`${FOOD_MENU.find(m=>m.id===line.item)?.name||line.item}${line.quantity>1?` ×${line.quantity}`:''}`).join(', ')} delivered! Find it in your food inventory.`);
-        } else if (order.routedAt === undefined || now - order.routedAt >= 4 || order.destinationZone !== customer.zone) {
+        } else if (!batchLead) { /* Batched order rides along; lead order drives courier. */ } else if (order.routedAt === undefined || now - order.routedAt >= 4 || order.destinationZone !== customer.zone) {
           order.destinationZone = order.address?.zone||customer.zone; order.destination = order.address?.point||{ x: customer.x, y: customer.y }; order.routedAt = now;
           if(order.address?.kind==='work'&&courier.zone===customer.zone&&distance(courier,order.destination)<5)this.hooks.goal(customer,order.address.zone,order.address.point,'Meeting food delivery rider');
           this.hooks.goal(courier, order.destinationZone, order.destination, 'Delivering a restaurant meal');

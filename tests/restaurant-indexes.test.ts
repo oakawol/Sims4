@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { FOOD_MENU, RestaurantService, restaurantSeatPoint } from '../shared/restaurant';
 import type { Actor, DineInOrder, Point } from '../shared/types';
 import { createState } from '../shared/world';
+import { ensureCompanyVehicle } from '../shared/vehicle-economy';
 
 function restaurant() {
   const state = createState(), template = structuredClone(state.npcs.rahul);
   state.minutes = 500;
-  state.npcs = { sunita:state.npcs.sunita,priya:state.npcs.priya,food_courier:state.npcs.food_courier };
+  state.npcs = { sunita:state.npcs.sunita,priya:state.npcs.priya,food_courier:state.npcs.food_courier }; ensureCompanyVehicle(state,state.npcs.food_courier); state.npcs.food_courier.shift=[0,1440]; state.npcs.food_courier.npcRoster=Array(7).fill([0,1440]); state.npcs.food_courier.health=100;
   for (const worker of Object.values(state.npcs)) {
     Object.assign(worker,{zone:'cafe',x:23,y:8,hospitalUntil:0,jailUntil:0});
     for (const key of Object.keys(worker.needs) as (keyof Actor['needs'])[]) worker.needs[key] = 100;
@@ -68,21 +69,32 @@ describe('restaurant assignment and receipt indexes',()=>{
     h.tick(); expect(ready.waiterId).toBe('sunita'); expect(waiting.waiterId).toBeUndefined();
   });
 
-  it('reserves a courier once, preserves a paused delivery, and recognizes a cancelled receipt immediately',()=>{
+  it('batches two orders onto one courier, preserves a paused delivery, and recognizes a cancelled receipt immediately',()=>{
     const h = restaurant(), first = h.player('first',0), second = h.player('second',1), courier = h.state.npcs.food_courier;
     expect(h.service.order(first,'poha')).toContain('Order placed');
     expect(h.service.order(second,'poha')).toContain('Order placed');
     h.tick();
     const [one,two] = h.state.foodOrders!;
-    expect(one.courierId).toBe(courier.id); expect(two.courierId).toBeUndefined();
+    expect(one.courierId).toBe(courier.id); expect(two.courierId).toBe(courier.id); expect(two.deliveryFee).toBe(0); expect(h.state.ledger.filter(row=>row.reason==='Batched delivery fee credit')).toHaveLength(1);
     courier.urgentNeed = {kind:'water',startedAt:h.state.minutes}; courier.needs.water = 10;
     const expiry = one.expiresAt; h.tick(3);
-    expect(one.courierId).toBe(courier.id); expect(one.expiresAt).toBe(expiry+3); expect(two.courierId).toBeUndefined();
+    expect(one.courierId).toBe(courier.id); expect(one.expiresAt).toBe(expiry+3); expect(two.courierId).toBe(courier.id);
     delete courier.urgentNeed; courier.needs.water = 100; one.expiresAt = h.state.minutes-1; h.tick();
     expect(one.status).toBe('cancelled'); expect(h.service.hasPending(first.id)).toBe(false);
     expect(h.service.hasPending(second.id)).toBe(true);
     expect(h.state.ledger.filter(row=>row.reason==='Restaurant delivery refund')).toHaveLength(1);
   });
+  it('holds NPC orders for a dispatch wave, then batches them onto one courier', () => {
+    const h = restaurant();
+    h.state.minutes=720; h.state.npcs.sunita.cash=1000; h.state.npcs.priya.cash=1000; h.state.npcs.sunita.zone=h.state.npcs.sunita.home; h.state.npcs.priya.zone=h.state.npcs.priya.home; h.state.npcs.sunita.needs.hunger=80; h.state.npcs.priya.needs.hunger=80;
+    expect(h.service.order(h.state.npcs.sunita, 'thali')).toContain('Order placed');
+    expect(h.service.order(h.state.npcs.priya, 'thali')).toContain('Order placed'); const [one,two]=h.state.foodOrders!;
+    h.service.tick(1);
+    expect(one.courierId).toBeUndefined(); expect(two.courierId).toBeUndefined();
+    h.state.minutes += 15; h.service.tick(1);
+    expect(one.courierId).toBe('food_courier'); expect(two.courierId).toBe('food_courier');
+  });
+
 
   it('keeps a player chair reserved after eating and frees it immediately on leaving',()=>{
     const h = restaurant(), meal = h.order('first',0), first = h.state.players.first, other = h.player('other',0);
