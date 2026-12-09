@@ -1,4 +1,6 @@
 import type { Actor, WorldState, Vehicle } from './types';
+import { building } from './world';
+import { chooseParkingSpot, chooseRoadsideStop } from './parking';
 
 /** NPCs refuel before fuel falls below 30%. */
 export const FUEL_LOW_PERCENT = 30;
@@ -57,14 +59,14 @@ export function vehicleServiceGoal(vehicle: Vehicle): string | undefined {
 export const BIKE_PRICE = 8000;
 export const CAR_PRICE = 60000;
 /** Save from wages: no vehicle -> bike, bike -> car, keeping a living-cost buffer. */
-export function maybeBuyVehicle(actor: Actor, vehicles: Vehicle[]): Vehicle | undefined {
+export function maybeBuyVehicle(actor: Actor, vehicles: Vehicle[], state?: WorldState): Vehicle | undefined {
   const owned = vehicles.filter(v => v.ownerId === actor.id);
   const kind = owned.length === 0 ? 'bike' : owned.some(v => v.kind === 'bike') && !owned.some(v => v.kind === 'car') ? 'car' : undefined;
   if (!kind) return undefined;
   const price = kind === 'bike' ? BIKE_PRICE : CAR_PRICE;
   if (actor.cash < price + 2000) return undefined;
   actor.cash -= price;
-  const vehicle: Vehicle = { id: `owned-${actor.id}-${kind}`, kind, name: `${actor.name} ${kind}`, x: actor.x, y: actor.y, zone: actor.zone, color: 0x3366cc, facing: 'right', fuel: 100, health: 100, ownerId: actor.id, occupants: [] };
+  const home = building(actor.home)?.door ?? { x: actor.x, y: actor.y }; const spot = state ? (chooseParkingSpot(state, actor.home, 'dealership') ?? chooseRoadsideStop(state, actor.home, 'dealership')) : undefined; const vehicle: Vehicle = { id: `owned-${actor.id}-${kind}`, kind, name: `${actor.name} ${kind}`, x: spot?.x ?? home.x, y: spot?.y ?? home.y, zone: 'town', color: 0x3366cc, facing: spot?.facing ?? 'down', fuel: 100, health: 100, ownerId: actor.id, occupants: [] };
   vehicles.push(vehicle); return vehicle;
 }
 
