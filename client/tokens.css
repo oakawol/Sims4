@@ -1,0 +1,5 @@
+:root{--ink:#f8fafc;--ink-dim:#cbd5e1;--panel:rgba(15,23,42,.92);--card:rgba(255,255,255,.10);--line:rgba(255,255,255,.25);--accent:#f59e0b;--radius:16px;--tap:44px}
+.app-page{color:var(--ink)}
+.app-page h2,.app-page h3{color:#fff}
+.app-page .card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin:12px 0}
+.app-page button,.phone button{min-height:var(--tap);border-radius:12px}

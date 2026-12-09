@@ -1,3 +1,4 @@
+import './tokens.css';
 import Phaser from 'phaser';
 import './fonts.css';
 import './style.css';
@@ -32,6 +33,7 @@ async function connect(mode: 'create' | 'join' | 'resume', data: Record<string, 
   connection?.destroy();
   const api = new Connection(session);
   connection=api;
+  const lo=document.createElement('div');lo.id='town-loading';lo.textContent='Connecting to Indore Life...';lo.style.cssText='position:fixed;inset:0;display:grid;place-items:center;background:#17251b;color:#fff;font:600 20px system-ui;z-index:9999';document.body.append(lo);const lt=setInterval(()=>{if((api as any).state){lo.remove();clearInterval(lt);}},200);
   gameUI = new GameUI(api);
   game = new Phaser.Game({
     type: Phaser.WEBGL, parent: 'game', backgroundColor: '#607f54', pixelArt: true, antialias: false,
@@ -46,5 +48,4 @@ async function connect(mode: 'create' | 'join' | 'resume', data: Record<string, 
 mountStartup(connect);
 window.addEventListener('beforeunload', () => { gameUI?.destroy(); connection?.destroy(); gameAudio.destroy(); game?.destroy(true); });
 
-window.addEventListener('keydown',e=>{if((e.key==='e'||e.key==='E')&&!e.repeat){const b=document.querySelector('#context-action') as HTMLButtonElement|null;if(b&&b.offsetParent!==null)b.click()}});
 document.addEventListener('click',e=>{const b=(e.target as HTMLElement).closest('[data-aid-apply]');if(b){localStorage.setItem('aidApplied','1');b.textContent='Applied - support active'}});

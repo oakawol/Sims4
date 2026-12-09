@@ -262,7 +262,7 @@ export class GameUI {
       $('#context-shop')!.hidden = !prop || !['counter', 'shelf'].includes(prop.kind) || !this.state?.stock[this.player?.zone || ''];
     }) as EventListener,options);
     window.addEventListener('select-npc', ((e: CustomEvent) => { this.selectPerson(typeof e.detail === 'string' ? e.detail : e.detail?.id || ''); }) as EventListener,options);
-    window.addEventListener('toggle-phone', () => this.togglePhone(),options);
+    window.addEventListener('toggle-phone', () => this.phoneOpen?this.togglePhone(false):(this.app='home',this.togglePhone(true)),options);
     window.addEventListener('open-underworld', () => this.navigate('underworld'),options);
     window.addEventListener('open-gang', () => this.navigate('underworld'),options);
     window.addEventListener('open-tailor', () => this.navigate('tailor'),options);
