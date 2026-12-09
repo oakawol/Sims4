@@ -51,7 +51,7 @@ export function vehicleTexture(scene: Phaser.Scene, vehicle: Pick<Vehicle, 'kind
     r(x, rear, 4, 2, '#d0614f'); r(x + w - 4, rear, 4, 2, '#d0614f');
   };
   r(5, 40, 22, 5, '#15272c33');
-  if (kind === 'scooter' || kind === 'motorcycle') {
+  if (kind === 'bus') { ctx.clearRect(0, 0, 32, 48); r(3, 2, 26, 44, color); r(5, 4, 22, 7, '#bfe8ef'); r(5, 14, 4, 18, '#bfe8ef'); r(23, 14, 4, 18, '#bfe8ef'); r(12, 14, 8, 18, dark); r(5, 36, 22, 5, '#fff0ac'); r(1, 8, 3, 10, tire); r(28, 8, 3, 10, tire); r(1, 34, 3, 10, tire); r(28, 34, 3, 10, tire); } else if (kind === 'scooter' || kind === 'motorcycle') {
     ctx.clearRect(0, 0, 32, 48);
     r(13, 2, 6, 13, tire); r(13, 33, 6, 13, tire);
     r(14, 3, 2, 10, steel); r(14, 35, 2, 9, steel);
