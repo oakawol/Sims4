@@ -63,7 +63,7 @@ export class Simulation {
   private vehiclePositions=new Map<string,Point>();
   private collisionCooldowns=new Map<string,number>();
   private brainTime=0;
-  private economyTime=0;
+  private economyTime=0;private lastEconomyDay=-1;
   private pendingAffection=new Map<string,{from:string;to:string;action:string;until:number}>();
   private failedRoutes=new Map<string,{key:string;until:number}>();
   private conversationHolds=new Map<string,Map<symbol,{playerId:string;until:number;activity:string}>>();
@@ -318,7 +318,7 @@ export class Simulation {
       if(this.state.npcs[a.id])this.npcIncome(a,gm);
     }
     this.brainTime+=gm;if(this.brainTime>=2){this.brainTime=0;for(const n of Object.values(this.state.npcs))this.think(n as RichActor);this.appointments();}
-    this.economyTime+=gm;if(this.economyTime>=15){this.economyTime=0;this.economy();}
+    this.economyTime+=gm;const _ed=Math.floor(this.state.minutes/1440);if(_ed!==this.lastEconomyDay){this.lastEconomyDay=_ed;this.economyTime=15;}if(this.economyTime>=15){this.economyTime=0;this.economy();}
     this.relationships.tick();
     this.restaurant.tick(gm);
     this.taxis.tick(gm); if(!this.state.townLife)this.state.townLife={animals:createAnimals()}; const _d=Math.floor(this.state.minutes/1440); this.state.townLife.weather=weatherForDay(_d); this.state.townLife.event=townEventForDay(_d); tickAnimals(this.state.townLife.animals,1); this.state.townLife.news=townNews(_d,[]); if(!this.state.communityAid)this.state.communityAid=createCommunityAid(); if(this.state.townLife.civic==null){const ids=Object.keys(this.state.npcs);this.state.townLife.civic={buildings:[{id:'community_aid',beds:12,toilets:4},{id:'bijli_vibhag'},{id:'venue'},{id:'mandir'},{id:'masjid'}],staff:ids,fund:this.state.communityAid.balance,housing:'community_aid',services:{electricity:'bijli_vibhag',recharge:[149,299,499],venue:'every 4 days',illness:'doctor and hospital',potholes:'road crew repair',cleaning:'daily safai round',prayer:'aarti and namaz',night:'police whistle and dogs'}};}
@@ -756,6 +756,7 @@ export class Simulation {
       }
       settleRent(this.state,a,this.employmentHooks());
       if(a.debtDay!==day){a.debtDay=day;if((a.debt||0)>0)a.debt=Math.round(a.debt!*1.012);}
+      if(this.state.npcs[a.id]===a&&a.lastSupportDay!==day&&(a.job==='Unemployed'||a.gangResident)){const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());const paid=payUnemployedSupport(aid,day,a);if(paid>0){a.lastSupportDay=day;this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:paid,reason:'Daily unemployment support'});}}
 
       if(this.state.npcs[a.id])for(const other of Object.values(this.state.npcs)){if(other.id<=a.id||other.zone!==a.zone||distance(a,other)>4)continue;const r=this.relation(a,other.id),s=this.relation(other,a.id);r.trust=clamp(r.trust+.3);s.trust=clamp(s.trust+.3);a.needs.social=clamp(a.needs.social+2);other.needs.social=clamp(other.needs.social+2);if(['married','dating','family','siblings'].includes(r.status)){r.affection=clamp(r.affection+.15);s.affection=clamp(s.affection+.15);}}
     }
