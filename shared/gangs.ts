@@ -6,6 +6,7 @@ import { onShift, propDistance } from './work';
 import { lineOfSight, standAt } from './pathfinding';
 import { syncWorkOutfit } from './clothing';
 import { settleGangDay } from './gang-economy';
+import { planHeist } from './gang-heist';
 
 export const GANG_JOBS = {
   lab:{name:'Lab work',pay:300,limit:2,minutes:20},
@@ -281,7 +282,7 @@ export class GangService {
   tick(minutes:number):void {
     if(minutes<=0||this.state.speed<=0)return;
     const gangs=ensureGangState(this.state),night=gangNightId(this.state.minutes);
-    for(const faction of Object.values(gangs.factions))if(faction.night!==night){faction.night=night;} const day=Math.floor(this.state.minutes/1440);for(const [gid,faction] of Object.entries(gangs.factions)){const members=this.actors().filter(a=>a.gangResident?.gang===gid);const buyers=this.actors().filter(a=>!a.gangResident&&!a.online&&a.cash>=600).sort((x,y)=>((x.id.length+day)%9)-((y.id.length+day)%9)).slice(0,20);settleGangDay(gid,faction as any,members,buyers,day,(a,amt,r)=>this.hooks.transaction(a,amt,r));}
+    for(const faction of Object.values(gangs.factions))if(faction.night!==night){faction.night=night;} const day=Math.floor(this.state.minutes/1440);for(const [gid,faction] of Object.entries(gangs.factions)){const members=this.actors().filter(a=>a.gangResident?.gang===gid);const buyers=this.actors().filter(a=>!a.gangResident&&!a.online&&a.cash>=600).sort((x,y)=>((x.id.length+day)%9)-((y.id.length+day)%9)).slice(0,20);settleGangDay(gid,faction as any,members,buyers,day,(a,amt,r)=>this.hooks.transaction(a,amt,r));const aid=(this.state as any).communityAid;const heist=aid?planHeist(gid,day,aid.balance??0):undefined;if(heist&&(faction as any).lastHeistDay!==day){(faction as any).lastHeistDay=day;(faction as any).lastHeist=heist;if(heist.gangWins){aid.balance-=heist.loot;faction.budget+=heist.loot;}else{for(const m of members){const fine=Math.min(heist.finePerMember,Math.max(0,m.cash));if(fine>0)this.hooks.transaction(m,-fine,'Heist fine');aid.balance+=fine;m.jailUntil=this.state.minutes+1440;}}}}
     for(const actor of this.actors()){
       this.expireIntroductions(actor);
       // A crew order reserves the same wage and nightly allowance as a player

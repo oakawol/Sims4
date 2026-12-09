@@ -1,0 +1,3 @@
+import {describe,it,expect} from 'vitest';
+import {planHeist} from '../shared/gang-heist';
+describe('heist',()=>{it('weekly staggered, surplus capped',()=>{expect(planHeist('malwa',4,100000)).toBeUndefined();const p=planHeist('malwa',3,100000)!;expect(p.loot).toBeLessThanOrEqual(12000);expect(planHeist('sarafa',7,10000)).toBeUndefined();});it('police count matches outcome',()=>{for(let d=3;d<200;d+=8){const p=planHeist('malwa',d,100000)!;if(p.gangWins)expect(p.policeCount).toBeLessThanOrEqual(3);else expect(p.policeCount).toBe(20);}});it('roughly 50-50',()=>{let wins=0,n=0;for(let d=3;d<803;d+=8){n++;if(planHeist('malwa',d,100000)!.gangWins)wins++;}expect(wins/n).toBeGreaterThan(0.35);expect(wins/n).toBeLessThan(0.65);});});
