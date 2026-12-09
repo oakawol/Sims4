@@ -65,7 +65,8 @@ export function ensureLifeExpansion(state:WorldState):void {
   state.npcs[id]=actor;
  };
  for(let i=0;i<10;i++)add(`delivery_rider_${i+1}`,'Food delivery rider','home_market',i);
- for(let i=0;i<18;i++)add(`police_officer_${i+1}`,'Police officer','home_police',i);
+ for(const [id,job,home,workplace,salary] of [['civic_mayor','Mayor','home_market','office',1800],['civic_safai_1','Safai Karmachari','home_market','cleaner',600],['civic_safai_2','Safai Karmachari','home_craft','cleaner',600],['civic_road_1','Road Repair Worker','home_craft','workshop',650],['civic_road_2','Road Repair Worker','home_market','workshop',650],['civic_bijli_1','Bijli Lineman','home_medical','utility',750],['civic_clerk_1','Bill Clerk','home_market','office',650]] as const){add(id,job,home,20);const a=state.npcs[id];if(a){a.workplace=workplace;a.salary=salary;}}
+  for(let i=0;i<11;i++)add(`police_officer_${i+1}`,'Police officer','home_police',i);
  for(let i=0;i<10;i++)add(`paramedic_${i+1}`,'Paramedic','home_medical',i);
  for(const gang of ['malwa','sarafa'] as const)for(let i=0;i<2;i++)add(`${gang}_enforcer${i+3}`,'Gang enforcer',`gang_${gang}`,i,gang);
  for(let i=0;i<2;i++)add(`freelancer_${i+1}`,'Unemployed','home_craft',i);

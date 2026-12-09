@@ -87,7 +87,7 @@ export function applyNpcRosters(state: WorldState): boolean {
   const balanced=(actors:Actor[],starts:number[])=>actors.forEach((a,index)=>{const team=index%starts.length,rank=Math.floor(index/starts.length),size=actors.filter((_,i)=>i%starts.length===team).length;
     const off=[rank*2%7,(rank*2+1)%7];install(a,fixed(starts[team],off));});
   const all=Object.values(state.npcs);
-  if(all.filter(a=>a.job==='Police officer').length===27)balanced(all.filter(a=>a.job==='Police officer'),[360,840,1320]);
+  if(all.filter(a=>a.job==='Police officer').length===20)balanced(all.filter(a=>a.job==='Police officer'),[360,840,1320]);
   if(all.filter(a=>a.job==='Paramedic').length===15)balanced(all.filter(a=>a.job==='Paramedic'),[360,840,1320]);
   const riders=all.filter(a=>a.job==='Food delivery rider');
   const teams=[riders.slice(0,6),riders.slice(6,9),riders.slice(9,15)];
