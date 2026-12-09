@@ -84,7 +84,7 @@ export function ensureLifeExpansion(state:WorldState):void {
  for(const actor of Object.values(state.npcs)){
   actor.role??=roleFor(actor);
   if(first){const uniform=uniformForRole(actor.role);if(uniform)actor.inventory[clothingKey(uniform.id)]=Math.max(1,actor.inventory[clothingKey(uniform.id)]||0);
-   if(actor.gangResident?.duty==='enforcer'&&Number(actor.id.slice(-1))%2===1){actor.inventory.pistol=1;actor.inventory.ammo=12;}}
+   if(actor.gangResident){actor.inventory.pistol=1;actor.inventory.ammo=12;}}
   if(actor.job==='Food delivery rider')ensureCompanyVehicle(state,actor);
   syncWorkOutfit(actor,state.minutes);
  }
