@@ -46,7 +46,7 @@ export function foodDeliveryQuote(customer: Pick<Actor,'zone'|'x'|'y'> & Partial
 }
 export const SHOP_LOCATIONS: Record<string, string[]> = {
   ...Object.fromEntries(FOOD_MENU.map(item => [item.id, [RESTAURANT_ID]])),
-  groceries: ['grocer'], petfood: ['grocer'], medicine: ['pharmacy', 'hospital'], pistol: ['gunshop'], revolver: ['gunshop'], shotgun: ['gunshop'], rifle: ['gunshop'], smg: ['gunshop'], ammo: ['gunshop'],
+  groceries: ['grocer'], petfood: ['grocer'], medicine: ['pharmacy', 'hospital'], pistol: ['gunshop'], revolver: ['gunshop'], shotgun: ['gunshop'], rifle: ['gunshop'], smg: ['gunshop'], ammo: ['gunshop'], riot_shield: ['gunshop'], kevlar_vest: ['gunshop'], smoke_grenade: ['gunshop'], night_goggles: ['gunshop'],
 };
 export const FOOD_STAFF: Record<string, { job: string; shift: [number, number]; delivery?: boolean }> = {
   sunita: { job: 'Barista', shift: [360, 960] },

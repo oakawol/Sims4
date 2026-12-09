@@ -6,8 +6,12 @@ export function gangInvitationCode(gang:string,playerId:string){let h=0;const s=
 export function canDownloadGangApp(opts:{joinedGang?:string;gang:string;rechargeActive:boolean}){return opts.joinedGang===opts.gang&&opts.rechargeActive;}
 export function unlockGangApp(gang:string,playerId:string,code:string,parcelDelivered:boolean){return parcelDelivered&&code.trim().toUpperCase()===gangInvitationCode(gang,playerId);}
 export function gangAppData(gang:GangId,funds:number,members:number,lastSales:number,lastRevenue:number,heist?:any){const app=GANG_APPS[gang];return {id:app.id,name:app.name,color:app.color,accent:app.accent,clothing:app.clothing,funds,members,lastSales,lastRevenue,heistInvitation:heist?{day:heist.day,lootCap:12000}:undefined};}
-export const HEIST_GEAR=[{id:"riot_shield",name:"Riot Shield",price:4500,shop:"gun_shop"},{id:"kevlar_vest",name:"Kevlar Vest",price:6000,shop:"gun_shop"},{id:"smoke_grenade",name:"Smoke Grenade",price:800,shop:"gun_shop"},{id:"night_goggles",name:"Night Goggles",price:3500,shop:"gun_shop"}];
+export const HEIST_GEAR=[{id:"riot_shield",name:"Riot Shield",price:4500,shop:"gunshop"},{id:"kevlar_vest",name:"Kevlar Vest",price:6000,shop:"gunshop"},{id:"smoke_grenade",name:"Smoke Grenade",price:800,shop:"gunshop"},{id:"night_goggles",name:"Night Goggles",price:3500,shop:"gunshop"}];
 export interface GangAppState{rechargeUntil?:number;installed:string[];unlocked:string[];codes:Record<string,string>;role?:"produce"|"sell"}
 export function newGangCode(gang:string,rand=Math.random){return gang.slice(0,3).toUpperCase()+"-"+Math.floor(rand()*90000+10000);}
 export function downloadGangApp(st:GangAppState,gang:string,joined:string|undefined,day:number){if(joined!==gang||(st.rechargeUntil??-1)<day)return false;const id=gang+"_app";if(!st.installed.includes(id))st.installed.push(id);return true;}
 export function unlockGangAppState(st:GangAppState,gang:string,code:string){if(st.codes[gang]&&code.trim().toUpperCase()===st.codes[gang]){if(!st.unlocked.includes(gang))st.unlocked.push(gang);return true;}return false;}
+
+export const HEIST_GEAR_IDS=['riot_shield','kevlar_vest','smoke_grenade','night_goggles'] as const;
+export function heistDamageMultiplier(inventory:Record<string,number>={}){return (inventory.kevlar_vest?0.6:1)*(inventory.riot_shield?0.75:1);}
+export function heistNightLootMultiplier(inventory:Record<string,number>={},minutes:number){const night=minutes>=1140||minutes<360;return night&&inventory.night_goggles?1.25:1;}

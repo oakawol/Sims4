@@ -26,7 +26,7 @@ export const SHOP_ITEMS: Record<string, { name: string; price: number; hunger: n
   medicine: { name: 'Medicine', price: 80, hunger: 0 },
   petfood: { name: 'Pet food', price: 40, hunger: 0 },
   pistol: { name: 'Sporting pistol', price: 5000, hunger: 0 }, revolver: { name: 'Revolver', price: 7500, hunger: 0 }, shotgun: { name: 'Shotgun', price: 12000, hunger: 0 }, rifle: { name: 'Rifle', price: 18000, hunger: 0 }, smg: { name: 'SMG', price: 25000, hunger: 0 },
-  ammo: { name: 'Ammunition', price: 200, hunger: 0 },
+  ammo: { name: 'Ammunition', price: 200, hunger: 0 }, riot_shield: { name: 'Riot shield', price: 4500, hunger: 0 }, kevlar_vest: { name: 'Kevlar vest', price: 6000, hunger: 0 }, smoke_grenade: { name: 'Smoke grenade', price: 800, hunger: 0 }, night_goggles: { name: 'Night-vision goggles', price: 3500, hunger: 0 },
 };
 export const CAREERS: Record<Role, { name: string; buildingId: string; salary: number; shift: [number, number]; workdays: number; task: string; prop: string }> = {
   coder: { name: 'Software developer', buildingId: 'office', salary: 1800, shift: [540, 1020], workdays: 5, task: 'Resolve a development ticket at your laptop', prop: 'desk' },
@@ -664,7 +664,7 @@ function createResidents(): Record<string, Actor> {
   return npcs;
 }
 function initialStock(kind: string): Record<string,number> {
-  return {poha:120,jalebi:120,chai:150,coffee:150,water:150,nimbupani:120,lassi:120,thali:120,dosa:120,idli:120,noodles:120,friedrice:120,pizza:120,pasta:120,samosa:120,paneer_tikka:120,biryani:120,gulab_jamun:120,groceries:80,medicine:40,petfood:40,pistol:3,revolver:3,shotgun:2,rifle:2,smg:1,ammo:40,ingredients:250,cash:kind==='bank'?2500:kind==='home'?350:600};
+  return {poha:120,jalebi:120,chai:150,coffee:150,water:150,nimbupani:120,lassi:120,thali:120,dosa:120,idli:120,noodles:120,friedrice:120,pizza:120,pasta:120,samosa:120,paneer_tikka:120,biryani:120,gulab_jamun:120,groceries:80,medicine:40,petfood:40,pistol:3,revolver:3,shotgun:2,rifle:2,smg:1,ammo:40,riot_shield:2,kevlar_vest:2,smoke_grenade:12,night_goggles:3,ingredients:250,cash:kind==='bank'?2500:kind==='home'?350:600};
 }
 export const POPULATION_VERSION = 1;
 function extendResidentRooms(state: WorldState): boolean {
