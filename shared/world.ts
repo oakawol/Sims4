@@ -372,7 +372,7 @@ function nightlifeFurniture(id: string): Prop[] {
     p('counter','counter','Drinks and service counter',3,4,club?17:12),
     p('shelf','shelf','Bottles and glassware',3,1.5,10),
     p('sink','sink','Drinking water',club?28:21,3),
-    p('toilet','toilet','Restroom',club?28:21,club?19:13),p('bath-top','wall','Washroom partition',club?27:20,club?18:12,4,.35),p('bath-side','wall','Washroom partition',club?27:20,club?18:12,.35,4),p('bath-bottom','wall','Washroom partition',club?27:20,club?22:16,2.3,.35),{id:'bath-door',kind:'door',name:'Washroom doorway',x:club?29.2:20.2,y:club?22:16,w:1.8,h:.35},
+    p('toilet','toilet','Restroom',club?28:21,club?19:13),p('bath-top','wall','Washroom partition',club?27:20,club?18:12,4,.35),p('bath-side','wall','Washroom partition',club?27:20,club?18:12,.35,2),p('bath-side-low','wall','Washroom partition',club?27:20,club?21.5:15.5,.35,.5),p('bath-bottom','wall','Washroom partition',club?27:20,club?22:16,1.2,.35),{id:'bath-door',kind:'door',name:'Washroom doorway',x:club?28.2:21.2,y:club?22:16,w:.8,h:.35},
     p('plant1','plant','Entrance palm',2,club?20:15),
     p('sofa','sofa','Lounge seating',club?24:17,club?13:8,4),
   ];
@@ -723,7 +723,7 @@ export function migrateResidents(state: WorldState): boolean {
     changed = true;
   }
   for (const room of buildings) {
-    if (!state.stock[room.id]) {state.stock[room.id] = initialStock(room.kind);changed = true;}
+    if (!state.stock[room.id]) {state.stock[room.id] = initialStock(room.kind);changed = true;} else {const defaults=initialStock(room.kind);for(const [key,value] of Object.entries(defaults))if(!Number.isFinite(state.stock[room.id][key])){state.stock[room.id][key]=value;changed=true;}}
     if (!state.furniture[room.id]) {state.furniture[room.id]=structuredClone(room.interior.props);changed=true;}
   }
   // New residents and newly extended rooms need stable beds on the first load too.
