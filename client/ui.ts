@@ -632,7 +632,7 @@ export class GameUI {
     const p = this.player!, s = this.state!;
     const meetings = s.appointments.filter(a => a.playerId === p.id && ['scheduled', 'arrived'].includes(a.status));
     const next = meetings.sort((a, b) => a.at - b.at)[0];
-    return `<div class="app-grid">${apps.filter(a=>a.id==='gangapp'?Boolean((this.player as any)?.gangApp?.installed?.length):true).map(a => `<button type="button" class="app-tile" data-action="app" data-app="${a.id}" aria-label="${a.title}"><span style="--app-color:${a.color}" aria-hidden="true">${a.emoji}</span><small>${a.label}</small>${a.id === 'chats' && this.unread ? `<i class="app-badge">${this.unread}</i>` : ''}${a.id === 'mail' && this.unreadEmails ? `<i class="app-badge" data-email-unread>${this.unreadEmails}</i>` : ''}</button>`).join('')}</div>${next ? `<button type="button" class="next-meeting" data-action="app" data-app="chats" data-id="${esc(next.npcId)}">${icon('clock')}<span><small>MEETUP · ${time(next.at)}</small><strong>${esc(this.actor(next.npcId)?.name || 'A friend')}</strong><small>${esc(TOWN.buildings.find(b => b.id === next.buildingId)?.name || next.buildingId)}</small></span>${icon('arrow')}</button>` : ''}<div class="phone-lockline">${esc(day(s.minutes))} · Day ${Math.floor(s.minutes / 1440) + 1}<span>INDORE MOBILE</span></div>`;
+    return `<div class="app-grid">${apps.filter(a=>a.id==='gangapp'?Boolean((this.player as any)?.gangApp?.installed?.length):true).map(a => `<button type="button" class="app-tile" data-action="app" data-app="${a.id}" aria-label="${a.title}"><span style="--app-color:${a.color}" aria-hidden="true">${icon(a.id)}</span><small>${a.label}</small>${a.id === 'chats' && this.unread ? `<i class="app-badge">${this.unread}</i>` : ''}${a.id === 'mail' && this.unreadEmails ? `<i class="app-badge" data-email-unread>${this.unreadEmails}</i>` : ''}</button>`).join('')}</div>${next ? `<button type="button" class="next-meeting" data-action="app" data-app="chats" data-id="${esc(next.npcId)}">${icon('clock')}<span><small>MEETUP · ${time(next.at)}</small><strong>${esc(this.actor(next.npcId)?.name || 'A friend')}</strong><small>${esc(TOWN.buildings.find(b => b.id === next.buildingId)?.name || next.buildingId)}</small></span>${icon('arrow')}</button>` : ''}<div class="phone-lockline">${esc(day(s.minutes))} · Day ${Math.floor(s.minutes / 1440) + 1}<span>INDORE MOBILE</span></div>`;
   }
 
   private updateUnreadEmails() {
@@ -959,8 +959,7 @@ export class GameUI {
 
   private onClick = (event: Event) => {
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-action]'); if (!target) return;
-    const action = target.dataset.action!; this.pendingBtn=target as HTMLButtonElement; this.pendingBtn.disabled=true; setTimeout(()=>this.pendingBtn?.removeAttribute('disabled'),4000);
-    if ((target as HTMLButtonElement).disabled) return;
+      if ((target as HTMLButtonElement).disabled) return; const action = target.dataset.action!; if(action!=='app'&&action!=='phone-home'){this.pendingBtn=target as HTMLButtonElement; this.pendingBtn.disabled=true; setTimeout(()=>this.pendingBtn?.removeAttribute('disabled'),4000);} 
     const p = this.player, s = this.state;
     switch (action) {
       case 'emergency-call': {
