@@ -33,7 +33,7 @@ async function connect(mode: 'create' | 'join' | 'resume', data: Record<string, 
   connection?.destroy();
   const api = new Connection(session);
   connection=api;
-  const lo=document.createElement('div');lo.id='town-loading';lo.textContent='Connecting to Indore Life...';lo.style.cssText='position:fixed;inset:0;display:grid;place-items:center;background:#17251b;color:#fff;font:600 20px system-ui;z-index:9999';document.body.append(lo);const lt=setInterval(()=>{if((api as any).state){lo.remove();clearInterval(lt);}},200);
+  const lo=document.createElement('div');lo.id='town-loading';lo.textContent='Connecting to Indore Life...';lo.style.cssText='position:fixed;inset:0;display:grid;place-items:center;background:#17251b;color:#fff;font:600 20px system-ui;z-index:9999';document.body.append(lo);const lt=setInterval(()=>{if((api as any).state){lo.remove();clearInterval(lt);}},200);setTimeout(()=>{lo.remove();clearInterval(lt)},10000);
   gameUI = new GameUI(api);
   game = new Phaser.Game({
     type: Phaser.WEBGL, parent: 'game', backgroundColor: '#607f54', pixelArt: true, antialias: false,
