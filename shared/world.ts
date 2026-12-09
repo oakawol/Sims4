@@ -49,11 +49,13 @@ const ADDED_HOUSEHOLDS: Record<string, string[]> = {
   home_lake: ['paramedic_relief','fire_relief','ward_nurse_day','ward_nurse_night','arms_assistant','showroom_relief'],
 };
 const AANGAN_ROOMMATES = ['aangan_grocer','aangan_server','aangan_taxi'];
+// Four bed columns fit the largest added household (8 in home_garden).
+// The old three-column grid wrapped beds 7-8 onto beds 4-5.
 function addedBedrooms(id: string): Prop[] {
   const ids = ADDED_HOUSEHOLDS[id];
   if (ids) return ids.map((resident, index) => ({
     id:`${id}:nightlife-bed${index+1}`,kind:'bed',name:'Apartment bedroom bed',
-    x:35+(index%3)*4,y:index<3?3:9,w:2,h:3,bedReservedFor:resident,
+    x:34+(index%4)*3,y:index<4?3:9,w:2,h:3,bedReservedFor:resident,
   }));
   if (id !== 'playerhome') return [];
   return Array.from({length:3},(_,index) => ({
@@ -332,6 +334,13 @@ function officeWorkstations(props: Prop[]): Prop[] {
 }
 const APARTMENT_WINGS = ['home_market','home_garden','home_station','home_lake'];
 /** New bedrooms occupy previously unused interior space, leaving existing rooms intact. */
+// Every apartment block gets a lift and a stairwell beside its flats,
+// south of the bedroom wing so neither blocks the entrance aisle.
+function apartmentAccess(id: string): Prop[] {
+  if (id === "playerhome") return [{ id: id + ":lift", kind: "lift", name: "Lift to flats", x: 25, y: 13, w: 2, h: 2 }, { id: id + ":stairs", kind: "stairs", name: "Stairs to flats", x: 29, y: 13, w: 5, h: 2 }];
+  if (!APARTMENT_WINGS.includes(id)) return [];
+  return [{ id: id + ":lift", kind: "lift", name: "Lift to flats", x: 34, y: 14, w: 2, h: 2 }, { id: id + ":stairs", kind: "stairs", name: "Stairs to flats", x: 38, y: 14, w: 5, h: 2 }];
+}
 function apartmentWing(id: string): Prop[] {
   if (!APARTMENT_WINGS.includes(id)) return [];
   return [
@@ -348,7 +357,7 @@ function furnish(id: string, kind: string): Prop[] {
       if(id!=='playerhome'||prop.kind!=='bed')return prop;
       const index=Number(prop.id.match(/bed(\d+)$/)?.[1])-2;
       return {...prop,bedReservedFor:AANGAN_ROOMMATES[index]||'players'};
-    }),...apartmentWing(id),...addedBedrooms(id)];
+    }),...apartmentWing(id),...addedBedrooms(id),...apartmentAccess(id)];
   }
   const previous = furnishV8(id, 'shop');
   const furniture = [
@@ -475,7 +484,7 @@ export function ensureUnderworldFixtures(state: WorldState): boolean {
 function furnishV3(id: string, kind: string): Prop[] {
   return furnishV4(id, kind).map(prop => id === 'home_medical' && prop.id === 'home_medical:wardrobe' ? { ...prop, x: 2, y: 7 } : prop);
 }
-export const INTERIOR_LAYOUT_VERSION = 11;
+export const INTERIOR_LAYOUT_VERSION = 12;
 export function migrateLayouts(state: WorldState): boolean {
   const versioned = state as WorldState & { interiorLayoutVersion?: number };
   const same = (a: Prop, b: Prop) => a.kind === b.kind && a.name === b.name && a.x === b.x && a.y === b.y && (a.w || 1) === (b.w || 1) && (a.h || 1) === (b.h || 1) && (a.rotation || 0) === (b.rotation || 0) && a.bedReservedFor === b.bedReservedFor;
@@ -490,13 +499,14 @@ export function migrateLayouts(state: WorldState): boolean {
   }
   if ((versioned.interiorLayoutVersion || 0) >= INTERIOR_LAYOUT_VERSION) return repaired;
   // Showroom, office workstations and apartment wings only add fixtures; keep decorated rooms.
-  if ([8,9,10].includes(versioned.interiorLayoutVersion || 0)) {
+  if ([8,9,10,11].includes(versioned.interiorLayoutVersion || 0)) {
     for (const room of buildings) if (!state.furniture[room.id]) state.furniture[room.id] = structuredClone(room.interior.props);
     state.furniture.office ||= structuredClone(building('office')!.interior.props);
     state.furniture.office = officeWorkstations(state.furniture.office);
     for (const id of APARTMENT_WINGS) for (const prop of apartmentWing(id)) {
       if (!state.furniture[id].some(saved => saved.id === prop.id)) state.furniture[id].push(structuredClone(prop));
     }
+    extendResidentRooms(state);
     versioned.interiorLayoutVersion = INTERIOR_LAYOUT_VERSION;
     return true;
   }
@@ -671,7 +681,7 @@ function extendResidentRooms(state: WorldState): boolean {
   let changed = false;
   for(const id of [...APARTMENT_WINGS,'playerhome']) {
     const saved = state.furniture[id] ||= structuredClone(building(id)!.interior.props);
-    for(const prop of addedBedrooms(id)) if(!saved.some(old=>old.id===prop.id)) { saved.push(structuredClone(prop)); changed=true; }
+    for(const prop of [...addedBedrooms(id),...apartmentAccess(id)]) { const existing=saved.find(old=>old.id===prop.id); if(!existing) { saved.push(structuredClone(prop)); changed=true; } else if(existing.x!==prop.x||existing.y!==prop.y) { existing.x=prop.x; existing.y=prop.y; changed=true; } }
   }
   const home = state.furniture.playerhome;
   for(const prop of home.filter(prop=>/^playerhome:bed[1-4]$/.test(prop.id))) {
