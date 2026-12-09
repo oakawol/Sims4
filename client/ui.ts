@@ -280,7 +280,7 @@ export class GameUI {
     window.addEventListener('keydown', e => {
       if ((e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]')) return;
       if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
-      if (e.key.toLowerCase() === 'p') { e.preventDefault(); this.togglePhone(); }
+      if (e.key.toLowerCase() === 'p') { e.preventDefault(); this.phoneOpen?this.togglePhone(false):(this.app='home',this.togglePhone(true)); }
       if (e.key.toLowerCase() === 'i') { e.preventDefault(); this.toggleInventory(); }
       if (e.key === 'Escape') { if (this.phoneOpen) this.togglePhone(false); else this.selectPerson(''); this.cancelFurniture(); }
     },options);

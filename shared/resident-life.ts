@@ -65,7 +65,7 @@ export function ensureLifeExpansion(state:WorldState):void {for(const id of ['ma
   state.npcs[id]=actor;
  };
  for(let i=0;i<10;i++)add(`delivery_rider_${i+1}`,'Food delivery rider','home_market',i);
- for(const [id,job,home,workplace,salary] of [['civic_mayor','Mayor','home_market','office',2200],['civic_safai_1','Safai Karmachari','home_market','cleaner',1000],['civic_safai_2','Safai Karmachari','home_craft','cleaner',1000],['civic_road_1','Road Repair Worker','home_craft','workshop',1050],['civic_road_2','Road Repair Worker','home_market','workshop',1050],['civic_bijli_1','Bijli Lineman','home_medical','utility',1150],['civic_clerk_1','Bill Clerk','home_market','office',1050]] as const){add(id,job,home,20);const a=state.npcs[id];if(a){a.workplace=workplace;a.salary=salary;}}
+ let civicIdx=20;for(const [id,job,home,workplace,salary] of [['civic_mayor','Mayor','home_market','office',2200],['civic_safai_1','Safai Karmachari','home_market','cleaner',1000],['civic_safai_2','Safai Karmachari','home_craft','cleaner',1000],['civic_road_1','Road Repair Worker','home_craft','workshop',1050],['civic_road_2','Road Repair Worker','home_market','workshop',1050],['civic_bijli_1','Bijli Lineman','home_medical','utility',1150],['civic_clerk_1','Bill Clerk','home_market','office',1050]] as const){add(id,job,home,civicIdx++);const a=state.npcs[id];if(a){a.workplace=workplace;a.salary=salary;}}
   for(let i=0;i<11;i++)add(`police_officer_${i+1}`,'Police officer','home_police',i);
  for(let i=0;i<10;i++)add(`paramedic_${i+1}`,'Paramedic','home_medical',i);
  

@@ -599,7 +599,7 @@ const residents: Resident[] = [
   ['manav','Manav Rathore','male','Police officer','police','home_garden',undefined,360,840],
   ['aditi','Aditi Shah','female','Software developer','office','home_garden',undefined,540,1020],
   ['pushpa','Pushpa Pawar','female','Cleaner','cleaner','home_garden',undefined,360,840],
-  ['chetan','Chetan Pawar','male','Unemployed','','home_garden',undefined,1080,1560],
+  ['chetan','Chetan Pawar','male','Bartender','','home_garden','pub',1080,1560],
   ['aparna','Aparna Nair','female','Police officer','police','home_station',undefined,840,1320],
   ['viren','Dr Viren Kulkarni','male','Doctor','hospital','home_station',undefined,780,1260],
   ['anil','Anil Mishra','male','Electrician','utility','home_station',undefined,360,840],
@@ -666,7 +666,7 @@ function createResidents(): Record<string, Actor> {
 function initialStock(kind: string): Record<string,number> {
   return {poha:120,jalebi:120,chai:150,coffee:150,water:150,nimbupani:120,lassi:120,thali:120,dosa:120,idli:120,noodles:120,friedrice:120,pizza:120,pasta:120,samosa:120,paneer_tikka:120,biryani:120,gulab_jamun:120,groceries:80,medicine:40,petfood:40,pistol:3,revolver:3,shotgun:2,rifle:2,smg:1,ammo:40,riot_shield:2,kevlar_vest:2,smoke_grenade:12,night_goggles:3,ingredients:250,cash:kind==='bank'?2500:kind==='home'?350:600};
 }
-export const POPULATION_VERSION = 1;
+export const POPULATION_VERSION = 2;
 function extendResidentRooms(state: WorldState): boolean {
   let changed = false;
   for(const id of [...APARTMENT_WINGS,'playerhome']) {
