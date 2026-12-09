@@ -32,17 +32,18 @@ function placeEquipment(state:WorldState,zone:string,prop:Prop):Prop|undefined {
 }
 /** All home computer users share these reservations, including player remote tasks. */
 export function homeDesk(state:WorldState,a:Actor,reserve=true,preferredId?:string):Prop|undefined {
- const props=state.furniture[a.home]||[],all=actors(state);
- const available=(desk:Prop)=>!all.some(other=>other.id!==a.id&&other.zone===a.home&&(
-  other.homeDeskId===desk.id&&(/laptop|Coding|Freelancing/.test(other.activity)||!!other.target)
-  ||other.taskStationId===desk.id&&!!other.taskUntil
-  ||other.freelance?.deskId===desk.id&&other.activity==='Freelancing at home laptop'
-  ||/laptop|Coding/.test(other.activity)&&Math.hypot(other.x-desk.x,other.y-desk.y)<2));
- if(preferredId){const selected=props.find(p=>p.id===preferredId&&p.kind==='desk'&&available(p));if(selected&&reserve)a.homeDeskId=selected.id;return selected;}
- const own=props.find(p=>p.kind==='desk'&&p.id===(a.homeDeskId||a.freelance?.deskId)&&available(p));
- const desk=own||props.filter(p=>p.kind==='desk').sort((x,y)=>Number(y.id===`${a.home}:freelance-${a.id}`)-Number(x.id===`${a.home}:freelance-${a.id}`)).find(available);
- if(desk&&reserve)a.homeDeskId=desk.id;
- return desk;
+  const props=state.furniture[a.home]||[],all=actors(state);
+  const desks=props.filter(p=>p.kind==='desk');
+  if(!desks.length)return undefined;
+  const occupied=new Set<string>();
+  for(const other of all){if(other.id===a.id||other.zone!==a.home)continue;const act=other.activity;const laptop=act.includes('laptop')||act.includes('Coding')||act.includes('Freelancing');if(other.homeDeskId&&laptop&&other.target)occupied.add(other.homeDeskId);if(other.taskStationId&&other.taskUntil)occupied.add(other.taskStationId);if(other.freelance?.deskId&&act==='Freelancing at home laptop')occupied.add(other.freelance.deskId);if(act.includes('laptop')||act.includes('Coding'))for(const desk of desks)if(Math.hypot(other.x-desk.x,other.y-desk.y)<2)occupied.add(desk.id);}
+  const available=(desk:Prop)=>!occupied.has(desk.id);
+  if(preferredId){const selected=desks.find(p=>p.id===preferredId&&available(p));if(selected&&reserve)a.homeDeskId=selected.id;return selected;}
+  const own=desks.find(p=>p.id===(a.homeDeskId||a.freelance?.deskId)&&available(p));
+  const freelanceId=a.home+':freelance-'+a.id;
+  const desk=own||desks.find(p=>p.id===freelanceId&&available(p))||desks.find(p=>available(p));
+  if(desk&&reserve)a.homeDeskId=desk.id;
+  return desk;
 }
 /** A single assignment predicate shared by response, home and work systems. */
 export function residentAssigned(state:WorldState,id:string):boolean {

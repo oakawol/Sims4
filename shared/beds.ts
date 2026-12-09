@@ -8,16 +8,20 @@ export function canUseBed(actor: Actor, bed: Prop): boolean {
 
 /** Married partner in the same household, if any; couples share one double bed. */
 function partnerOf(member: Actor, household: Actor[]): Actor | undefined {
-  const rel = Object.entries(member.relationships || {}).find(([, r]) => r.status === 'married');
-  return rel ? household.find(a => a.id === rel[0]) : undefined;
+  const rels = member.relationships || {};
+  for (const id in rels) if (rels[id].status === 'married') return household.find(a => a.id === id);
+  return undefined;
 }
 
 /** Stable household assignment; explicit player choices survive a save/reload. Couples share a bed, children and singles get their own. */
+const bedCache=new WeakMap<Actor,{sig:string,bedId?:string}>();
 export function assignedBed(actor: Actor, props: Prop[], residents: Actor[]): Prop | undefined {
   const beds = props.filter(p => p.kind === 'bed');
   const household = residents.filter(a => a.home === actor.home);
   if (!household.some(a => a.id === actor.id)) household.push(actor);
   household.sort((a, b) => a.id.localeCompare(b.id));
+  const sig=actor.home+'|'+beds.map(b=>b.id+':'+(b.w||0)+'x'+(b.h||0)).join(',')+'|'+household.map(m=>m.id+':'+(m.sleepBedId||'')+':'+(partnerOf(m,household)?.id||'')+':'+(m.age||0)).join(',');
+  const cached=bedCache.get(actor); if(cached&&cached.sig===sig)return beds.find(b=>b.id===cached.bedId);
   const claimed = new Set<string>(), assignments = new Map<string, Prop>();
   const assign = (member: Actor, bed: Prop) => {
     assignments.set(member.id, bed);
@@ -34,7 +38,7 @@ export function assignedBed(actor: Actor, props: Prop[], residents: Actor[]): Pr
     const available = beds.find(p => !claimed.has(p.id) && canUseBed(member, p));
     if (available) { claimed.add(available.id); assign(member, available); }
   }
-  return assignments.get(actor.id);
+  const result=assignments.get(actor.id); bedCache.set(actor,{sig,bedId:result?.id}); return result;
 }
 
 export function bedFoot(bed: Prop) { return { x: bed.x, y: bed.y + (bed.h || 1) + .7 }; }
