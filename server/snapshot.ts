@@ -58,7 +58,7 @@ export function createSnapshot(state: WorldState, playerId: string, ai: AIStatus
       deliveries: state.underworld.deliveries.filter(delivery => delivery.playerId === playerId),
     };
   }
-  return { type: 'snapshot' as const, state: view, playerId, ai };
+  if((view as any).gangs){const g=(view as any).gangs;const factions:any={};for(const [id,f] of Object.entries<any>(g.factions??{}))factions[id]={heat:f.heat??0};(view as any).gangs={factions,clashes:g.clashes??[]};}delete (view as any).businessRevenue;if((view as any).stock)for(const st of Object.values<any>((view as any).stock))delete st.cash;return { type: 'snapshot' as const, state: view, playerId, ai };
 }
 
 /** Do not construct or encode a world that this socket cannot accept. */
