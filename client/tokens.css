@@ -9,3 +9,7 @@
 .app-tile svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:640px){.hud-ribbon{max-width:94vw}.player-hud{bottom:76px;max-width:94vw}.toast-stack{bottom:150px}}
 .app-tile[data-app="underworld"]{opacity:1;filter:none}
+
+.player-hud{height:auto!important;min-height:0!important}.player-hud:empty{display:none}
+
+.player-hud{width:228px!important;max-height:calc(100vh - 118px)!important;overflow:auto!important}.minimap-stage{height:88px!important}.player-info{padding:8px 10px!important}.life-card{padding:8px 10px!important}#town-loading{pointer-events:none}
