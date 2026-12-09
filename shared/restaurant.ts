@@ -108,7 +108,7 @@ type Hooks = {
   goal: (actor: Actor, zone: string, point: Point, activity: string) => void;
   stop: (id: string) => void;
   activeShift: (actor: Actor) => boolean;
-  transaction: (actor: Actor, amount: number, reason: string, incomeKind?:'tip') => void;
+  transaction: (actor: Actor, amount: number, reason: string, incomeKind?:'tip') => void; recordFoodSpend?:(actor:any,amount:number)=>void;
   eat: (actor: Actor, item: string) => string;
   say: (id: string, text: string) => unknown;
   props: (zone: string) => Prop[];
@@ -144,9 +144,9 @@ export class RestaurantService {
     // Older saves released the rider at the customer's door. Recover that same
     // parked company scooter instead of abandoning it or creating a replacement.
     for (const actor of Object.values(state.npcs)) {
-      if (!FOOD_STAFF[actor.id]?.delivery || actor.deliveryReturn || state.foodOrders.some(order=>order.courierId===actor.id&&activeOrder(order))) continue;
+      if (!FOOD_STAFF[actor.id]?.delivery || actor.deliveryReturn || (state.foodOrders??[]).some(order=>order.courierId===actor.id&&activeOrder(order))) continue;
       const vehicle=assignedCompanyVehicle(state,actor);
-      if (vehicle && state.foodOrders.some(order=>order.courierId===actor.id&&!activeOrder(order))
+      if (vehicle && (state.foodOrders??[]).some(order=>order.courierId===actor.id&&!activeOrder(order))
         && (vehicle.parking?.buildingId && vehicle.parking.buildingId!==RESTAURANT_ID || distance(vehicle,building(RESTAURANT_ID)!.door)>28)) this.returnScooter(actor);
     }
     const claimed = new Set<string>();
@@ -780,7 +780,7 @@ export class RestaurantService {
     const customer = this.actor(order.customerId), courier = this.actor(order.courierId || '');
     if (customer) { this.hooks.transaction(customer, order.total, 'Restaurant delivery refund'); this.recordFoodSpend(customer,-order.total,order.createdAt); }
     for(const line of foodOrderLines(order))this.state.stock[RESTAURANT_ID][line.item]+=line.quantity;
-    if (courier&&!this.state.foodOrders.some(other=>other.id!==order.id&&other.courierId===courier.id&&['preparing','delivering'].includes(other.status))) { if (!this.recovering(courier)) this.hooks.stop(courier.id); delete courier.deliveryTrip; delete courier.deliveryVehicleId; this.returnScooter(courier); }
+    if (courier&&!(this.state.foodOrders??[]).some(other=>other.id!==order.id&&other.courierId===courier!.id&&['preparing','delivering'].includes(other.status))) { if (!this.recovering(courier as any)) this.hooks.stop(courier!.id); delete courier!.deliveryTrip; delete courier!.deliveryVehicleId; this.returnScooter(courier!); }
     this.setFoodStatus(order,'cancelled'); order.updatedAt = this.state.minutes;
     this.hooks.say(order.customerId, reason + ' Your order was refunded.');
   }
@@ -850,10 +850,10 @@ export class RestaurantService {
         this.cancel(order,'The recipient needs an immediate meal instead of waiting for delivery.');continue;
       }
       let courier: Actor | undefined = this.actor(order.courierId || '');
-      if (this.recovering(courier)) { order.expiresAt += gameMinutes; continue; }
+      if (this.recovering(courier as any)) { order.expiresAt += gameMinutes; continue; }
       if (now > order.expiresAt) { this.cancel(order, 'The rider could not reach you.'); continue; }
       if (courier && (courier.needs.health < 20 || courier.hospitalUntil > now || courier.jailUntil > now)) {
-        this.hooks.stop(courier.id); delete courier.deliveryTrip; delete courier.deliveryVehicleId;this.returnScooter(courier);delete order.courierId; this.setFoodStatus(order,'queued'); courier = undefined;
+        this.hooks.stop(courier!.id); delete courier!.deliveryTrip; delete courier!.deliveryVehicleId;this.returnScooter(courier!);delete order.courierId; this.setFoodStatus(order,'queued'); courier = undefined;
       }
       if (!courier) {
         const batchLoad=new Map<string,typeof activeFood>();
@@ -862,7 +862,7 @@ export class RestaurantService {
         courier=candidates[0]?.a;
         if (!courier) continue;
         order.eta=candidates[0].eta;
-        order.courierId = courier.id; if(candidates[0].load>0&&order.deliveryFee){const fee=order.deliveryFee;order.deliveryFee=0;order.total-=fee;this.hooks.transaction(customer,fee,'Batched delivery fee credit');this.hooks.recordFoodSpend?.(customer,-fee);} this.setFoodStatus(order,'preparing'); order.updatedAt = now;
+        order.courierId = courier!.id; if(candidates[0].load>0&&order.deliveryFee){const fee=order.deliveryFee;order.deliveryFee=0;order.total-=fee;this.hooks.transaction(customer,fee,'Batched delivery fee credit');this.hooks.recordFoodSpend?.(customer,-fee);} this.setFoodStatus(order,'preparing'); order.updatedAt = now;
       }
       const batchLead=!activeFood.some(other=>other.id!==order.id&&other.courierId===order.courierId&&['preparing','delivering'].includes(other.status)&&(other.createdAt<order.createdAt||(other.createdAt===order.createdAt&&other.id<order.id)));
       if (order.status === 'preparing') {
@@ -896,7 +896,7 @@ export class RestaurantService {
         if (!courier.vehicle && courier.zone === customer.zone && distance(courier, customer) < 2.4 && lineOfSight(customer.zone,courier,customer,this.hooks.props(customer.zone)) && !deliveryVehicleProblem(this.state,courier,deliveryDestination)) {
           for(const line of foodOrderLines(order))customer.inventory[line.item]=(customer.inventory[line.item]||0)+line.quantity;
           this.setFoodStatus(order,'delivered'); order.updatedAt = now; order.eta = now;
-        const batchRemaining=activeFood.some(other=>other.id!==order.id&&other.courierId===courier.id&&['preparing','delivering'].includes(other.status)); if(!batchRemaining){this.hooks.stop(courier.id); delete courier.deliveryTrip; delete courier.deliveryVehicleId;} this.hooks.transaction(courier, 7, 'Restaurant delivery completed', 'tip'); if(!batchRemaining)this.returnScooter(courier);
+        const batchRemaining=activeFood.some(other=>other.id!==order.id&&other.courierId===courier!.id&&['preparing','delivering'].includes(other.status)); if(!batchRemaining){this.hooks.stop(courier!.id); delete courier!.deliveryTrip; delete courier!.deliveryVehicleId;} this.hooks.transaction(courier, 7, 'Restaurant delivery completed', 'tip'); if(!batchRemaining)this.returnScooter(courier!);
           if (customer.id in this.state.npcs) {
             for(const line of foodOrderLines(order))for(let portion=0;portion<line.quantity;portion++)this.hooks.eat(customer,line.item);
             if (order.mealSlot !== undefined) customer.lastMeal = order.mealSlot;
