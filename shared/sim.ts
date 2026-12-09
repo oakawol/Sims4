@@ -10,7 +10,7 @@ import { assignedCompanyVehicle, canDriveVehicle, ensureCompanyVehicle, beginDel
 import { assignedBed, bedFoot, canUseBed } from './beds';
 import { npcRestWindow } from './sleep-schedule';
 import { movementSpeed, vehicleSpeed, impairmentFactor, impairedDirection } from './movement';
-import { chooseEmergencyStop, chooseParkingSpot, parkingConnector, type ParkingSpot } from './parking';
+import { chooseEmergencyStop, chooseParkingSpot, migrateParking, parkingConnector, type ParkingSpot } from './parking';
 import { onShift, propDistance, shiftAt, nextShift } from './work';
 import { isWorkstation, workplaceStatus } from './workplace';
 import { employmentDailyPay, employmentResumed, employmentTaskCanComplete, employmentTaskCompleted, employmentTaskFailed, employmentTick, hireEmployment, PLAYER_WEEKLY_RENT, replyWorkEmail, remoteWorkEmail } from './employment';
@@ -78,7 +78,7 @@ export class Simulation {
     this.state=state||createState();
     migrateResidents(this.state);
     this.state.players ||= {}; this.state.furniture ||= Object.fromEntries(TOWN.buildings.map(b=>[b.id,structuredClone(b.interior.props)]));
-    ensureCommuterVehicles(this.state);
+    ensureCommuterVehicles(this.state);ensureBus(this.state);migrateParking(this.state);
     if(migrateLayouts(this.state)){
       const relocate=(zone:string,point:Point)=>{
         const props=this.props(zone);if(isOpen(zone,point.x,point.y,props))return;
