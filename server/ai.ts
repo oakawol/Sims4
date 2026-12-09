@@ -196,7 +196,11 @@ export class TownAI {
         return {fromId:v.fromId.slice(0,80),toId:v.toId.slice(0,80),kind:String(v.kind),buildingId:bounded(v.buildingId,80)};
       },0,signal,deadline),3); } catch {return undefined;}
   }
-  private enqueue<T>(run: (signal:AbortSignal,deadline:number) => Promise<T>, priority: number, signal?:AbortSignal): Promise<T> {
+  async review(kind:string,context:object):Promise<{value:number;reason:string}|undefined>{
+  if(!this.enabledFor('background')||this.queued)return undefined;
+  try{return await this.enqueue((signal,deadline)=>this.generate([1,2],'You are reviewing a fictional town simulation every 2 days. Return ONLY JSON {value:number,reason:string}. Clamp value to the range in context. Never invent money.',JSON.stringify({kind,...context}),raw=>{const v=this.object(raw);if(!Number.isFinite(v.value))throw new Error('invalid review');return {value:Number(v.value),reason:String(v.reason??'').slice(0,240)};},0,signal,deadline),3);}catch{return undefined;}
+ }
+ private enqueue<T>(run: (signal:AbortSignal,deadline:number) => Promise<T>, priority: number, signal?:AbortSignal): Promise<T> {
     if (this.queue.length >= this.maxQueue) return Promise.reject(new Error('Town conversation queue is full'));
     return new Promise<T>((resolve, reject) => {
       const controller=new AbortController(),deadline=Date.now()+AI_REPLY_TIMEOUT_MS;
