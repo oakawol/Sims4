@@ -261,7 +261,7 @@ export class Simulation {
     this.relationships?.coverNpcPurchase(a,amount,reason);
     if(incomeKind&&amount>0)a.earnedIncome=(a.earnedIncome||0)+amount;
     if(amount<0&&(businessId||/restaurant|cafe|food|meal|delivery|packed|nightlife|bar|pub|club|alcohol|drink|cocktail|entry|cover|shop|grocer|pharmacy|clothing|gun|dealership|vehicle|garage|repair|petrol|fuel|taxi|bus|hotel|tailor|cinema|laundry|ticket/i.test(reason))){const _day=Math.floor(this.state.minutes/1440);const _biz=businessId||a.zone||'town';this.state.businessRevenue??={};const _k=_day+':'+_biz;this.state.businessRevenue[_k]=(this.state.businessRevenue[_k]||0)-amount;const _stock=this.state.stock?.[_biz];if(_stock)_stock.cash=(_stock.cash||0)-amount;}
-    let net=amount;if(incomeKind==='work'&&amount>0&&!a.gangResident){const tax=Math.round(amount*0.05);const aid=this.state.communityAid??=createCommunityAid();aid.balance=(aid.balance??0)+tax;(aid.ledger??=[]).push({day:Math.floor(this.state.minutes/1440),kind:'salary-tax',amount:tax,actor:a.id,rate:0.05});const emp=a.workplace?this.state.stock?.[a.workplace]:undefined;if(emp)emp.cash=(emp.cash??0)-amount;net=amount-tax;}const shared=this.relationships?.payroll(a,net,reason,incomeKind==='work');
+    let net=amount;if(incomeKind==='work'&&amount>0&&!a.gangResident){const tax=Math.round(amount*0.05);const aid=this.state.communityAid??=createCommunityAid();aid.balance=(aid.balance??0)+tax;(aid.ledger??=[]).push({day:Math.floor(this.state.minutes/1440),kind:'salary-tax',amount:tax,actor:a.id,rate:0.05});const emp=a.workplace?this.state.stock?.[a.workplace]:undefined;if(emp)emp.cash=(emp.cash??0)-amount-tax;}const shared=this.relationships?.payroll(a,net,reason,incomeKind==='work');
     if(!shared)a.cash=Math.round((a.cash+net)*100)/100;
     this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:net,reason:shared?reason+' (joint account)':reason,...(incomeKind?{incomeKind}:{})});this.state.ledger=this.state.ledger.slice(-500);
   }
@@ -566,7 +566,7 @@ export class Simulation {
     const activity=a.activity;
     if(taxiOnDuty(this.state,a))return true;
     if(this.state.incidents.some(incident=>incident.responderId===a.id&&!['resolved','treated','extinguished'].includes(incident.status)))return true;
-    if(a.job==='Food delivery rider'&&(a.deliveryReturn||this.state.foodOrders?.some(order=>order.courierId===a.id&&['queued','preparing','delivering'].includes(order.status))))return true;
+    if(a.job==='Food delivery rider'&&(/deliver/i.test(activity)||a.deliveryReturn||this.state.foodOrders?.some(order=>order.courierId===a.id&&['queued','preparing','delivering'].includes(order.status))))return true;
     if(a.job==='Police officer'&&/Patrolling|Pursuing|Investigating|Collecting patrol car|Returning to duty/i.test(activity))return true;
     if(a.job==='Courier'&&/Delivering fresh shop supplies|Sorting delivery parcels/i.test(activity))return true;
     if(this.npcAtHomeLaptop(a)&&isRemoteWorkDay(a,this.state.minutes)&&this.npcHomeWorkDay(a))return true;
@@ -589,7 +589,7 @@ export class Simulation {
     if(a.gangResident)return;
     homeActivityTick(this.state,a,minutes,(actor,amount,reason,kind)=>this.transaction(actor,amount,reason,kind));
     npcCareerTick(this.state,a,minutes,this.npcOnDuty(a),(actor,amount,reason,kind)=>this.transaction(actor,amount,reason,kind));
-    if(a.job==='Unemployed')return;
+    if(a.job==='Unemployed'){const day=Math.floor(this.state.minutes/1440);if(a.lastSupportDay!==day){a.lastSupportDay=day;const paid=payUnemployedSupport((this.state.communityAid??=createCommunityAid()),day,a);if(paid>0)this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:paid,reason:'Daily unemployment support'});}return;}
     // Home days are recorded only after arriving at a real laptop on duty.
     // The morning route, meals and urgent needs never reserve or earn a day.
     if(!a.urgentNeed&&a.needs.health>=15&&!(a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes)

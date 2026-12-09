@@ -133,14 +133,14 @@ export function npcCareerTick(state:WorldState,a:Actor,gm:number,productive:bool
  if(!r.scheduledMinutes)r.dailyRate=a.role?careerDailyPay(a.role,r.level):Math.floor(r.baseRate*(1+.12*r.level));
  r.title=a.role?careerTitle(a.role,r.level):`${r.level?['','Senior ','Lead ','Head '][r.level]:''}${a.job}`;
  const minutes=Math.max(0,Math.min(now,shift.end)-Math.max(now-gm,shift.start));
- r.scheduledMinutes=(r.scheduledMinutes||0)+minutes;
+ r.scheduledMinutes=(r.scheduledMinutes||0)+minutes;a.npcWork={day,minutes:Math.round(r.attendance||0)};
  if(a.hospitalUntil>now){r.excused=true;r.excusedMinutes=(r.excusedMinutes||0)+minutes;review();return;}
  if(a.jailUntil>now||a.needs.health<15){review();return;}
  const attending=a.zone===a.workplace||productive;
  const uniform=uniformForRole(a.role),wearing=syncWorkOutfit(a,Math.min(now,shift.end-1e-7));
  if(attending){r.attendance+=minutes;if(wearing||!uniform)r.uniformMinutes+=minutes;else{r.missingUniform+=minutes;if(r.missingUniform>=15&&!r.uniformFined){r.uniformFined=true;fine(60,'NPC uniform fine');}}}
- if(productive&&r.tasks<6){r.productiveMinutes+=minutes;while(r.productiveMinutes>=12&&r.tasks<6){r.productiveMinutes-=12;r.tasks++;credit(workUnitPay(r.dailyRate,r.tasks),'NPC completed work unit');if(uniform&&wearing){r.uniformTasks=(r.uniformTasks||0)+1;credit(workUnitPay(r.dailyRate*.05,r.uniformTasks),'NPC uniform supplement');}}}
- if(r.tasks===6)a.lastPaidDay=day;
+ if(productive&&r.tasks<6){r.productiveMinutes+=minutes;while(r.productiveMinutes>=12&&r.tasks<6){r.productiveMinutes-=12;r.tasks++;r.pendingPay=(r.pendingPay||0)+workUnitPay(r.dailyRate,r.tasks);}}
+ a.npcWork={day,minutes:Math.round(r.attendance||0)};if(r.attendance>=120&&a.lastPaidDay!==day){a.lastPaidDay=day;credit(a.salary||r.dailyRate,'Daily wages');r.pendingPay=0;}
  review();
 }
 export function homeActivityThink(state:WorldState,a:Actor,goal:(a:Actor,z:string,p:Point,activity:string)=>void,duty:boolean):boolean {
