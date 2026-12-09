@@ -733,7 +733,7 @@ export class TownScene extends Phaser.Scene {
       const prop = candidates.filter(prop => isWorkstation(player, prop, player.zone)).sort((a,b) => propDistance(player,a)-propDistance(player,b))[0]
         || (this.zone === RESTAURANT_ID ? candidates.filter(p => p.kind === 'chair').sort((a,b) => dist(a,player)-dist(b,player))[0] : undefined)
         || candidates.sort((a,b) => Number(a.kind === 'chair')-Number(b.kind === 'chair') || propDistance(player,a)-propDistance(player,b))[0];
-      if (prop && this.zone === 'showroom' && ['counter','vehicle'].includes(prop.kind)) return { text: prop.kind === 'counter' ? 'E · Browse cars and bikes / sales counter' : 'E · View showroom catalogue', showroomCatalogue: true };
+      if (prop && this.zone === 'gunshop' && ['counter','shelf','wardrobe'].includes(prop.kind)) return { text: 'E - Buy guns and gear at the counter', shopCatalogue: true }; if (prop && this.zone === 'showroom' && ['counter','vehicle'].includes(prop.kind)) return { text: prop.kind === 'counter' ? 'E · Browse cars and bikes / sales counter' : 'E · View showroom catalogue', showroomCatalogue: true };
       if (prop && this.zone === 'tailor' && !player.underworldAccess && isTailorDisplay(prop)) return { text: 'E · Browse clothes at Rang Tailors', tailorCatalogue: true };
       if (prop && nightlifeVenue(this.zone) && prop.kind === 'dancefloor') return {text:'E · Dance at Pulse Nightclub',nightlifeDance:true};
       if (prop && nightlifeVenue(this.zone) && ['counter','table','chair'].includes(prop.kind) && !isWorkstation(player,prop,player.zone)) return {text:'E · Drinks, soft drinks & a ride home',nightlifeMenu:true};
@@ -796,7 +796,7 @@ export class TownScene extends Phaser.Scene {
       return;
     }
     if (context.restaurantMenu) { window.dispatchEvent(new CustomEvent('restaurant-menu',{detail:{seatId:context.seatId}})); return; }
-    if (context.showroomCatalogue) { window.dispatchEvent(new CustomEvent('showroom-catalogue')); return; }
+    if (context.shopCatalogue) { window.dispatchEvent(new CustomEvent('open-shop')); return; } if (context.showroomCatalogue) { window.dispatchEvent(new CustomEvent('showroom-catalogue')); return; }
     if (context.exit) this.api.send({ type: 'exit' });
     else if (context.buildingId) this.api.send({ type: 'enter', buildingId: context.buildingId });
     else if (context.propId) {
