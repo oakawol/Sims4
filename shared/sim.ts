@@ -286,7 +286,7 @@ export class Simulation {
     if(!Number.isFinite(realSeconds)||realSeconds<=0||!Object.values(this.state.players).some(p=>p.online))return;
     const speed=this.state.speed;
     let remain=Math.min(realSeconds,60)*speed;
-    if(speed<=0)return;
+    if(speed<=0){for(const a of this.actors())if(a.jailUntil&&this.state.minutes>=a.jailUntil)this.releaseFromJail(a);return;}
     // Commands cannot add or replace actors during this synchronous tick.
     // Reuse the roster while simulating, then discard it before the next command.
     this.tickActors=this.actors();
@@ -300,11 +300,11 @@ export class Simulation {
     this.state.revision++;
   }
   private step(dt:number){
-    const speed=this.state.speed;if(speed<=0)return;const gm=dt*speed;this.state.minutes+=gm;
+    const speed=this.state.speed;if(speed<=0)return;const gm=dt*speed;this.state.minutes+=gm;for(const a of this.actors()){const near=this.actors().some(o=>o.id!==a.id&&this.capableOfficer(o)&&!o.vehicleId&&o.zone===a.zone&&distance(o,a)<1.4);if(near&&a.wanted>0&&a.jailUntil<=this.state.minutes)this.handcuff(a,gm);else if((a.handcuffProgress||0)>0&&!this.actors().some(o=>o.job==='Police officer'&&o.zone===a.zone&&distance(o,a)<2.5))a.handcuffProgress=0;}
     this.vehiclePositions=new Map(this.state.vehicles.filter(v=>v.driver).map(v=>[v.id,{x:v.x,y:v.y}]));
     this.nightlife.tick(gm);
     for(const a of this.actors()){
-      if(this.state.players[a.id]&&!a.online)continue;
+      if(a.jailUntil&&this.state.minutes>=a.jailUntil)this.releaseFromJail(a);if(this.state.players[a.id]&&!a.online)continue;
       this.needs(a,gm);
       if(a.emoteUntil&&this.state.minutes>=a.emoteUntil){delete a.emoteUntil;if(a.activity.startsWith('emote:'))a.activity='Standing';}
       if(a.hospitalUntil>0&&this.state.minutes>=a.hospitalUntil){a.hospitalUntil=0;a.needs.health=Math.max(a.needs.health,75);a.activity='Discharged from hospital';this.goals.delete(a.id);}
@@ -382,7 +382,7 @@ export class Simulation {
       if(drunk){
         const dui=driver.dui||={offences:0};dui.episode??=this.state.minutes;dui.lastMovedAt=this.state.minutes;
         const existing=this.state.incidents.some(i=>i.suspectId===driver.id&&i.crimeKind==='drink-driving'&&!['resolved','treated','extinguished'].includes(i.status));
-        if(dui.chargedEpisode!==dui.episode&&!existing&&Object.values(this.state.npcs).some(officer=>officer.job==='Police officer'&&this.activeShift(officer)&&officer.needs.health>30&&!officer.jailUntil&&!officer.hospitalUntil&&this.visible(officer,driver)))this.recordCrime(driver,'drink-driving');
+        if(dui.chargedEpisode!==dui.episode&&!existing&&this.actors().some(officer=>officer.job==='Police officer'&&this.activeShift(officer)&&officer.needs.health>30&&!officer.jailUntil&&!officer.hospitalUntil&&this.visible(officer,driver)))this.recordCrime(driver,'drink-driving');
       }
       // Existing pedestrian collisions now share a cooldown with NPC incidents.
       if(this.state.players[driver.id]||drunk){
@@ -711,7 +711,7 @@ export class Simulation {
       if(this.activeShift(a)&&a.inventory.groceries>0){this.interruptGoal(a);this.eat(a,'groceries');return;}
       if(a.inventory.groceries>0){this.setGoal(a,a.home,this.anchor(a,'stove',a.home),'Cooking a meal');return;}
       const grocer=this.state.npcs.amit;if(grocer?.zone==='grocer'&&this.activeShift(grocer)&&this.state.stock.grocer.groceries>0){this.setGoal(a,'grocer',{x:7,y:12},'Buying groceries');return;}
-      const destination=Object.values(this.state.npcs).some(n=>n.workplace==='cafe'&&n.zone==='cafe'&&this.activeShift(n))&&this.state.stock.cafe.thali>0?'cafe':undefined;
+      const destination=this.actors().some(n=>n.workplace==='cafe'&&n.zone==='cafe'&&this.activeShift(n))&&this.state.stock.cafe.thali>0?'cafe':undefined;
       if(destination&&this.restaurant.canAffordMeal(a)){this.setGoal(a,destination,{x:10,y:9},'Buying food and eating');return;}
       a.inventory.groceries=(a.inventory.groceries||0)+1;a.debt=(a.debt||0)+25;this.remember(a,'community','Received a basic shelf-stable meal from the community pantry on credit.');this.setGoal(a,a.home,this.anchor(a,'stove',a.home),'Cooking a meal');return;
     }
@@ -724,7 +724,7 @@ export class Simulation {
       if(this.npcHomeWorkDay(a)){
         this.setGoal(a,a.home,this.anchor(a,'desk',a.home),'Coding at home laptop');return;
       }
-      const coversDj=a.id==='club_server'&&!Object.values(this.state.npcs).some(n=>n.workplace==='nightclub'&&n.job==='DJ'&&this.activeShift(n)&&!npcNeedsRecovery(n)&&n.needs.health>=30&&alcoholLevel(n)<20);
+      const coversDj=a.id==='club_server'&&!this.actors().some(n=>n.workplace==='nightclub'&&n.job==='DJ'&&this.activeShift(n)&&!npcNeedsRecovery(n)&&n.needs.health>=30&&alcoholLevel(n)<20);
       if(a.job==='DJ'||coversDj){this.setGoal(a,a.workplace,this.anchor(a,'dj',a.workplace),coversDj?'Covering the nightclub DJ booth':'Mixing music at the nightclub DJ booth');return;}
       const kind=a.job==='Restaurant chef'?'stove':['Software developer','Office manager','Banker','Doctor','Police officer'].includes(a.job)?'desk':a.job==='Nurse'||a.job==='Paramedic'?'medical':['Firefighter','Mechanic','Electrician','Cleaner','Courier'].includes(a.job)?'workbench':'counter';
       const activity=a.job==='Restaurant chef'?'Cooking restaurant meals':a.job==='Restaurant server'?'Serving restaurant meals':a.job==='Software developer'?'Coding at laptop':a.job==='Office manager'?'Reviewing project tasks':a.job==='Barista'?'Preparing coffee orders':a.job.includes('vendor')?'Preparing and serving food':a.job==='Doctor'?'Consulting patients':a.job==='Nurse'?'Checking treatment beds':a.job==='Paramedic'?'Inspecting ambulance equipment':a.job==='Firefighter'?'Checking fire equipment':a.job==='Mechanic'?'Repairing a vehicle':a.job==='Tailor'?'Sewing customer orders':a.job==='Cleaner'?'Cleaning and sorting waste':a.job==='Courier'?'Sorting delivery parcels':a.job==='Electrician'?'Repairing electrical equipment':'Serving customers';
@@ -1210,7 +1210,7 @@ export class Simulation {
     else calls.push({id:uid('call'),callerId:a.id,service:'ambulance',actorId:a.id,zone:a.zone,point:{x:a.x,y:a.y},at:this.state.minutes,status:'queued',incidentId:incident.id,severity:100-a.needs.health});
     if(this.state.players[a.id]&&!call)this.say(a.id,`Emergency medical call: ${reason}. Ambulance dispatched when available.`);
   }
-  private arrest(a:Actor){
+  private releaseFromJail(a:Actor){a.jailUntil=0;a.handcuffProgress=0;a.wanted=0;a.zone='town';Object.assign(a,building('police').door);a.activity='Released from custody';this.goals.delete(a.id);this.inputs.delete(a.id)} private handcuff(a:Actor,gm:number){if(a.jailUntil>this.state.minutes||a.online===false){a.handcuffProgress=0;return false}a.handcuffProgress=(a.handcuffProgress||0)+gm;a.activity='Being handcuffed';if(a.handcuffProgress>=2){a.handcuffProgress=0;this.arrest(a);return true}return false} private arrest(a:Actor){a.handcuffProgress=0;
     if(a.medicalIncidentId||a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes||a.needs.health<=25||a.online===false)return;
     const duiCase=this.state.incidents.find(i=>i.suspectId===a.id&&i.crimeKind==='drink-driving'&&i.identified&&i.status==='pursuit'&&i.id!==a.dui?.chargedCaseId);
     let fine=200,sentence=90+a.wanted*40;
@@ -1264,7 +1264,7 @@ export class Simulation {
       if(a.vehicle&&(point.zone!=='town'||a.zone===point.zone&&distance(a,point)<4))this.releaseResponder(a);
       if(!a.vehicle&&a.zone==='town'&&point.zone==='town'&&distance(a,point)>10&&index%2===0){const car=this.state.vehicles.find(v=>v.id===team!.vehicleIds[Math.floor(index/2)]);if(car&&(!car.driver||car.driver===a.id)){if(distance(a,car)<2){a.vehicle=car.id;car.driver=a.id;}else{this.setGoal(a,'town',car,'Collecting patrol car');continue;}}}
       this.setGoal(a,point.zone,point,observer?'Pursuing identified suspect':'Investigating last known location');
-      if(observer&&!a.vehicle&&a.zone===suspect.zone&&distance(a,suspect)<1.4&&lineOfSight(a.zone,a,suspect,this.props(a.zone))){this.arrest(suspect);break;}
+      if(observer&&!a.vehicle&&a.zone===suspect.zone&&distance(a,suspect)<1.4&&lineOfSight(a.zone,a,suspect,this.props(a.zone))){break;}
     }
     if(!observer&&officers.some(a=>a.zone===i.zone&&distance(a,i)<3)){i.progress+=gm;if(i.progress>20){i.status='resolved';for(const a of officers)this.releaseResponder(a);}}
   }
@@ -1309,7 +1309,7 @@ export class Simulation {
           if(officer){
             crimeResponders.add(officer.id);
             if(suspect&&this.activeCrimeEvidence(i,suspect)&&this.visible(officer,suspect)){i.x=suspect.x;i.y=suspect.y;i.zone=suspect.zone;i.progress=0;this.identifyCrime(i,suspect,officer);}
-            if(i.identified&&suspect){this.setGoal(officer,suspect.zone,suspect,'Pursuing identified suspect');if(officer.zone===suspect.zone&&distance(officer,suspect)<1.4&&lineOfSight(officer.zone,officer,suspect,this.props(officer.zone)))this.arrest(suspect);}
+            if(i.identified&&suspect){this.setGoal(officer,suspect.zone,suspect,'Pursuing identified suspect');if(officer.zone===suspect.zone&&distance(officer,suspect)<1.4&&lineOfSight(officer.zone,officer,suspect,this.props(officer.zone)))void suspect;}
             else{this.setGoal(officer,i.zone,i,'Investigating anonymous incident');if(officer.zone===i.zone&&distance(officer,i)<3)i.progress+=gm;}
           }
           if(i.progress>20||this.state.minutes-i.at>180){i.status='resolved';const officer=this.state.npcs[i.responderId||''];delete i.responderId;if(officer)this.releaseResponder(officer);}
