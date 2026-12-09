@@ -1,0 +1,3 @@
+import {describe,it,expect} from 'vitest';
+import {ensureGangWorld,UNDERGROUND_ROOMS} from '../shared/gang-world';
+describe('old save gang migration',()=>{it('adds 8-member crew and beds to pre-expansion save without crash',()=>{const state:any={npcs:{},furniture:{},stock:{}};for(const room of UNDERGROUND_ROOMS)state.furniture[room.id]=room.interior.props.filter((p:any)=>!/:bed[7-9]$/.test(p.id));expect(()=>ensureGangWorld(state)).not.toThrow();const gang=Object.values(state.npcs).filter((a:any)=>a.gangResident);expect(gang.length).toBeGreaterThanOrEqual(16);for(const room of UNDERGROUND_ROOMS)expect(state.furniture[room.id].filter((p:any)=>p.kind==='bed').length).toBeGreaterThanOrEqual(9);});});

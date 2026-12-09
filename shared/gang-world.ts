@@ -18,7 +18,7 @@ function undergroundRoom(gang: GangDefinition): Building {
   const props:Prop[] = [
     // Three rooms have open doors onto the central aisle. Every bed and work
     // station has a clear approach, including after a large co-op group enters.
-    ...[[3,3],[6,3],[9,3],[3,8],[6,8],[9,8],[3,12],[6,12]].map(([x,y],i)=>prop(`bed${i+1}`,'bed',`${gang.name} bunk ${i+1}`,x,y,2,3)),
+    ...[[3,3],[6,3],[9,3],[3,8],[6,8],[9,8],[3,12],[6,12],[9,12]].map(([x,y],i)=>prop(`bed${i+1}`,'bed',`${gang.name} bunk ${i+1}`,x,y,2,3)),
     prop('sleep-wall','wall','Sleeping quarters partition',12,2,.35,8),
     prop('sleep-wall-lower','wall','Sleeping quarters partition',12,12.5,.35,2),
     prop('lab','workbench','Drug lab workstation',21,4,4,2),
@@ -78,11 +78,11 @@ export function ensureGangWorld(state: WorldState): boolean {
   state.npcs||={};state.furniture||={};state.stock||={};
   for(const gang of Object.values(GANGS)) {
     const room=UNDERGROUND_ROOMS.find(room=>room.id===gang.roomId)!;
-    if(!state.furniture[room.id]){state.furniture[room.id]=structuredClone(room.interior.props);changed=true;}
+    if(!state.furniture[room.id]){state.furniture[room.id]=structuredClone(room.interior.props);changed=true;}else{const have=new Set(state.furniture[room.id].map((f:any)=>f.id));for(const prop of room.interior.props)if(!have.has(prop.id)){state.furniture[room.id].push(structuredClone(prop));changed=true;}}
     if(!state.stock[room.id]){state.stock[room.id]={groceries:24,water:80,ingredients:30,cash:8000};changed=true;}
     CREWS[gang.id].forEach((member,index)=>{
       if(state.npcs[member.id])return;
-      const bed=room.interior.props.find(prop=>prop.id===`${room.id}:bed${index+1}`)!;
+      const bed=room.interior.props.find(prop=>prop.id===`${room.id}:bed${index+1}`)??room.interior.props[0];
       const actor:Actor={id:member.id,name:member.name,gender:member.gender,job:`Gang ${member.duty==='lab'?'lab worker':member.duty}`,
         gang:gang.id,gangResident:{gang:gang.id,duty:member.duty},home:room.id,workplace:room.id,zone:room.id,
         x:bed.x,y:bed.y+3.7,shift:[1200,1800],workdays:7,salary:1400,
