@@ -139,7 +139,7 @@ function tableService(saved?: WorldState) {
   if (!saved) {
     const {rahul,sunita,priya} = state.npcs;
     state.npcs = {rahul,sunita,priya}; state.minutes = 500;
-    for (const actor of Object.values(state.npcs)) Object.assign(actor,{zone:'cafe',x:23,y:8,lastMeal:-1,cash:1000,inventory:{},needs:{...actor.needs,hunger:25,health:100,water:100,toilet:100,hygiene:100,energy:100,sleep:0}});
+    for (const actor of Object.values(state.npcs)) Object.assign(actor,{zone:'cafe',x:23,y:8,lastMeal:-1,cash:1000,inventory:{},needs:{...actor.needs,hunger:actor.id==='rahul'?25:90,health:100,water:100,toilet:100,hygiene:100,energy:100,sleep:0}});
     state.ledger = [];
   }
   const goals = new Map<string,{zone:string;point:Point;activity:string}>(), notices:string[] = [];
