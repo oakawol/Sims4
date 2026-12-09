@@ -91,6 +91,17 @@ describe('player seated restaurant service',()=>{
     h.service.leaveTable(h.player);h.tick();
     expect(h.state.stock.cafe.pasta).toBe(stock);expect(h.state.dineInOrders![0].status).toBe('cancelled');
   });
+  it('reverses a paid but unserved dine-in meal exactly once, without double credit',()=>{
+    const h=fixture(),stock=h.state.stock.cafe.pasta;
+    h.service.seatPlayer(h.player,h.chair.id);h.service.orderAtTable(h.player,'pasta');h.tick();h.bringStaff();h.tick();
+    const order=h.state.dineInOrders![0],cash=h.player.cash;
+    order.paidAt=h.state.minutes;h.player.cash-=order.price;
+    h.service.leaveTable(h.player);h.tick();h.service.leaveTable(h.player);h.tick();
+    expect(order.status).toBe('cancelled');expect(order.refundedAt).toBeDefined();
+    expect(h.player.cash).toBe(cash);expect(h.state.stock.cafe.pasta).toBe(stock);
+    expect(h.state.ledger.filter(l=>l.actor===h.player.id&&l.reason==='Restaurant meal refund')).toHaveLength(1);
+  });
+
   it('releases a disconnected player seat without sending the player to an NPC routine',()=>{
     const h=fixture();h.service.seatPlayer(h.player,h.chair.id);
     h.player.online=false;h.tick();

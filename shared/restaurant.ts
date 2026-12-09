@@ -534,6 +534,7 @@ export class RestaurantService {
       for (const line of dineInOrderLines(order)) this.state.stock[RESTAURANT_ID][line.item] += line.quantity;
       order.stockReserved = false;
     }
+    if (result !== 'completed' && order.paidAt !== undefined && order.foodGivenAt === undefined && order.refundedAt === undefined) { order.refundedAt = this.state.minutes; const diner = this.actor(order.customerId); if (diner) { this.hooks.transaction(diner, order.price, 'Restaurant meal refund'); this.hooks.recordFoodSpend?.(diner, -order.price); } const restaurant = this.state.businesses?.[RESTAURANT_ID]; if (restaurant) restaurant.cash -= order.price; }
     this.releaseStaff(order);
     const diner = this.actor(order.customerId); order.result = result; order.updatedAt = this.state.minutes;
     if (!diner) { this.setDiningStatus(order,result); return; }

@@ -154,7 +154,7 @@ export interface DineInOrder {
   waterQuantity?: number;
   status: 'walking' | 'choosing' | 'seated' | 'ordered' | 'preparing' | 'ready' | 'serving' | 'served' | 'eating' | 'leaving' | 'completed' | 'rejected' | 'cancelled';
   createdAt: number; updatedAt: number; waiterId?: string; takenBy?: string; chefId?: string;
-  orderedAt?: number; prepareUntil?: number; paidAt?: number; servedAt?: number; eatenAt?: number;
+  orderedAt?: number; prepareUntil?: number; paidAt?: number; refundedAt?: number; servedAt?: number; eatenAt?: number;
   foodGivenAt?: number; eatUntil?: number; stockReserved?: boolean;
   servicePoint?: Point;
   needPausedAt?: number; needPauseMinutes?: number;
