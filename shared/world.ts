@@ -736,14 +736,14 @@ export function createState(): WorldState {
   for (const v of buildings) stock[v.id] = initialStock(v.kind);
   const state:WorldState = { roomId:'',name:'Indore Life',hostId:'',minutes:480,speed:1,revision:0,npcs,players:{},furniture:Object.fromEntries(buildings.map(v=>[v.id,structuredClone(v.interior.props)])),stock,
     vehicles:[
-      {id:'ambulance',kind:'ambulance',name:'Ambulance',x:15,y:21,color:0xe9eeee,facing:'right',zone:'town',fuel:100,health:100},
-      {id:'fireengine',kind:'fireengine',name:'Fire engine',x:30,y:19,color:0xd24c43,facing:'right',zone:'town',fuel:100,health:100},
-      {id:'policecar',kind:'police',name:'Police patrol',x:102,y:22,color:0xe3e9ef,facing:'left',zone:'town',fuel:100,health:100},
-      {id:'hatchback',kind:'car',name:'Maruti hatchback',x:70,y:29,color:0x6e93bb,facing:'right',zone:'town',fuel:85,health:100},
-      {id:'scooter',kind:'scooter',name:'City scooter',x:49,y:93,color:0xd5b365,facing:'left',zone:'town',fuel:80,health:100},
-      {id:'traffic1',kind:'car',name:'Town taxi',x:8,y:27,color:0xc6b366,facing:'right',zone:'town',fuel:100,health:100},
+      {id:'ambulance',kind:'ambulance',name:'Ambulance',x:15,y:21,color:0xe9eeee,facing:'down',zone:'town',fuel:100,health:100},
+      {id:'fireengine',kind:'fireengine',name:'Fire engine',x:30,y:19,color:0xd24c43,facing:'down',zone:'town',fuel:100,health:100},
+      {id:'policecar',kind:'police',name:'Police patrol',x:102,y:22,color:0xe3e9ef,facing:'up',zone:'town',fuel:100,health:100},
+      {id:'hatchback',kind:'car',name:'Maruti hatchback',x:70,y:29,color:0x6e93bb,facing:'down',zone:'town',fuel:85,health:100},
+      {id:'scooter',kind:'scooter',name:'City scooter',x:49,y:93,color:0xd5b365,facing:'up',zone:'town',fuel:80,health:100},
+      {id:'traffic1',kind:'car',name:'Town taxi',x:8,y:27,color:0xc6b366,facing:'down',zone:'town',fuel:100,health:100},
     ],
-    animals:[{id:'moti',name:'Moti',kind:'dog',zone:'town',x:46,y:33,home:{x:46,y:33},activity:'Sniffing',hunger:80,facing:'down'},{id:'sheru',name:'Sheru',kind:'dog',zone:'town',x:73,y:44,home:{x:73,y:44},activity:'Resting',hunger:80,facing:'left'},{id:'billi',name:'Billi',kind:'cat',zone:'town',x:61,y:73,home:{x:61,y:73},activity:'Watching the market',hunger:85,facing:'down'}],
+    animals:[{id:'moti',name:'Moti',kind:'dog',zone:'town',x:46,y:33,home:{x:46,y:33},activity:'Sniffing',hunger:80,facing:'down'},{id:'sheru',name:'Sheru',kind:'dog',zone:'town',x:73,y:44,home:{x:73,y:44},activity:'Resting',hunger:80,facing:'up'},{id:'billi',name:'Billi',kind:'cat',zone:'town',x:61,y:73,home:{x:61,y:73},activity:'Watching the market',hunger:85,facing:'down'}],
     appointments:[],messages:[],news:[{id:'welcome',title:'Welcome to your Indore mohalla',body:'Rajwada wakes up. Poha is hot, office shifts begin at 9, and Sarafa lights up after sunset.',at:480}],incidents:[],ledger:[],eventsEnabled:true,lastEventDay:0,pvp:false };
   state.populationVersion=POPULATION_VERSION;
   applyNpcRosters(state);
