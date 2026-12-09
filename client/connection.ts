@@ -146,7 +146,7 @@ export class Connection implements ClientApi {
         this.notifyConnection(); return;
       }
       this.notifyConnection();
-      this.reconnectTimer=setTimeout(()=>this.open(),1800);
+      this.reconnectTimer=setTimeout(()=>this.open(),700);
     };
   }
   getState() { return this.state; }
