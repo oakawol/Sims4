@@ -10,7 +10,7 @@ import { careerDailyPay, careerTitle, contractShiftLength, ensureWorkRewards, MA
 export { PLAYER_WEEKLY_RENT } from './economy-constants';
 export const UNIFORM_FINE=60;
 export const UNIFORM_GRACE_MINUTES=15;
-export function employmentDailyPay(role:Role,level=0):number{return careerDailyPay(role,level);}
+export function employmentDailyPay(role:Role,level=0):number{return Math.floor(careerDailyPay(role,level)*0.65/2);}
 export interface EmploymentHooks { transaction:(actor:Actor,amount:number,reason:string)=>void; say:(id:string,text:string)=>void }
 let sequence=0;
 const clock=(minute:number)=>`${String(Math.floor(minute/60)).padStart(2,'0')}:${String(Math.floor(minute%60)).padStart(2,'0')}`;

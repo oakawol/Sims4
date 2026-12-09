@@ -917,7 +917,7 @@ export class Simulation {
         if(p.role===role)return 'You already have this job. Your current task and progress are saved.';
         delete p.delivery;delete p.deliveryTrip;delete p.deliveryVehicleId;delete p.taskUntil;delete p.workStarted;delete p.taskZone;delete p.taskStationId;delete p.taskTargetId;
         if(!p.employment&&p.previousEmployment){p.employment=p.previousEmployment;p.employment.lastReviewDay=p.employment.day;delete p.previousEmployment;}
-        p.role=role;p.job=job.name;p.workplace=job.buildingId;p.shift=[...job.shift];p.workdays=job.workdays;p.salary=job.salary;p.taskProgress=0;delete p.taskUntil;hireEmployment(this.state,p,this.employmentHooks());ensureCompanyVehicle(this.state,p);onboardWorkplaceMessages(this.state,p);
+        p.role=role;p.job=job.name;p.workplace=job.buildingId;p.shift=[...job.shift];p.workdays=job.workdays;p.salary=employmentDailyPay(role);p.taskProgress=0;delete p.taskUntil;hireEmployment(this.state,p,this.employmentHooks());ensureCompanyVehicle(this.state,p);onboardWorkplaceMessages(this.state,p);
         return `Hired as ${job.name}. ${job.task}. Your shift is ${Math.floor(p.shift![0]/60)}:00–${Math.floor(p.shift![1]/60)}:00 for ₹${p.salary}/day. Read your manager’s email in WorkPlace.`;
       }
       case 'workEmailReply':return replyWorkEmail(this.state,p,str('emailId'),typeof c.text==='string'?c.text:'');
