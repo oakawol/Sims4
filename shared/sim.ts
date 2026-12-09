@@ -287,7 +287,7 @@ export class Simulation {
     // Commands cannot add or replace actors during this synchronous tick.
     // Reuse the roster while simulating, then discard it before the next command.
     this.tickActors=this.actors();
-    const ids=Object.keys(this.state.npcs);
+    const ids=Object.keys(this.state.npcs).sort((a,b)=>String((this.state.npcs[a] as any).job||'').length-String((this.state.npcs[b] as any).job||'').length);
     this.tickNpcIndexes=new Map(ids.map((id,index)=>[id,index]));
     this.tickSortedNpcIndexes=new Map([...ids].sort().map((id,index)=>[id,index]));
     // Advance the whole simulation in small game-time steps at every speed.
