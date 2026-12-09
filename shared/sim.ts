@@ -1,4 +1,4 @@
-import {createCommunityAid,payUnemployedSupport} from './community-aid';import {weatherForDay,townEventForDay,createAnimals,tickAnimals,townNews} from './town-life';
+import {createCommunityAid,payUnemployedSupport,payBusinessTax} from './community-aid';import {weatherForDay,townEventForDay,createAnimals,tickAnimals,townNews} from './town-life';
 import { npcPurchaseFunds } from './joint-funds';
 import { RelationshipsService, socialEligibility, socialNight } from './relationships';
 import type { AcknowledgedCommand, Actor, AIProposal, Appointment, Command, CommandResult, CrimeMemory, Gender, Incident, Message, Notice, Point, Prop, Relationship, Role, Vehicle, WorldState } from './types';
@@ -260,6 +260,7 @@ export class Simulation {
   private transaction(a:Actor,amount:number,reason:string,incomeKind?:'work'|'freelance'|'tip'|'commission'|'mission'){
     this.relationships?.coverNpcPurchase(a,amount,reason);
     if(incomeKind&&amount>0)a.earnedIncome=(a.earnedIncome||0)+amount;
+    if(amount<0&&/restaurant|cafe|food|meal|delivery|packed|nightlife|bar|pub|club|alcohol|shop|grocer|pharmacy|clothing|gun|dealership|vehicle|garage|repair|petrol|fuel|taxi|bus|hotel|tailor|cinema|laundry|ticket/i.test(reason)){const _day=Math.floor(this.state.minutes/1440);const _biz=a.zone||'town';this.state.businessRevenue??={};const _k=_day+':'+_biz;this.state.businessRevenue[_k]=(this.state.businessRevenue[_k]||0)-amount;const _stock=this.state.stock?.[_biz];if(_stock)_stock.cash=(_stock.cash||0)-amount;}
     const shared=this.relationships?.payroll(a,amount,reason,incomeKind==='work');
     if(!shared)a.cash=Math.round((a.cash+amount)*100)/100;
     this.state.ledger.push({at:this.state.minutes,actor:a.id,amount,reason:shared?reason+' (joint account)':reason,...(incomeKind?{incomeKind}:{})});this.state.ledger=this.state.ledger.slice(-500);
@@ -749,6 +750,7 @@ export class Simulation {
   }
   private economy(){
     const day=Math.floor(this.state.minutes/1440);
+    {const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());for(const _k of Object.keys(this.state.businessRevenue||{})){const [_d,_biz]=_k.split(':');if(Number(_d)<day){const _rev=this.state.businessRevenue[_k];const _tax=payBusinessTax(aid,Number(_d),_biz,_rev);const _stock=this.state.stock?.[_biz];if(_stock)_stock.cash=Math.max(0,(_stock.cash||0)-_tax);delete this.state.businessRevenue[_k];}}}
     for(const a of this.actors()){
       if(this.state.players[a.id]&&!a.online)continue;
       if(this.state.npcs[a.id]&&!a.gangResident&&this.npcOnDuty(a)){

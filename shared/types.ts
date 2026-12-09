@@ -186,7 +186,7 @@ export interface EventProposalContext { minutes:number; actorIds:string[]; build
 export interface EventProposal { kind:'fire'|'injury'|'gathering'|'gang'; targetId?:string; actorIds?:string[]; buildingId?:string; summary?:string; proposedAt?:number }
 export interface WorldState {
   roomId: string; name: string; hostId: string; minutes: number; speed: number; revision: number;
-  players: Record<string, Actor>; npcs: Record<string, Actor>; vehicles: Vehicle[]; communityAid?: any; townLife?: any; animals: Animal[];
+  players: Record<string, Actor>; npcs: Record<string, Actor>; vehicles: Vehicle[]; communityAid?: any; businessRevenue?: any; townLife?: any; animals: Animal[];
   vehicleEconomyVersion?: number; lastVehicleEconomyDay?: number;
   populationVersion?: number; npcRosterVersion?: number; gangRosterVersion?:number;
   lifeExpansionVersion?:number; emergencyCalls?:EmergencyCall[]; policeTeams?:PoliceTeam[];
