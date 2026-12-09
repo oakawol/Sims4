@@ -5,6 +5,7 @@ import { building } from './world';
 import { onShift, propDistance } from './work';
 import { lineOfSight, standAt } from './pathfinding';
 import { syncWorkOutfit } from './clothing';
+import { settleGangDay } from './gang-economy';
 
 export const GANG_JOBS = {
   lab:{name:'Lab work',pay:300,limit:2,minutes:20},
@@ -273,14 +274,14 @@ export class GangService {
     const buyer=mission.targetId?this.state.npcs[mission.targetId]:undefined;
     if(mission.buyerReserved&&buyer)this.hooks.transaction(buyer,mission.buyerReserved,'Gang purchase escrow refunded');
     faction.reservedBudget=Math.max(0,faction.reservedBudget-mission.reward);
-    if(faction.night===mission.night)faction.budget=Math.min(12000,faction.budget+mission.reward);
+    if(faction.night===mission.night)faction.budget+=mission.reward;
     delete actor.gangMission;actor.taskProgress=0;actor.activity='Gang task cancelled';this.hooks.say(actor.id,reason);
     return reason+' No reward was paid; the accepted job still uses its nightly allowance.';
   }
   tick(minutes:number):void {
     if(minutes<=0||this.state.speed<=0)return;
     const gangs=ensureGangState(this.state),night=gangNightId(this.state.minutes);
-    for(const faction of Object.values(gangs.factions))if(faction.night!==night){faction.night=night;faction.budget=12000;faction.stock=Math.min(60,faction.stock+8);}
+    for(const faction of Object.values(gangs.factions))if(faction.night!==night){faction.night=night;} const day=Math.floor(this.state.minutes/1440);for(const [gid,faction] of Object.entries(gangs.factions)){const members=this.actors().filter(a=>a.gangResident?.gang===gid);const buyers=this.actors().filter(a=>!a.gangResident&&!a.online&&a.cash>=600).sort((x,y)=>((x.id.length+day)%9)-((y.id.length+day)%9)).slice(0,20);settleGangDay(gid,faction as any,members,buyers,day,(a,amt,r)=>this.hooks.transaction(a,amt,r));}
     for(const actor of this.actors()){
       this.expireIntroductions(actor);
       // A crew order reserves the same wage and nightly allowance as a player

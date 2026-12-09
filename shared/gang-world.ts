@@ -56,7 +56,7 @@ const CREWS: Record<GangId, {id:string;name:string;gender:Actor['gender'];duty:G
     {id:'malwa_runner1',name:'Nakul Bedi',gender:'male',duty:'runner'},
     {id:'malwa_runner2',name:'Zoya Sethi',gender:'female',duty:'runner'},
     {id:'malwa_enforcer1',name:'Karan Rana',gender:'male',duty:'enforcer'},
-    {id:'malwa_enforcer2',name:'Tara Sen',gender:'female',duty:'enforcer'},
+    {id:'malwa_enforcer2',name:'Tara Sen',gender:'female',duty:'lab'},
   ],
   sarafa:[
     {id:'sarafa_recruiter',name:'Rehan Mirza',gender:'male',duty:'leader'},
@@ -64,7 +64,7 @@ const CREWS: Record<GangId, {id:string;name:string;gender:Actor['gender'];duty:G
     {id:'sarafa_runner1',name:'Armaan Roy',gender:'male',duty:'runner'},
     {id:'sarafa_runner2',name:'Kiara Bose',gender:'female',duty:'runner'},
     {id:'sarafa_enforcer1',name:'Dhruv Bose',gender:'male',duty:'enforcer'},
-    {id:'sarafa_enforcer2',name:'Saira Mirza',gender:'female',duty:'enforcer'},
+    {id:'sarafa_enforcer2',name:'Saira Mirza',gender:'female',duty:'lab'},
   ],
 };
 
@@ -81,7 +81,7 @@ export function ensureGangWorld(state: WorldState): boolean {
       const bed=room.interior.props.find(prop=>prop.id===`${room.id}:bed${index+1}`)!;
       const actor:Actor={id:member.id,name:member.name,gender:member.gender,job:`Gang ${member.duty==='lab'?'lab worker':member.duty}`,
         gang:gang.id,gangResident:{gang:gang.id,duty:member.duty},home:room.id,workplace:room.id,zone:room.id,
-        x:bed.x,y:bed.y+3.7,shift:[1200,1800],workdays:7,salary:1300,
+        x:bed.x,y:bed.y+3.7,shift:[1200,1800],workdays:7,salary:1400,
         color:gang.color,skin:[0xb77852,0xcb946d,0xd9ae87][index%3],hair:index%3===0?0x514139:0x252129,
         facing:'down',activity:'Resting in the underground quarters',cash:1000,bank:0,
         needs:{hunger:85,water:85,energy:90,hygiene:85,health:100,social:75},inventory:{pistol:1,ammo:20,groceries:5},relationships:{},contacts:[],
