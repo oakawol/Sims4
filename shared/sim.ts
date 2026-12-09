@@ -3,7 +3,6 @@ import { npcPurchaseFunds } from './joint-funds';
 import { RelationshipsService, socialEligibility, socialNight } from './relationships';
 import type { AcknowledgedCommand, Actor, AIProposal, Appointment, Command, CommandResult, CrimeMemory, Gender, Incident, Message, Notice, Point, Prop, Relationship, Role, Vehicle, WorldState } from './types';
 import { building, CAREERS, createState, ensureUnderworldFixtures, freshNeeds, FURNITURE_PRICES, migrateLayouts, migrateResidents, SHOP_ITEMS, STREET_PROPS, TOWN } from './world';
-import {heistDamageMultiplier,heistNightLootMultiplier} from './gang-apps';
 import { closestOnRoad, findPath, isOpen, isOpenHoldingCell, isRoadPoint, lineOfSight, standAt } from './pathfinding';
 import { ensureCommuterVehicles, isMealJourney } from './transport';
 import { assignedCompanyVehicle, canDriveVehicle, ensureCompanyVehicle, beginDeliveryTrip, deliveryVehicleProblem, journeyVehicle, requiresDeliveryVehicle, recordDeliveryDrive, purchaseVehicle, purchaseRestaurant, vehicleEconomyTick } from './vehicle-economy';
@@ -26,6 +25,8 @@ import { payExistingDebt, payPlayerBill, recordPlayerBill, restoreWorkplaceFineH
 import { beginRemoteWorkDay, isRemoteWorkDay, remoteWorkStatus, verifyRemoteWorkDay } from './remote-work';
 import { ensureGangWorld, GANGS } from './gang-world';
 import { GangService } from './gangs';
+import { gangInvitationCode } from './gang-apps';
+import { planHeist } from './gang-heist';
 import { GangCombat } from './gang-combat';
 import { applyNpcRosters } from './rosters';
 import { NightlifeService, alcoholLevel, canServeDrinks, nightlifeVenue, riskyNightlifeDriver } from './nightlife';
@@ -120,7 +121,7 @@ export class Simulation {
     this.underworld=new UnderworldService(this.state,{transaction:(a,amount,reason)=>this.transaction(a,amount,reason),alert:(a,bid)=>{this.recordCrime(a,'burglary at '+(building(bid)?.name||bid));},say:(id,text)=>{this.say(id,text);},stop:id=>{this.goals.delete(id);this.inputs.delete(id);}});
     this.policePatrols=new PolicePatrols(this.state,{onDuty:a=>this.activeShift(a),goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop:id=>{this.goals.delete(id);delete this.state.npcs[id]?.target;delete this.state.npcs[id]?.targetZone;}});
     const stop=(id:string)=>{this.goals.delete(id);this.inputs.delete(id);const actor=this.actor(id);if(actor){delete actor.target;delete actor.targetZone;}};
-    this.taxis=new TaxiService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,transaction:(a,amount,reason)=>this.transaction(a,amount,reason),settleFare:(fare)=>{const _day=Math.floor(this.state.minutes/1440);const _k=_day+':garage';this.state.businessRevenue??={};this.state.businessRevenue[_k]=(this.state.businessRevenue[_k]||0)+fare;const _stock=this.state.stock?.garage;if(_stock)_stock.cash=(_stock.cash||0)+fare;},say:(id,text)=>this.say(id,text),props:z=>this.props(z)});
+    this.taxis=new TaxiService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,transaction:(a,amount,reason)=>this.transaction(a,amount,reason),say:(id,text)=>this.say(id,text),props:z=>this.props(z)});
     this.nightlife=new NightlifeService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,transaction:(a,amount,reason,businessId)=>this.transaction(a,amount,reason,undefined,businessId),say:(id,text)=>this.say(id,text),props:z=>this.props(z),activeShift:(a,at,lead)=>this.activeShift(a,at,lead),restWindow:(a,at=this.state.minutes)=>npcRestWindow(a,at,this.npcIndex(a.id)),requestRide:(a,destination)=>{this.taxis.command(a,{type:'bookTaxi',destinationId:destination});return !!a.taxiRideId;},blackout:a=>{
       this.injure(a,Math.max(0,a.needs.health-20),'alcohol blackout');
       const call=this.state.incidents.find(i=>i.kind==='injury'&&i.actorId===a.id&&!['treated','resolved'].includes(i.status));
@@ -261,10 +262,10 @@ export class Simulation {
   private transaction(a:Actor,amount:number,reason:string,incomeKind?:'work'|'freelance'|'tip'|'commission'|'mission',businessId?:string){
     this.relationships?.coverNpcPurchase(a,amount,reason);
     if(incomeKind&&amount>0)a.earnedIncome=(a.earnedIncome||0)+amount;
-    if(amount<0&&!/reservation|refund/i.test(reason)&&(businessId||/restaurant|cafe|food|meal|delivery|packed|nightlife|bar|pub|club|alcohol|drink|cocktail|entry|cover|shop|grocer|pharmacy|clothing|gun|dealership|vehicle|garage|repair|petrol|fuel|taxi|bus|hotel|tailor|cinema|laundry|ticket/i.test(reason))){const _day=Math.floor(this.state.minutes/1440);const _biz=businessId||a.zone||'town';this.state.businessRevenue??={};const _k=_day+':'+_biz;this.state.businessRevenue[_k]=(this.state.businessRevenue[_k]||0)-amount;const _stock=this.state.stock?.[_biz];if(_stock)_stock.cash=(_stock.cash||0)-amount;}
-    let net=amount;if(incomeKind==='work'&&amount>0&&!a.gangResident){const tax=Math.round(amount*0.05);const aid=this.state.communityAid??=createCommunityAid();aid.balance=(aid.balance??0)+tax;(aid.ledger??=[]).push({day:Math.floor(this.state.minutes/1440),kind:'salary-tax',amount:tax,actor:a.id,rate:0.05});const emp=a.workplace?this.state.stock?.[a.workplace]:undefined;if(emp)emp.cash=(emp.cash??0)-amount;net=amount-tax;}const shared=this.relationships?.payroll(a,net,reason,incomeKind==='work');
+    if(amount<0&&(businessId||/restaurant|cafe|food|meal|delivery|packed|nightlife|bar|pub|club|alcohol|drink|cocktail|entry|cover|shop|grocer|pharmacy|clothing|gun|dealership|vehicle|garage|repair|petrol|fuel|taxi|bus|hotel|tailor|cinema|laundry|ticket/i.test(reason))){const _day=Math.floor(this.state.minutes/1440);const _biz=businessId||a.zone||'town';this.state.businessRevenue??={};const _k=_day+':'+_biz;this.state.businessRevenue[_k]=(this.state.businessRevenue[_k]||0)-amount;const _stock=this.state.stock?.[_biz];if(_stock)_stock.cash=(_stock.cash||0)-amount;}
+    let net=amount;if(incomeKind==='work'&&amount>0&&!a.gangResident){const tax=Math.round(amount*0.05);const aid=this.state.communityAid??=createCommunityAid();aid.balance=(aid.balance??0)+tax;(aid.ledger??=[]).push({day:Math.floor(this.state.minutes/1440),kind:'salary-tax',amount:tax,actor:a.id,rate:0.05});const emp=a.workplace?this.state.stock?.[a.workplace]:undefined;if(emp)emp.cash=(emp.cash??0)-amount-tax;}const shared=this.relationships?.payroll(a,net,reason,incomeKind==='work');
     if(!shared)a.cash=Math.round((a.cash+net)*100)/100;
-    this.state.ledger.push({at:this.state.minutes,actor:a.id,amount,reason:shared?reason+' (joint account)':reason,...(incomeKind?{incomeKind}:{})});this.state.ledger=this.state.ledger.slice(-500);
+    this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:net,reason:shared?reason+' (joint account)':reason,...(incomeKind?{incomeKind}:{})});this.state.ledger=this.state.ledger.slice(-500);
   }
   private news(title:string,body:string,suspect?:string){this.state.news.unshift({id:uid('news'),title,body,at:this.state.minutes,suspect});this.state.news=this.state.news.slice(0,80);}
   private broadcast(text:string){for(const p of Object.values(this.state.players))if(p.online)this.say(p.id,text);}
@@ -567,7 +568,7 @@ export class Simulation {
     const activity=a.activity;
     if(taxiOnDuty(this.state,a))return true;
     if(this.state.incidents.some(incident=>incident.responderId===a.id&&!['resolved','treated','extinguished'].includes(incident.status)))return true;
-    if(a.job==='Food delivery rider'&&(a.deliveryReturn||this.state.foodOrders?.some(order=>order.courierId===a.id&&['queued','preparing','delivering'].includes(order.status))))return true;
+    if(a.job==='Food delivery rider'&&(/deliver/i.test(activity)||a.deliveryReturn||this.state.foodOrders?.some(order=>order.courierId===a.id&&['queued','preparing','delivering'].includes(order.status))))return true;
     if(a.job==='Police officer'&&/Patrolling|Pursuing|Investigating|Collecting patrol car|Returning to duty/i.test(activity))return true;
     if(a.job==='Courier'&&/Delivering fresh shop supplies|Sorting delivery parcels/i.test(activity))return true;
     if(this.npcAtHomeLaptop(a)&&isRemoteWorkDay(a,this.state.minutes)&&this.npcHomeWorkDay(a))return true;
@@ -590,7 +591,7 @@ export class Simulation {
     if(a.gangResident)return;
     homeActivityTick(this.state,a,minutes,(actor,amount,reason,kind)=>this.transaction(actor,amount,reason,kind));
     npcCareerTick(this.state,a,minutes,this.npcOnDuty(a),(actor,amount,reason,kind)=>this.transaction(actor,amount,reason,kind));
-    if(a.job==='Unemployed')return;
+    if(a.job==='Unemployed'){const day=Math.floor(this.state.minutes/1440);if(a.lastSupportDay!==day){a.lastSupportDay=day;const paid=payUnemployedSupport((this.state.communityAid??=createCommunityAid()),day,a);if(paid>0)this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:paid,reason:'Daily unemployment support'});}return;}
     // Home days are recorded only after arriving at a real laptop on duty.
     // The morning route, meals and urgent needs never reserve or earn a day.
     if(!a.urgentNeed&&a.needs.health>=15&&!(a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes)
@@ -750,7 +751,7 @@ export class Simulation {
   }
   private economy(){
     const day=Math.floor(this.state.minutes/1440);
-    {const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());for(const _k of Object.keys(this.state.businessRevenue||{})){const [_d,_biz]=_k.split(':');if(Number(_d)<day){const _rev=this.state.businessRevenue[_k];const _tax=payBusinessTax(aid,Number(_d),_biz,_rev);const _stock=this.state.stock?.[_biz];if(_stock)_stock.cash=Math.max(0,(_stock.cash||0)-_tax);delete this.state.businessRevenue[_k];}}}
+    {const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());for(const _k of Object.keys(this.state.businessRevenue||{})){const [_d,_biz]=_k.split(':');if(Number(_d)<day){const _rev=this.state.businessRevenue[_k];const _tax=payBusinessTax(aid,Number(_d),_biz,_rev,this.state.stock?.[_biz]?.cash??0);const _stock=this.state.stock?.[_biz];if(_stock)_stock.cash=Math.max(0,(_stock.cash||0)-_tax);delete this.state.businessRevenue[_k];}}}
     for(const a of this.actors()){
       if(this.state.players[a.id]&&!a.online)continue;
       if(this.state.npcs[a.id]&&!a.gangResident&&this.npcOnDuty(a)){
@@ -763,7 +764,7 @@ export class Simulation {
       if(this.state.npcs[a.id])for(const other of Object.values(this.state.npcs)){if(other.id<=a.id||other.zone!==a.zone||distance(a,other)>4)continue;const r=this.relation(a,other.id),s=this.relation(other,a.id);r.trust=clamp(r.trust+.3);s.trust=clamp(s.trust+.3);a.needs.social=clamp(a.needs.social+2);other.needs.social=clamp(other.needs.social+2);if(['married','dating','family','siblings'].includes(r.status)){r.affection=clamp(r.affection+.15);s.affection=clamp(s.affection+.15);}}
     }
     if(this.state.lastEventDay<day){
-      this.state.lastEventDay=day;for(const [id,stock]of Object.entries(this.state.stock)){for(const key of Object.keys(stock)){if(key!=='cash')stock[key]=Math.min(stock[key]+(['pistol','revolver','shotgun','rifle','smg','riot_shield','kevlar_vest','night_goggles'].includes(key)?1:key==='smoke_grenade'?4:20),['pistol','revolver','shotgun','rifle','smg','riot_shield','kevlar_vest','night_goggles'].includes(key)?6:key==='smoke_grenade'?24:id==='cafe'&&key==='water'?Math.max(120,Object.keys(this.state.npcs).length*6):120);}}
+      this.state.lastEventDay=day;for(const [id,stock]of Object.entries(this.state.stock)){for(const key of Object.keys(stock)){if(key!=='cash')stock[key]=Math.min(stock[key]+(key==='pistol'?1:20),key==='pistol'?4:id==='cafe'&&key==='water'?Math.max(120,Object.keys(this.state.npcs).length*6):120);}}
       this.news('Morning supply deliveries arrive','Food, medicine and shop supplies have been replenished through the town delivery network.');
       const courier=this.state.npcs.deepak;if(courier&&courier.needs.health>20)this.setGoal(courier,'grocer',{x:16,y:11},'Delivering fresh shop supplies');
       if(this.state.eventsEnabled&&day%3===0)this.proposeEvent({kind:day%2?'fire':'injury',buildingId:day%2?'utility':'garage',targetId:'rohan'});
@@ -837,7 +838,7 @@ export class Simulation {
     const underworldResult=this.underworld.command(p,c);if(underworldResult!==undefined)return underworldResult;
     const gangResult=this.gangs.command(p,c);if(gangResult!==undefined)return gangResult;
     switch(c.type){
-      case 'rechargeBuy':{const st=(p as any).gangApp??=((p as any).gangApp={installed:[],unlocked:[],codes:{}});const price=num('price',149);if(p.cash<price)return 'Insufficient cash';this.transaction(p,-price,'Mobile recharge');st.rechargeUntil=Math.floor(this.state.minutes/1440)+28;return 'OK';}case 'appDownload':{const st=(p as any).gangApp??=((p as any).gangApp={installed:[],unlocked:[],codes:{}});const gang=str('gang');const day=Math.floor(this.state.minutes/1440);if((st.rechargeUntil??-1)<day)return 'Recharge required';if(!st.installed.includes(gang+'_app'))st.installed.push(gang+'_app');return 'OK';}case 'gangAppUnlock':{const st=(p as any).gangApp;const gang=str('gang');if(!st?.codes?.[gang]||str('code').toUpperCase()!==st.codes[gang])return 'Invalid code';if(!st.unlocked.includes(gang))st.unlocked.push(gang);return 'OK';}case 'gangRole':{const st=(p as any).gangApp;if(!st?.unlocked?.length)return 'Gang app locked';st.role=str('role')==='sell'?'sell':'produce';return 'OK';}case 'gangHeistRespond':{const st=(p as any).gangApp;if(!st?.unlocked?.length)return 'Gang app locked';st.heistResponse=Boolean(c.accept);return 'OK';}case 'foodOrder':return this.restaurant.order(p,c.items === undefined ? str('item') : c.items as any,num('quantity',1));
+      case 'rechargeBuy':{const st=(p as any).gangApp??=((p as any).gangApp={installed:[],unlocked:[],codes:{}});const packs=[{price:149,days:28},{price:299,days:56},{price:499,days:84}];const pack=packs[Number((c as any).pack)]??packs.find(x=>x.price===num('price',149));if(!pack)return 'Choose a valid recharge pack.';const price=pack.price;if(p.cash<price)return 'Insufficient cash';this.transaction(p,-price,'Mobile recharge');st.rechargeUntil=Math.floor(this.state.minutes/1440)+pack.days;return 'OK';}case 'appDownload':{const st=(p as any).gangApp??=((p as any).gangApp={installed:[],unlocked:[],codes:{}});st.codes??={};const gang=str('gang');if((gang==='malwa'||gang==='sarafa')&&!st.codes[gang])st.codes[gang]=gangInvitationCode(gang,p.id);const day=Math.floor(this.state.minutes/1440);if((st.rechargeUntil??-1)<day)return 'Recharge required';if(!st.installed.includes(gang+'_app'))st.installed.push(gang+'_app');return 'OK';}case 'gangHeistRespond':{const gang=(p as any).gangCareer?.gang||(p as any).gangApp?.unlocked?.[0];if(gang!=='malwa'&&gang!=='sarafa')return 'Join a gang before answering a heist invitation.';const day=Math.floor(this.state.minutes/1440);if(!(c as any).accept){(p as any).lastHeistInviteDay=day;return 'You declined the heist invitation.';}if((p as any).lastHeistDay===day)return 'You already took part in today'+String.fromCharCode(39)+'s heist.';const aid=this.state.communityAid??=createCommunityAid();const heist=planHeist(gang,day,aid.balance??0);if(!heist)return 'No heist is planned for your gang tonight.';(p as any).lastHeistDay=day;(p as any).lastHeistInviteDay=day;if(heist.gangWins){const members=Object.values(this.state.npcs).filter((a:any)=>a.gangResident?.gang===gang).length;const share=Math.floor(heist.loot/Math.max(1,members+1));aid.balance-=share;p.wanted=(p.wanted||0)+1;this.transaction(p,share,'Heist loot');return `Heist succeeded. Your share is ₹${share}. Wanted level increased.`;}const fine=Math.min(heist.finePerMember,Math.max(0,p.cash));if(fine>0)this.transaction(p,-fine,'Heist fine');aid.balance+=fine;p.wanted=(p.wanted||0)+2;p.jailUntil=this.state.minutes+1440;p.zone='police';p.activity='In jail after failed heist';return `Heist failed. Fine ₹${fine}; jailed for a day.`;}case 'gangAppUnlock':{const st=(p as any).gangApp;const gang=str('gang');if(st&&(gang==='malwa'||gang==='sarafa')){st.codes??={};st.codes[gang]??=gangInvitationCode(gang,p.id);}if(!st?.codes?.[gang]||str('code').toUpperCase()!==st.codes[gang])return 'Invalid code';if(!st.unlocked.includes(gang))st.unlocked.push(gang);return 'OK';}case 'gangRole':{const st=(p as any).gangApp;if(!st?.unlocked?.length)return 'Gang app locked';st.role=str('role')==='sell'?'sell':'produce';return 'OK';}case 'gangHeistRespond':{const st=(p as any).gangApp;if(!st?.unlocked?.length)return 'Gang app locked';st.heistResponse=Boolean(c.accept);return 'OK';}case 'foodOrder':return this.restaurant.order(p,c.items === undefined ? str('item') : c.items as any,num('quantity',1));
       case 'restaurantSeat':{this.inputs.delete(p.id);return this.restaurant.seatPlayer(p,str('seatId')||undefined);}
       case 'restaurantOrder':return this.restaurant.orderAtTable(p,c.items === undefined ? str('item') : c.items);
       case 'restaurantLeave':return this.restaurant.leaveTable(p);
@@ -974,7 +975,7 @@ export class Simulation {
     if(!staff&&!playerStaff&&p.zone!=='hospital')return 'The shop is currently closed or staff are still arriving. Check their working hours.';
     const stock=this.state.stock[p.zone];if(!stock||stock[item]<quantity)return 'Not enough stock. Fresh deliveries arrive each morning.';
     const price=product.price*quantity;if(p.cash<price)return 'Not enough cash. Withdraw money at the bank or complete a work task.';
-    stock[item]-=quantity;this.transaction(p,-price,`Purchased ${quantity} ${product.name}`,undefined,p.zone);p.inventory[item]=(p.inventory[item]||0)+quantity*(item==='groceries'?4:1);
+    stock[item]-=quantity;this.transaction(p,-price,`Purchased ${quantity} ${product.name}`);p.inventory[item]=(p.inventory[item]||0)+quantity*(item==='groceries'?4:1);
     if(staff){this.transaction(staff,price*.1,'Customer sale','commission');staff.activity='Serving '+p.name;this.remember(staff,p.id,`Served them ${product.name}.`);}
     return `Bought ${quantity} ${product.name} for ₹${price}. ${product.hunger?'Use Eat to enjoy it.':''}`;
   }
@@ -1050,9 +1051,8 @@ export class Simulation {
     const fee=250;if(p.cash>=fee)this.transaction(p,-fee,'Hospital treatment');else p.debt=(p.debt||0)+fee;p.hospitalUntil=this.state.minutes+90;p.activity='Hospital recovery';Object.assign(p,standAt('hospital',{x:9,y:8},this.props('hospital')));return 'Treatment started. Hospital fee ₹250; unpaid care is added to debt.';
   }
   private vehicle(p:Actor,id:string){
-    if(p.vehicle){const v=this.state.vehicles.find(v=>v.id===p.vehicle);if(v){if(v.driver===p.id)delete v.driver;delete v.parkingTarget;}delete p.vehicle;if(p.zone==='town'){const exit=standAt('town',{x:p.x+1.8,y:p.y});p.x=exit.x;p.y=exit.y;}p.activity='Parked vehicle';return 'Vehicle parked.';}
     if(p.zone!=='town')return 'Vehicles can be used outdoors.';
-    
+    if(p.vehicle){const v=this.state.vehicles.find(v=>v.id===p.vehicle);if(v){delete v.driver;delete v.parkingTarget;}delete p.vehicle;let exit=standAt('town',{x:p.x+1.8,y:p.y});p.x=exit.x;p.y=exit.y;p.activity='Parked vehicle';return 'Vehicle parked.';}
     const v=this.state.vehicles.find(v=>v.id===id)||this.state.vehicles.filter(v=>!v.driver).sort((a,b)=>distance(a,p)-distance(b,p))[0];if(!v||distance(v,p)>3)return 'Move next to an unoccupied vehicle.';if(v.driver)return 'That vehicle is occupied.';
     if(!canDriveVehicle(this.state,p,v))return v.companyId&&assignedCompanyVehicle(this.state,p)?.id!==v.id?'This workplace vehicle is assigned to another employee.':p.delivery&&v.id!==p.deliveryVehicleId?'Delivery jobs strictly require your assigned workplace vehicle.':'Emergency vehicles require the relevant service job.';
     delete v.parking;delete v.parkingTarget;v.driver=p.id;p.vehicle=v.id;p.x=v.x;p.y=v.y;p.activity='Driving '+v.name;return `Driving ${v.name}. Use movement controls; interact again to park.`;
@@ -1077,7 +1077,7 @@ export class Simulation {
     // The police and civilian witness pool is the saved resident roster only;
     // connected players and temporary visitors cannot create a police report.
     const witnesses=Object.values(this.state.npcs).filter(n=>n.id!==p.id&&this.visible(n,p));
-    const police=witnesses.filter(n=>this.capableOfficer(n));let identified=police.length>0;if(identified&&p.inventory?.smoke_grenade){p.inventory.smoke_grenade--;identified=false;this.news('Smoke grenade escape',p.name+' vanished in smoke before police could identify them.',p.id);}const localBurglary=kind.startsWith('burglary');
+    const police=witnesses.filter(n=>this.capableOfficer(n));const identified=police.length>0,localBurglary=kind.startsWith('burglary');
     for(const n of witnesses){this.remember(n,p.id,`I personally saw them commit ${kind}.`);this.relation(n,p.id).trust=clamp(this.relation(n,p.id).trust-25);}
     const severity=this.crimeSeverity(kind);
     if(identified){p.wanted=clamp(p.wanted+severity,1,5);this.news(`${p.name} wanted after ${kind}`,`Police personally witnessed ${p.name} near ${p.zone==='town'?'the street':building(p.zone)?.name}. Patrols are pursuing the suspect.`,p.id);}
@@ -1165,13 +1165,13 @@ export class Simulation {
     }
     if(kind==='atm'){
       if(p.zone!=='bank'&&(p.zone!=='town'||Math.min(distance(p,building('bank')!.door),distance(p,STREET_PROPS[0]))>4))return 'Move to the bank ATM.';
-      const stock=this.state.stock.bank,amount=Math.min(stock.cash??2500,Math.round(350*heistNightLootMultiplier(p.inventory,this.state.minutes)));if(amount<=0)return 'The ATM is empty. Wait for a cash delivery.';stock.cash=(stock.cash??2500)-amount;p.lastCrime=this.state.minutes;this.transaction(p,amount,'ATM robbery');this.recordCrime(p,'atm robbery');return `Took ₹${amount}. The ATM alarm triggered an investigation.`;
+      const stock=this.state.stock.bank,amount=Math.min(350,stock.cash??2500);if(amount<=0)return 'The ATM is empty. Wait for a cash delivery.';stock.cash=(stock.cash??2500)-amount;p.lastCrime=this.state.minutes;this.transaction(p,amount,'ATM robbery');this.recordCrime(p,'atm robbery');return `Took ₹${amount}. The ATM alarm triggered an investigation.`;
     }
     if(kind==='robbery'||kind==='home'||kind==='shop'){
        if(target){if(target.zone!==p.zone||distance(target,p)>2.8)return 'Move close to the person.';if(this.state.players[target.id]&&!this.state.pvp)return 'Player-target theft is disabled.';const amount=Math.min(target.cash,200);if(amount<=0)return 'They have no cash.';target.cash-=amount;this.transaction(p,amount,'Mugging');p.lastCrime=this.state.minutes;const seen=this.recordCrime(p,'robbery',target.id);this.remember(target,p.id,'They robbed me.');this.relation(target,p.id).trust=0;return `Stole ₹${Math.round(amount)} from ${target.name}. ${seen?'Police witnessed it and are pursuing you.':'Your identity is not known to police.'}`;}
       if(!b||['landmark','playerhome'].includes(b.kind)||p.zone===p.home)return 'Enter another home or a shop to attempt a robbery.';
       if(isNight(this.state.minutes))return this.underworld.command(p,{type:'searchLoot'});
-       const stash=this.state.stock[b.id];const amount=Math.min(stash?.cash??350,Math.round(500*heistNightLootMultiplier(p.inventory,this.state.minutes)));if(amount<=0)return 'There is no cash left here.';p.lastCrime=this.state.minutes;if(stash)stash.cash=(stash.cash??350)-amount;this.transaction(p,amount,'Robbery at '+b.name);const seen=this.recordCrime(p,'robbery');return `Stole ₹${amount} from ${b.name}. ${seen?'Police witnessed it and are pursuing you.':'Nearby witnesses may distrust you; police need direct sight to identify you.'}`;
+       const stash=this.state.stock[b.id];const amount=Math.min(500,stash?.cash??350);if(amount<=0)return 'There is no cash left here.';p.lastCrime=this.state.minutes;if(stash)stash.cash=(stash.cash??350)-amount;this.transaction(p,amount,'Robbery at '+b.name);const seen=this.recordCrime(p,'robbery');return `Stole ₹${amount} from ${b.name}. ${seen?'Police witnessed it and are pursuing you.':'Nearby witnesses may distrust you; police need direct sight to identify you.'}`;
     }
     return 'Choose robbery, ATM robbery, assault, vehicle theft or arson.';
   }
@@ -1198,7 +1198,7 @@ export class Simulation {
     calls.push({id:uid('call'),callerId:caller.id,service,actorId:service==='ambulance'?target.id:undefined,zone:target.zone,point:{x:target.x,y:target.y},at:this.state.minutes,status:'queued',incidentId:incident.id,severity:100-target.needs.health});
     return `${service==='police'?'Police':'Ambulance'} queued for dispatch.`;
   }
-  private injure(a:Actor,damage:number,reason:string){damage=Math.round(damage*heistDamageMultiplier(a.inventory));
+  private injure(a:Actor,damage:number,reason:string){
     a.needs.health=clamp(a.needs.health-damage);
     if(a.hospitalUntil>this.state.minutes||a.jailUntil>this.state.minutes)return;
     if(a.needs.health>25&&damage<=0&&a.needs.health>=80)return;
