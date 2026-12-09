@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOOD_MENU, RestaurantService, restaurantSeatPoint } from '../shared/restaurant';
+import { FOOD_MENU, RestaurantService, isDeliveryBatchWindow, restaurantSeatPoint } from '../shared/restaurant';
 import type { Actor, DineInOrder, Point } from '../shared/types';
 import { createState } from '../shared/world';
 import { ensureCompanyVehicle } from '../shared/vehicle-economy';
@@ -70,7 +70,7 @@ describe('restaurant assignment and receipt indexes',()=>{
   });
 
   it('batches two orders onto one courier, preserves a paused delivery, and recognizes a cancelled receipt immediately',()=>{
-    const h = restaurant(), first = h.player('first',0), second = h.player('second',1), courier = h.state.npcs.food_courier;
+    const h = restaurant(), first = h.player('first',0), second = h.player('second',1), courier = h.state.npcs.food_courier;; h.state.minutes=720;
     expect(h.service.order(first,'poha')).toContain('Order placed');
     expect(h.service.order(second,'poha')).toContain('Order placed');
     h.tick();
@@ -95,6 +95,17 @@ describe('restaurant assignment and receipt indexes',()=>{
     expect(one.courierId).toBe('food_courier'); expect(two.courierId).toBe('food_courier');
   });
 
+
+  it('does not batch two meals outside the 9-1 and 5-9 windows', () => {
+    expect([539,540,779,780,1019,1020,1259,1260].map(isDeliveryBatchWindow)).toEqual([false,true,true,false,false,true,true,false]);
+    const h = restaurant(); h.state.minutes=480;
+    const first = h.player('first',0), second = h.player('second',1);
+    expect(h.service.order(first,'poha')).toContain('Order placed');
+    expect(h.service.order(second,'poha')).toContain('Order placed');
+    h.tick(); const [one,two] = h.state.foodOrders!;
+    expect(one.courierId).toBe('food_courier'); expect(two.courierId).toBeUndefined(); expect(two.deliveryFee).toBeGreaterThan(0);
+    expect(h.state.ledger.filter(row=>row.reason==='Batched delivery fee credit')).toHaveLength(0);
+  });
 
   it('keeps a player chair reserved after eating and frees it immediately on leaving',()=>{
     const h = restaurant(), meal = h.order('first',0), first = h.state.players.first, other = h.player('other',0);
