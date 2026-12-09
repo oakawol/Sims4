@@ -1,6 +1,6 @@
-export const HEIST_FUND_BUFFER=20000;
-export const HEIST_MAX_LOOT=12000;
-export const HEIST_FINE=2000;
+export const HEIST_FUND_BUFFER=30000;
+export const HEIST_MAX_LOOT=35000;
+export const HEIST_FINE=1000;
 export function heistDay(gang:string){return gang==="malwa"?3:7;}
 export function planHeist(gang:string,day:number,fundBalance:number){
  if(day%8!==heistDay(gang))return undefined;

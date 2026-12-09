@@ -2,7 +2,7 @@ export const GANG_PACKAGE_PRICE=600;
 export const GANG_DAILY_WAGE=1400;
 export const GANG_PRODUCERS=5;
 export const GANG_SELLERS=3;
-export const GANG_INGREDIENT_COST=100;
+export const GANG_INGREDIENT_COST=50;
 function hash(s:string){let h=0;for(const c of s)h=(h*33+c.charCodeAt(0))>>>0;return h;}
 export function gangSalesTarget(gang:string,day:number){return 10+(hash(gang+":local:"+day)%6);}
 export function gangExportTarget(gang:string,day:number,stock:number,aiSuggestion?:number){

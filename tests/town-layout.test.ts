@@ -33,7 +33,7 @@ describe('town plots and usable interiors', () => {
     }
   });
   it('keeps every building and its apron clear of every road', () => {
-    expect(TOWN.buildings).toHaveLength(37);
+    expect(TOWN.buildings).toHaveLength(39);
     for (const building of TOWN.buildings) {
       expect(building.x, building.id).toBeGreaterThan(0);
       expect(building.y, building.id).toBeGreaterThan(0);
