@@ -50,7 +50,7 @@ export function residentAssigned(state:WorldState,id:string):boolean {
  return !!(state.players[id]||state.npcs[id])?.medicalIncidentId||state.incidents.some(i=>!['resolved','treated','extinguished'].includes(i.status)&&(i.responderId===id||i.actorId===id&&i.kind==='injury'&&(state.npcs[id]?.needs.health??0)<=25))
  ||!!state.policeTeams?.some(t=>t.officerIds.includes(id))||!!state.gangs?.clashes?.some(c=>c.status!=='resolved'&&c.actorIds.includes(id));
 }
-export function ensureLifeExpansion(state:WorldState):void {
+export function ensureLifeExpansion(state:WorldState):void {for(const id of ['malwa_enforcer3','malwa_enforcer4','sarafa_enforcer3','sarafa_enforcer4'])delete state.npcs[id];for(const [id,workplace,start] of [['ajay','bar',960],['varun','nightclub',1200]] as const){const actor=state.npcs[id];if(actor&&actor.job==='Unemployed')Object.assign(actor,{job:'Bartender',workplace,shift:[start,start+480],workdays:5,salary:1550});}
  const first=(state.lifeExpansionVersion||0)<1;
  const wingBases:Record<string,number>={home_market:50,home_police:26,home_medical:26,home_craft:26,gang_malwa:26,gang_sarafa:26};
 
@@ -68,7 +68,7 @@ export function ensureLifeExpansion(state:WorldState):void {
  for(const [id,job,home,workplace,salary] of [['civic_mayor','Mayor','home_market','office',2200],['civic_safai_1','Safai Karmachari','home_market','cleaner',1000],['civic_safai_2','Safai Karmachari','home_craft','cleaner',1000],['civic_road_1','Road Repair Worker','home_craft','workshop',1050],['civic_road_2','Road Repair Worker','home_market','workshop',1050],['civic_bijli_1','Bijli Lineman','home_medical','utility',1150],['civic_clerk_1','Bill Clerk','home_market','office',1050]] as const){add(id,job,home,20);const a=state.npcs[id];if(a){a.workplace=workplace;a.salary=salary;}}
   for(let i=0;i<11;i++)add(`police_officer_${i+1}`,'Police officer','home_police',i);
  for(let i=0;i<10;i++)add(`paramedic_${i+1}`,'Paramedic','home_medical',i);
- for(const gang of ['malwa','sarafa'] as const)for(let i=0;i<2;i++)add(`${gang}_enforcer${i+3}`,'Gang enforcer',`gang_${gang}`,i,gang);
+ 
  for(let i=0;i<2;i++)add(`freelancer_${i+1}`,'Unemployed','home_craft',i);
  for(const room of TOWN.buildings.filter(b=>b.kind==='home'||b.id==='playerhome')){
   const props=state.furniture[room.id]||=[];
@@ -133,14 +133,14 @@ export function npcCareerTick(state:WorldState,a:Actor,gm:number,productive:bool
  if(!r.scheduledMinutes)r.dailyRate=a.role?careerDailyPay(a.role,r.level):Math.floor(r.baseRate*(1+.12*r.level));
  r.title=a.role?careerTitle(a.role,r.level):`${r.level?['','Senior ','Lead ','Head '][r.level]:''}${a.job}`;
  const minutes=Math.max(0,Math.min(now,shift.end)-Math.max(now-gm,shift.start));
- r.scheduledMinutes=(r.scheduledMinutes||0)+minutes;
+ r.scheduledMinutes=(r.scheduledMinutes||0)+minutes;a.npcWork={day,minutes:Math.round(r.attendance||0)};
  if(a.hospitalUntil>now){r.excused=true;r.excusedMinutes=(r.excusedMinutes||0)+minutes;review();return;}
  if(a.jailUntil>now||a.needs.health<15){review();return;}
  const attending=a.zone===a.workplace||productive;
  const uniform=uniformForRole(a.role),wearing=syncWorkOutfit(a,Math.min(now,shift.end-1e-7));
  if(attending){r.attendance+=minutes;if(wearing||!uniform)r.uniformMinutes+=minutes;else{r.missingUniform+=minutes;if(r.missingUniform>=15&&!r.uniformFined){r.uniformFined=true;fine(60,'NPC uniform fine');}}}
- if(productive&&r.tasks<6){r.productiveMinutes+=minutes;while(r.productiveMinutes>=12&&r.tasks<6){r.productiveMinutes-=12;r.tasks++;credit(workUnitPay(r.dailyRate,r.tasks),'NPC completed work unit');if(uniform&&wearing){r.uniformTasks=(r.uniformTasks||0)+1;credit(workUnitPay(r.dailyRate*.05,r.uniformTasks),'NPC uniform supplement');}}}
- if(r.tasks===6)a.lastPaidDay=day;
+ if(productive&&r.tasks<6){r.productiveMinutes+=minutes;while(r.productiveMinutes>=12&&r.tasks<6){r.productiveMinutes-=12;r.tasks++;r.pendingPay=(r.pendingPay||0)+workUnitPay(r.dailyRate,r.tasks);}}
+ a.npcWork={day,minutes:Math.round(r.attendance||0)};if(r.attendance>=120&&a.lastPaidDay!==day){a.lastPaidDay=day;credit(a.salary||r.dailyRate,'Daily wages');r.pendingPay=0;}
  review();
 }
 export function homeActivityThink(state:WorldState,a:Actor,goal:(a:Actor,z:string,p:Point,activity:string)=>void,duty:boolean):boolean {

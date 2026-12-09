@@ -85,7 +85,7 @@ export interface Actor extends Point {
   homeActivity?: { day:number; watched:number; until?:number; televisionId?:string; seat?:Point; sessionMinutes?:number };
   homeDeskId?:string;
   emergencyCooldowns?: Partial<Record<EmergencyService,number>>;
-  lastSupportDay?: number;
+  lastSupportDay?: number; engagedUntil?: number;
   npcFoodBudget?: { day: number; spent: number };
   outfitId?: string; casualOutfitId?: string; baseOutfitColor?: number; autoWorkOutfit?: boolean;
   sleepBedId?: string;
@@ -181,7 +181,7 @@ export interface UnderworldState {
 export type EmergencyService = 'police'|'ambulance';
 export interface EmergencyCall { id:string; callerId:string; service:EmergencyService; actorId?:string; zone:string; point:Point; at:number; status:'queued'|'dispatched'|'responding'|'resolved'; incidentId?:string; severity:number }
 export interface PoliceTeam { suspectId?:string; incidentId:string; officerIds:string[]; vehicleIds:string[]; desiredOfficers:number; lastKnown?:{zone:string;point:Point;at:number}; armedAggression?:boolean }
-export interface NpcCareer { level:number; points:number; qualifyingShifts:number; perfectShifts:number; title:string; dailyRate:number; recentPay:number; day:number; tasks:number; productiveMinutes:number; attendance:number; uniformMinutes:number; missingUniform:number; uniformFined:boolean; misses:number; reviewed?:boolean; excused?:boolean; perfectDays:number[]; scheduledMinutes?:number; reviewEligible?:boolean; uniformTasks?:number; excusedMinutes?:number; baseRate?:number; paidWeek?:number }
+export interface NpcCareer { level:number; points:number; qualifyingShifts:number; perfectShifts:number; title:string; dailyRate:number; recentPay:number; day:number; tasks:number; productiveMinutes:number; attendance:number; uniformMinutes:number; missingUniform:number; uniformFined:boolean; misses:number; reviewed?:boolean; excused?:boolean; perfectDays:number[]; scheduledMinutes?:number; reviewEligible?:boolean; uniformTasks?:number; excusedMinutes?:number; baseRate?:number; paidWeek?:number; pendingPay?:number }
 export interface EventProposalContext { minutes:number; actorIds:string[]; buildingIds:string[] }
 export interface EventProposal { kind:'fire'|'injury'|'gathering'|'gang'; targetId?:string; actorIds?:string[]; buildingId?:string; summary?:string; proposedAt?:number }
 export interface WorldState {
