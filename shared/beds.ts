@@ -20,7 +20,7 @@ export function assignedBed(actor: Actor, props: Prop[], residents: Actor[]): Pr
   const household = residents.filter(a => a.home === actor.home);
   if (!household.some(a => a.id === actor.id)) household.push(actor);
   household.sort((a, b) => a.id.localeCompare(b.id));
-  const sig=actor.home+'|'+beds.map(b=>b.id+':'+(b.w||0)+'x'+(b.h||0)).join(',')+'|'+household.map(m=>m.id+':'+(m.sleepBedId||'')+':'+(partnerOf(m,household)?.id||'')+':'+(m.age||0)).join(',');
+  const sig=actor.home+'|'+beds.map(b=>b.id+':'+(b.w||0)+'x'+(b.h||0)+':'+(b.bedReservedFor||'')).join(',')+'|'+household.map(m=>m.id+':'+(m.sleepBedId||'')+':'+(m.online?1:0)+':'+(partnerOf(m,household)?.id||'')+':'+(m.age||0)).join(',');
   const cached=bedCache.get(actor); if(cached&&cached.sig===sig)return beds.find(b=>b.id===cached.bedId);
   const claimed = new Set<string>(), assignments = new Map<string, Prop>();
   const assign = (member: Actor, bed: Prop) => {

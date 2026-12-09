@@ -13,7 +13,7 @@ it('gives every resident five short workdays, keeps staffed venues and services,
   const state=createState();ensureGangWorld(state);applyNpcRosters(state);
   const residents=Object.values(state.npcs);
   // This fixture covers the base roster; Simulation also installs the life expansion.
-  expect(residents).toHaveLength(101);expect(Object.keys(new Simulation().state.npcs)).toHaveLength(NPC_POPULATION_COUNT);
+  expect(residents).toHaveLength(NPC_POPULATION_COUNT);expect(Object.keys(new Simulation().state.npcs)).toHaveLength(NPC_POPULATION_COUNT);
   const counts:Record<string,number>={};
   const assignments=new Set<string>();
   for(const actor of residents) {
@@ -68,7 +68,7 @@ it('gives every resident five short workdays, keeps staffed venues and services,
   legacy.furniture.playerhome.push({id:'saved-decoration',kind:'plant',name:'My old plant',x:20,y:8});
   legacy.populationVersion=0;
   migrateResidents(legacy);migrateLayouts(legacy);applyNpcRosters(legacy);
-  expect(Object.keys(legacy.npcs)).toHaveLength(101);
+  expect(Object.keys(legacy.npcs)).toHaveLength(NPC_POPULATION_COUNT);
   expect(player).toMatchObject({sleepBedId:'playerhome:bed2',cash:1234});
   expect(partner.sleepBedId).toBe('playerhome:bed3');
   expect(legacy.npcs.aangan_grocer.sleepBedId).toBe('playerhome:roommate-bed1');
