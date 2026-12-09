@@ -132,7 +132,7 @@ export class Simulation {
       if(incident){
         actor.medicalIncidentId=incident.id;
         const vehicle=this.state.vehicles.find(v=>v.id===incident.vehicleId),medic=this.actor(incident.responderId||'');
-        if(incident.status==='transporting'&&vehicle&&medic?.vehicle===vehicle.id&&vehicle.driver===medic.id){actor.ridingVehicleId=vehicle.id;Object.assign(actor,{zone:vehicle.zone,x:vehicle.x,y:vehicle.y,activity:'Ambulance transport'});}
+        if(incident.status==='transporting'){delete actor.ridingVehicleId;actor.zone='hospital';Object.assign(actor,safePosition('hospital',{x:10,y:9},this.props('hospital')));actor.hospitalUntil=this.state.minutes+180;actor.activity='Hospital recovery';if(actor.needs)for(const k of Object.keys(actor.needs))(actor.needs as any)[k]=Math.max(20,(actor.needs as any)[k]??20);incident.status='treated';}
         else delete actor.ridingVehicleId;
       }else {if(actor.medicalIncidentId||this.state.vehicles.some(v=>v.id===actor.ridingVehicleId&&v.kind==='ambulance'))delete actor.ridingVehicleId;delete actor.medicalIncidentId;}
     }
