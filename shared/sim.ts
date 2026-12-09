@@ -923,7 +923,7 @@ export class Simulation {
       }
       case 'payDebt':return payExistingDebt(p,num('amount',p.debt||0),this.state.minutes,(actor,amount,reason)=>this.transaction(actor,amount,reason));
       case 'payBill':return payPlayerBill(this.state,p,str('billId'),str('source') as BillPaymentSource,(actor,amount,reason)=>this.transaction(actor,amount,reason));
-      case 'aid':{
+      case 'aid':{ if(!p.job||p.job==='Unemployed'||/gang|underworld/i.test(p.job)){const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());payUnemployedSupport(aid,Math.floor(this.state.minutes/1440),p);return 'Community Aid support 400 paid from town fund.'} return 'Community Aid support is for residents without a legitimate job.'; 
         if(p.cash+p.bank>300&&p.needs.health>30)return 'Community aid prioritises residents with low funds or medical emergencies.';
         if(p.zone!=='playerhome'&&p.zone!=='hospital')return 'Visit Aangan shelter or the hospital for community assistance.';
         p.needs.hunger=Math.max(60,p.needs.hunger);p.needs.water=Math.max(60,p.needs.water);p.needs.health=Math.max(35,p.needs.health);p.inventory.groceries=Math.max(1,p.inventory.groceries||0);return 'Community support provided a basic meal, drinking water and essential care. Emergency jobs remain available.';
