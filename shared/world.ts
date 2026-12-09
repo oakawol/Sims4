@@ -723,7 +723,7 @@ export function migrateResidents(state: WorldState): boolean {
     changed = true;
   }
   for (const room of buildings) {
-    if (!state.stock[room.id]) {state.stock[room.id] = initialStock(room.kind);changed = true;}
+    if (!state.stock[room.id]) {state.stock[room.id] = initialStock(room.kind);changed = true;} else {const defaults=initialStock(room.kind);for(const [key,value] of Object.entries(defaults))if(!Number.isFinite(state.stock[room.id][key])){state.stock[room.id][key]=value;changed=true;}}
     if (!state.furniture[room.id]) {state.furniture[room.id]=structuredClone(room.interior.props);changed=true;}
   }
   // New residents and newly extended rooms need stable beds on the first load too.
