@@ -21,7 +21,7 @@ export function createSnapshot(state: WorldState, playerId: string, ai: AIStatus
   view.jointAccounts = Object.fromEntries(Object.entries(state.jointAccounts||{}).filter(([,v])=>v.memberIds.includes(playerId)));
   view.socialCommandReceipts = state.socialCommandReceipts?.filter(v=>v.actorId===playerId);
   view.appointments = state.appointments.filter(v=>v.playerId===playerId);
-  view.ledger = state.ledger.filter(v=>v.actor===playerId);
+  view.ledger = state.ledger.filter(v=>v.actor===playerId).slice(-60); if((view as any).communityAid)(view as any).communityAid={...(view as any).communityAid,ledger:((view as any).communityAid.ledger||[]).slice(-20)};
   const redact = (actor:Actor) => {
     const {crimeMemory,approachNights,jointAccountId,householdId,rental,rentDue,ownedHomes,bills,employment,previousEmployment,careerProgress,npcCareer,careerSummary,workplaceMessages,...publicActor}=actor;
     return {...publicActor,cash:0,bank:0,debt:0,earnedIncome:0,contacts:[],inventory:{}};
