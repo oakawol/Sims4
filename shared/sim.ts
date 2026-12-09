@@ -47,6 +47,26 @@ const uid=(prefix:string)=>`${prefix}-${Date.now().toString(36)}-${(++seq).toStr
 const foodKeys=FOOD_MENU.map(item=>item.id) as string[];
 const isEmergency=(a:Actor)=>['Police officer','Paramedic','Firefighter','Doctor','Nurse'].includes(a.job);
 
+// Per-shop paid restock: each shop tops up only items it sells
+// (SHOP_LOCATIONS), paying wholesale (half retail) from its own till
+// (stock.cash). If the till cannot cover the full top-up, only what it
+// covers is restocked, emptiest lines first; other shops are unaffected.
+export function restockShop(shopId:string,stock:Record<string,number>,npcCount=0):number{
+  if(!stock)return 0;
+  let cash=Number.isFinite(stock.cash)?Math.max(0,stock.cash):0,spent=0;
+  const slow=new Set(["pistol","revolver","shotgun","rifle","smg","riot_shield","kevlar_vest","night_goggles"]);
+  const items=Object.keys(SHOP_LOCATIONS).filter(item=>(SHOP_LOCATIONS[item]||[]).includes(shopId));
+  if(["cafe","bar","pub","nightclub"].includes(shopId))items.push("ingredients");
+  const plan=items.map(item=>{
+    const current=Number.isFinite(stock[item])?Math.max(0,stock[item]):0;
+    const cap=item==="smoke_grenade"?24:slow.has(item)?6:item==="ingredients"?300:120;
+    const add=item==="smoke_grenade"?4:slow.has(item)?1:shopId==="cafe"&&item==="water"?20+npcCount:20;
+    const price=item==="ingredients"?10:(SHOP_ITEMS[item]?.price??0);
+    return{item,current,cap,desired:Math.max(0,Math.min(cap,current+add)-current),unit:Math.max(1,Math.ceil(price/2))};
+  }).filter(x=>x.desired>0).sort((a,b)=>(a.current/a.cap)-(b.current/b.cap)||a.item.localeCompare(b.item));
+  for(const x of plan){const qty=Math.min(x.desired,Math.floor(cash/x.unit));if(qty<=0)continue;stock[x.item]=x.current+qty;cash-=qty*x.unit;spent+=qty*x.unit;}
+  stock.cash=cash;return spent;
+}
 export class Simulation {
   state: WorldState;
   notices: Notice[]=[];
@@ -763,7 +783,7 @@ export class Simulation {
       if(this.state.npcs[a.id])for(const other of Object.values(this.state.npcs)){if(other.id<=a.id||other.zone!==a.zone||distance(a,other)>4)continue;const r=this.relation(a,other.id),s=this.relation(other,a.id);r.trust=clamp(r.trust+.3);s.trust=clamp(s.trust+.3);a.needs.social=clamp(a.needs.social+2);other.needs.social=clamp(other.needs.social+2);if(['married','dating','family','siblings'].includes(r.status)){r.affection=clamp(r.affection+.15);s.affection=clamp(s.affection+.15);}}
     }
     if(this.state.lastEventDay<day){
-      this.state.lastEventDay=day;for(const [id,stock]of Object.entries(this.state.stock)){for(const key of Object.keys(stock)){if(key!=='cash')stock[key]=Math.min(stock[key]+(['pistol','revolver','shotgun','rifle','smg','riot_shield','kevlar_vest','night_goggles'].includes(key)?1:key==='smoke_grenade'?4:20),['pistol','revolver','shotgun','rifle','smg','riot_shield','kevlar_vest','night_goggles'].includes(key)?6:key==='smoke_grenade'?24:id==='cafe'&&key==='water'?Math.max(120,Object.keys(this.state.npcs).length*6):120);}}
+      for(const [id,stock] of Object.entries(this.state.stock))restockShop(id,stock,Object.keys(this.state.npcs).length);
       this.news('Morning supply deliveries arrive','Food, medicine and shop supplies have been replenished through the town delivery network.');
       const courier=this.state.npcs.deepak;if(courier&&courier.needs.health>20)this.setGoal(courier,'grocer',{x:16,y:11},'Delivering fresh shop supplies');
       if(this.state.eventsEnabled&&day%3===0)this.proposeEvent({kind:day%2?'fire':'injury',buildingId:day%2?'utility':'garage',targetId:'rohan'});
