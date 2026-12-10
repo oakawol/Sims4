@@ -1,3 +1,7 @@
+<div align="center"><img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=0:0d1117,50:7c3aed,100:06b6d4&height=220&section=header&text=INDORE%20LIFE&fontSize=64&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=Indore%2C%20but%20playable&descAlignY=60" alt="Indore Life" /><br/><b>Indore, but playable. A persistent co-op life-and-crime sim where the NPCs remember you.</b><br/><br/><img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" /> <img src="https://img.shields.io/badge/Phaser-8B5CF6?style=flat-square" alt="Phaser" /> <img src="https://img.shields.io/badge/Node.js-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js" /> <img src="https://img.shields.io/badge/WebSockets-06b6d4?style=flat-square" alt="WebSockets" /> <img src="https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite" /> <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" /></div>
+
+---
+
 # Indore Life
 
 A persistent, private co-op life/crime simulation in a compressed Rajwada–Sarafa neighbourhood. Phaser renders the world; an authoritative Node server simulates residents and saves the town in SQLite. All residents and businesses are fictional adaptations.
