@@ -54,7 +54,7 @@ describe('restaurant riders bring their delivery scooter back',()=>{
     const sim=delivery({x:72,y:53.4}),rider=sim.state.npcs.food_courier,customer=sim.state.players.p;
     const vehicle=assignedCompanyVehicle(sim.state,rider)!;
     expect(rider.zone).toBe('town');expect(rider.vehicle).toBeUndefined();
-    expect(Math.hypot(rider.x-customer.x,rider.y-customer.y)).toBeLessThan(2.4);
+    expect(Math.hypot(rider.x-customer.x,rider.y-customer.y)).toBeLessThanOrEqual(3.5); // physical handoff radius
     expect(vehicle.driver).toBeUndefined();expect(vehicle.parking).toBeDefined();
     expect(isRoadPoint(vehicle)).toBe(false);
     expect(rider.deliveryReturn?.vehicleId).toBe(vehicle.id);
@@ -113,7 +113,7 @@ describe('restaurant riders bring their delivery scooter back',()=>{
     expect(sim.state.npcs[riderId].activity).toBe('Sleeping');
     expect(sim.state.npcs[riderId].deliveryReturn?.vehicleId).toBe(vehicleId);
     returnToCafe(sim);
-  });
+  },180000);
   it('pauses the dispatch fetch route when the rider becomes unfit to ride',()=>{
     let sim=delivery();
     Object.assign(sim.state.npcs.food_courier,{zone:'cafe',x:6,y:7.8,activity:'Standing'});

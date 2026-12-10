@@ -12,13 +12,14 @@ export const NPC_SPRITE_SOURCES = {
 
 export type NpcSpriteSources = Record<keyof typeof NPC_SPRITE_SOURCES, CanvasImageSource>;
 export type ActorPose = 'run' | 'sit' | 'sit-front';
-export type NpcStyle = 'police' | 'firefighter' | 'medical' | 'office' | 'chef' | 'service' | 'workwear' | 'civilian';
-type AppearanceActor = Pick<Actor, 'id' | 'gender' | 'job' | 'online' | 'skin' | 'hair' | 'color'>;
+export type NpcStyle = 'police' | 'firefighter' | 'medical' | 'office' | 'chef' | 'service' | 'workwear' | 'civilian' | 'pujari';
+type AppearanceActor = Pick<Actor, 'id' | 'gender' | 'job' | 'online' | 'skin' | 'hair' | 'color' | 'gang' | 'gangResident' | 'outfitId' | 'faithPlace'>;
 const identity = (id: string) => Array.from(id).reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 0);
 
 export function npcStyle(actor: Pick<Actor, 'job' | 'online'>): NpcStyle | undefined {
   // Network players explicitly carry online=true/false, including offline saves.
   if (actor.online !== undefined) return;
+  if (actor.job === 'Mandir Pujari') return 'pujari';
   if (actor.job === 'Police officer') return 'police';
   if (actor.job === 'Firefighter') return 'firefighter';
   if (['Doctor', 'Nurse', 'Paramedic', 'Pharmacist'].includes(actor.job)) return 'medical';
@@ -31,7 +32,7 @@ export function npcStyle(actor: Pick<Actor, 'job' | 'online'>): NpcStyle | undef
 
 export function npcAppearance(actor: AppearanceActor): string | undefined {
   const style = npcStyle(actor);
-  return style ? `metro-${style}-${actor.gender}-${actor.skin}-${actor.hair}-${actor.color}-${identity(actor.id) % 6}` : undefined;
+  return style ? `metro-${style}-${actor.gender}-${actor.skin}-${actor.hair}-${actor.color}-${actor.gangResident?.gang||actor.gang||''}-${identity(actor.id) % 6}-${actor.faithPlace||''}` : undefined;
 }
 
 /** Compose the downloaded layers into the same frame order as the existing art. */
@@ -79,8 +80,39 @@ export function paintNpcSheet(ctx: CanvasRenderingContext2D, sources: NpcSpriteS
   c.clearRect(0, 0, 384, 32); drawLayer(...outfit);
   // Local khaki service uniform, retaining the source badge, belt and cap shape.
   if (style === 'police') recolor(0xb49a69, (r, g, b) => b > r * 1.1 && b > g * 1.03);
-  if (style === 'service' || style === 'civilian') recolor(actor.color, (_r, _g, _b, y) => y >= 14 && y <= 23);
+  if (style === 'service' || style === 'civilian' || style === 'pujari') recolor(actor.color, (_r, _g, _b, y) => y >= 14 && y <= 23);
   ctx.drawImage(layer, 0, 0);
+  // Pujari look composed on the CC0 MetroCity sheet: white dhoti below the
+  // saffron kurta, angavastram sash, sacred thread and forehead tilak.
+  if (style === 'pujari') for (let frame = 0; frame < count; frame++) {
+    const x = frame * 16, direction = Math.floor(sourceFrame(frame) / 6);
+    ctx.fillStyle = '#f8f3e3'; ctx.fillRect(x + 3, 23, 10, 7);
+    ctx.fillStyle = '#f59e0b'; ctx.fillRect(x + 3, 13, 10, 2);
+    if (direction === 0) {
+      ctx.fillStyle = '#fff7ed'; ctx.fillRect(x + 5, 15, 1, 7); ctx.fillRect(x + 6, 16, 1, 6);
+      ctx.fillStyle = '#dc2626'; ctx.fillRect(x + 7, 5, 2, 3);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(x + 7, 8, 2, 1);
+    }
+  }
+  // Muslim residents: men topi, women hijab (most), imam white topi + beard.
+  if (actor.faithPlace === 'masjid' && style !== 'police') for (let frame = 0; frame < count; frame++) {
+    const x = frame * 16, direction = Math.floor(sourceFrame(frame) / 6);
+    if (actor.gender === 'female') {
+      if (seed % 4 !== 0) { const c = ['#0f766e','#7c3aed','#be185d','#1d4ed8'][seed % 4];
+        ctx.fillStyle = c; ctx.fillRect(x + 3, 2, 10, 5); ctx.fillRect(x + 2, 5, 3, 10); ctx.fillRect(x + 11, 5, 3, 10);
+        if (direction !== 2) ctx.fillRect(x + 4, 12, 8, 3); }
+    } else if (seed % 3 !== 0 || actor.job === 'Masjid Imam') {
+      ctx.fillStyle = actor.job === 'Masjid Imam' ? '#f8fafc' : ['#f8fafc','#14532d','#111827'][seed % 3];
+      ctx.fillRect(x + 4, 2, 8, 4); ctx.fillRect(x + 3, 5, 10, 1);
+      if (actor.job === 'Masjid Imam' && direction === 0) { ctx.fillStyle = '#374151'; ctx.fillRect(x + 5, 10, 6, 3); }
+    }
+  }
+  const gang = actor.gangResident?.gang || actor.gang;
+  if (gang === 'malwa' || gang === 'sarafa') for (let frame = 0; frame < count; frame++) {
+    const x = frame * 16, direction = Math.floor(sourceFrame(frame) / 6);
+    if (gang === 'malwa') { ctx.fillStyle = '#f59e0b'; ctx.fillRect(x + 3, 13, 10, 2); if (direction === 0) ctx.fillRect(x + 7, 15, 2, 6); }
+    else if (direction === 0) { ctx.fillStyle = '#e5e7eb'; ctx.fillRect(x + 5, 14, 6, 1); ctx.fillRect(x + 7, 15, 2, 2); }
+  }
   if (style === 'medical' || style === 'chef') for (let frame = 0; frame < count; frame++) {
     const x = frame * 16, direction = Math.floor(sourceFrame(frame) / 6);
     if (style === 'medical' && direction === 0) { ctx.fillStyle = '#bc4d4a'; ctx.fillRect(x + 4, 17, 3, 1); ctx.fillRect(x + 5, 16, 1, 3); }

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { createServer } from 'node:net';
@@ -16,8 +16,8 @@ describe('resident conversations over the real server connection', () => {
   let port: number;
   const packets: any[] = [];
   let sequence = 0;
-  const waitFor = <T>(read: () => T | undefined): Promise<T> => new Promise((accept, reject) => {
-    const deadline = Date.now() + 10000;
+  const waitFor = <T>(read: () => T | undefined, timeoutMs = 45000): Promise<T> => new Promise((accept, reject) => {
+    const deadline = Date.now() + timeoutMs;
     const poll = () => {
       const value = read();
       if (value !== undefined) return accept(value);
@@ -28,8 +28,22 @@ describe('resident conversations over the real server connection', () => {
   });
   const latest = () => [...packets].reverse().find(packet => packet.type === 'snapshot');
   const connect = async () => {
-    socket = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}`);
-    socket.on('message', data => packets.push(JSON.parse(data.toString())));
+    socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { Cookie: `indore_session=${token}` } });
+    socket.on('message', data => {
+      const packet = JSON.parse(data.toString());
+      // Movement/pong frames are not asserted; retaining every 20 Hz
+      // movement packet and every ~600 KB snapshot for the whole file
+      // makes the harness itself the bottleneck under parallel load.
+      if (packet.type === 'movement' || packet.type === 'pong') return;
+      packets.push(packet);
+      if (packet.type === 'snapshot') {
+        let kept = 0;
+        for (let i = packets.length - 1; i >= 0; i--) {
+          if (packets[i].type !== 'snapshot') continue;
+          if (++kept > 3) packets[i].state = undefined;
+        }
+      }
+    });
     await new Promise<void>((accept, reject) => { socket.once('open', accept); socket.once('error', reject); });
     await waitFor(() => latest());
   };
@@ -50,20 +64,26 @@ describe('resident conversations over the real server connection', () => {
     sim.state.messages.push({id:'saved-outgoing',from:player.id,to:'yash',text:'Hello again after reconnecting.',channel:'nearby',at:sim.state.minutes,requestId:'resume-saved'});
     const store = new Store(filename);
     store.save(sim.state); token = store.createSession(sim.state.roomId, player.id); store.close();
+    // Never load a developer .env or inherit provider keys: these tests
+    // assert authored offline dialogue (source 'offline', ai disabled).
+    const dotenv = join(folder, 'empty.env'); writeFileSync(dotenv, '');
     const probe = createServer();
     await new Promise<void>(accept => probe.listen(0, '127.0.0.1', accept));
     port = (probe.address() as { port: number }).port;
     await new Promise<void>((accept, reject) => probe.close(error => error ? reject(error) : accept()));
     server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
-      cwd: process.cwd(), env: { ...process.env, DATA_FILE: filename, PORT: String(port), ZAI_API_KEY: '', KILO_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '', GOOGLE_API_KEY: '' },
+      cwd: process.cwd(), env: { ...process.env, DATA_FILE: filename, PORT: String(port), DOTENV_CONFIG_PATH: dotenv, DOTENV_CONFIG_QUIET: 'true', ZAI_API_KEY: '', KILO_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '', GOOGLE_API_KEY: '', GOOGLE_GENERATIVE_AI_API_KEY: '', CLOUDFLARE_ACCOUNT_ID: '', CLOUDFLARE_API_TOKEN: '' },
       stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
     let logs = '';
     server.stdout!.on('data', data => { logs += data; });
     server.stderr!.on('data', data => { logs += data; });
-    await waitFor(() => logs.includes('Indore Life server listening') ? true : undefined);
+    await waitFor(() => {
+      if (server.exitCode !== null) throw new Error(`Fixture server exited: ${logs}`);
+      return logs.includes('Indore Life server listening') ? true : undefined;
+    }, 150000);
     await connect();
-  }, 20000);
+  }, 180000); // Simulation + tsx server spawn exceeds 20s under parallel suite load.
 
   afterAll(async () => {
     socket?.terminate();
@@ -94,6 +114,7 @@ describe('resident conversations over the real server connection', () => {
     expect(latest().state.players.p1.contacts).not.toContain('rahul');
     expect(latest().state.npcs.rahul.relationships.p1.trust).toBe(trust);
     expect(latest().state.messages.at(-1).text).toMatch(/know|trust|conversation|jaan|pehchaan/i);
+    expect(latest().state.messages.at(-1).text).not.toMatch(/dunga\/dungi|bhejta\/bhejti/);
     expect(latest().state.messages.at(-1).source).not.toBe('ai');
   });
 
@@ -141,7 +162,7 @@ describe('resident conversations over the real server connection', () => {
     const transport = (previous as unknown as {_socket:{pause():void;resume():void}})._socket;
     previous.pause();
     const received: any[] = [];
-    socket = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}`);
+    socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { Cookie: `indore_session=${token}` } });
     socket.on('message', data => {
       const packet = JSON.parse(data.toString()); received.push(packet); packets.push(packet);
     });
@@ -168,11 +189,20 @@ describe('resident conversations over the real server connection', () => {
   });
 
   it('completes a rate-limited chat with its request ID instead of leaving it pending',async()=>{
-    const before=packets.length,count=latest().state.messages.length;
-    for(let i=0;i<110;i++)socket.send(JSON.stringify({type:'ping'}));
-    socket.send(JSON.stringify({type:'chat',npcId:'rahul',text:'Hello after too many actions',channel:'nearby',requestId:'limited-chat'}));
-    const response=await waitFor(()=>packets.slice(before).find(packet=>packet.type==='chatComplete'&&packet.requestId==='limited-chat'));
-    expect(response.error).toContain('Too many actions');
+    const count=latest().state.messages.length;
+    // A ping burst can spread over more than the limiter's one-second
+    // window on an overloaded machine and never trip it. Retry with a
+    // chat to an unknown resident, which is declined without appending
+    // a message if it slips through, until one is rate-limited.
+    let response;
+    for(let attempt=0;attempt<20&&!response;attempt++){
+      const before=packets.length,requestId=`limited-chat-${attempt}`;
+      for(let i=0;i<130;i++)socket.send(JSON.stringify({type:'ping'}));
+      socket.send(JSON.stringify({type:'chat',npcId:'nobody',text:'Hello after too many actions',channel:'nearby',requestId}));
+      const outcome=await waitFor(()=>packets.slice(before).find(packet=>packet.type==='chatComplete'&&packet.requestId===requestId));
+      if(outcome.error?.includes('Too many actions'))response=outcome;
+    }
+    expect(response?.error).toContain('Too many actions');
     expect(latest().state.messages).toHaveLength(count);
   });
 });

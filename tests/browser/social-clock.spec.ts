@@ -24,12 +24,14 @@ test('the HUD speed button advances the authoritative clock and NPCs together', 
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await startLife(page);
   const speed = page.locator('#world-speed');
-  await expect(speed).toBeEnabled(); await expect(speed).toHaveText('1×');
-  await speed.click();
+  await expect(speed.locator('.time-speed')).toHaveText(['1×', '3×', '5×']);
+  await expect(speed.locator('[data-speed="1"]')).toHaveClass(/active/);
+  await speed.locator('[data-speed="3"]').click();
+  await page.waitForFunction(() => (window as any).__INDORE__.api.getState().speed === 3);
+  await expect(speed.locator('[data-speed="3"]')).toHaveClass(/active/);
+  await speed.locator('[data-speed="5"]').click();
   await page.waitForFunction(() => (window as any).__INDORE__.api.getState().speed === 5);
-  await expect(speed).toHaveText('5×'); await speed.click();
-  await page.waitForFunction(() => (window as any).__INDORE__.api.getState().speed === 20);
-  await expect(speed).toHaveText('20×');
+  await expect(speed.locator('[data-speed="5"]')).toHaveClass(/active/);
   const before = await page.evaluate(() => {
     const state = (window as any).__INDORE__.api.getState();
     return { at: state.minutes, npcs: Object.values(state.npcs).map((npc: any) => ({ id: npc.id, x: npc.x, y: npc.y, zone: npc.zone })) };
@@ -43,9 +45,9 @@ test('the HUD speed button advances the authoritative clock and NPCs together', 
     }).length;
   }, before.npcs);
   expect(moving).toBeGreaterThan(0);
-  await speed.click();
+  await speed.locator('[data-speed="1"]').click();
   await page.waitForFunction(() => (window as any).__INDORE__.api.getState().speed === 1);
-  await expect(speed).toHaveText('1×');
+  await expect(speed.locator('[data-speed="1"]')).toHaveClass(/active/);
 
   await phoneApp(page, 'settings');
   await page.locator('[data-action="speed"][data-speed="0"]').click();
@@ -58,11 +60,11 @@ test('the HUD speed button advances the authoritative clock and NPCs together', 
   await page.waitForTimeout(450);
   expect(await page.evaluate(() => (window as any).__INDORE__.api.getState().minutes)).toBe(paused.at);
   expect(await page.evaluate(() => (window as any).__INDORE__.api.getState().npcs.rahul)).toEqual(paused.npc);
-  await expect(speed).toHaveText('PAUSED');
-  await page.locator('[data-action="speed"][data-speed="20"]').click();
-  await page.waitForFunction(() => (window as any).__INDORE__.api.getState().speed === 20);
+  await expect(speed.locator('.time-speed.paused')).toHaveCount(3);
+  await page.locator('[data-action="speed"][data-speed="5"]').click();
+  await page.waitForFunction(() => (window as any).__INDORE__.api.getState().speed === 5);
   await page.getByRole('button', { name: 'Close phone', exact: true }).click();
-  await speed.click();
+  await speed.locator('[data-speed="1"]').click();
   await page.waitForFunction(() => (window as any).__INDORE__.api.getState().speed === 1);
   await page.screenshot({ path: `artifacts/social-clock-${test.info().project.name}.png`, animations: 'disabled' });
   expect(errors).toEqual([]);

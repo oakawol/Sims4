@@ -31,10 +31,10 @@ it('keeps staffed bar purchases, alcohol decay, blackout and saved outings autho
   bartender.zone='bar';
   expect(service.command(buyer,{type:'drink',item:'beer'})).toContain('finished'); expect(alcoholLevel(buyer,state.minutes)).toBe(18);
   buyer.inventory[drinkInventoryKey('water')]=1;
-  service.command(buyer,{type:'drink',item:'water'}); expect(alcoholLevel(buyer,state.minutes)).toBe(18);
+  expect(service.command(buyer,{type:'drink',item:'water'})).toContain('Tipsy −6 → 12/100'); expect(alcoholLevel(buyer,state.minutes)).toBe(12);
   buyer.inventory[drinkInventoryKey('spirits')]=3;
   service.command(buyer,{type:'drink',item:'spirits'});service.command(buyer,{type:'drink',item:'spirits'});
-  expect(alcoholLevel(buyer,state.minutes)).toBe(82);
+  expect(alcoholLevel(buyer,state.minutes)).toBe(76);
   expect(service.command(buyer,{type:'buyDrink',item:'beer'})).toContain('refuses');
   service.command(buyer,{type:'drink',item:'spirits'}); expect(blackouts).toBe(1);
   const cash = buyer.cash, stock = state.stock.bar[drinkInventoryKey('beer')];
@@ -43,9 +43,9 @@ it('keeps staffed bar purchases, alcohol decay, blackout and saved outings autho
   const restored=state.players[buyer.id];
   expect(restored.leisure?.drinks).toBe(1);expect(restored.intoxication?.level).toBe(100);
   expect(restored.cash).toBe(cash);expect(state.stock.bar[drinkInventoryKey('beer')]).toBe(stock);
-  state.minutes+=60;service.tick(60);expect(alcoholLevel(restored,state.minutes)).toBe(88);expect(blackouts).toBe(1);
-  restored.online=false;state.minutes+=60;service.tick(60);expect(alcoholLevel(restored,state.minutes)).toBe(88);
-  restored.online=true;state.minutes+=440;service.tick(440);expect(alcoholLevel(restored,state.minutes)).toBe(0);
+  state.minutes+=60;service.tick(60);expect(alcoholLevel(restored,state.minutes)).toBe(92);expect(blackouts).toBe(1);
+  restored.online=false;state.minutes+=60;service.tick(60);expect(alcoholLevel(restored,state.minutes)).toBe(92);
+  restored.online=true;state.minutes+=630;service.tick(630);expect(alcoholLevel(restored,state.minutes)).toBe(8);
   expect(restored.intoxication?.hangoverUntil).toBeGreaterThan(state.minutes);
 
   // The actual ambulance must honour the blackout fee already paid before a reload.
@@ -77,4 +77,34 @@ it('keeps staffed bar purchases, alcohol decay, blackout and saved outings autho
     const recovered=new Simulation(JSON.parse(JSON.stringify(resumed.state))).state.players[patient.id];
     expect(recovered.cash).toBe(0);expect(recovered.debt).toBe(150);
   }
+});
+
+it('buy & drink from the bar menu raises Tipsy at once, cumulatively', () => {
+  const state = createState(); state.minutes = 1100;
+  const buyer = structuredClone(state.npcs.rahul);
+  Object.assign(buyer, {id:'tipsy-player',online:true,job:'Unemployed',workplace:'',zone:'pub',x:5,y:6,cash:2500,inventory:{}});
+  state.players[buyer.id] = buyer;
+  Object.assign(state.npcs.ajay,{job:'Bartender',workplace:'pub',zone:'pub',jailUntil:0,hospitalUntil:0});
+  const service = new NightlifeService(state,{
+    goal(actor,zone,point,activity){Object.assign(actor,{zone,...point,activity});},stop(){},say(){},
+    transaction(actor,amount){actor.cash += amount;},
+    props:zone => state.furniture[zone] || [],activeShift:actor => actor.job === 'Bartender',restWindow:()=>false,
+    blackout(){},
+  });
+  // Regression: menu Buy used to only fill the bag, so Tipsy looked stuck.
+  expect(service.command(buyer,{type:'buyDrink',item:'beer',consume:true})).toContain('Tipsy +18 → 18/100');
+  expect(buyer.inventory[drinkInventoryKey('beer')] || 0).toBe(0);
+  expect(service.command(buyer,{type:'buyDrink',item:'wine',consume:true})).toContain('Tipsy +24 → 42/100');
+  expect(service.command(buyer,{type:'buyDrink',item:'spirits',consume:true})).toContain('Tipsy +32 → 74/100');
+  expect(alcoholLevel(buyer,state.minutes)).toBe(74);
+  // Soft drink sobers a little; decay is slow (8/hour, not per minute).
+  expect(service.command(buyer,{type:'buyDrink',item:'lime_soda',consume:true})).toContain('Tipsy −8 → 66/100');
+  state.minutes += 60; service.tick(60);
+  expect(alcoholLevel(buyer,state.minutes)).toBe(58);
+  // Cap: level never exceeds 100 and blackout path still triggers.
+  buyer.inventory[drinkInventoryKey('spirits')] = 2;
+  service.command(buyer,{type:'drink',item:'spirits'});
+  expect(alcoholLevel(buyer,state.minutes)).toBe(90);
+  expect(service.command(buyer,{type:'drink',item:'spirits'})).toContain('→ 100/100');
+  expect(alcoholLevel(buyer,state.minutes)).toBe(100);
 });

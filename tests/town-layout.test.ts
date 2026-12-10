@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { findPath, isOpen, standAt } from '../shared/pathfinding';
 import type { Point } from '../shared/types';
 import { STREET_PROPS, TOWN } from '../shared/world';
-import { entranceConnection } from '../shared/streets';
+import { entrancePath } from '../shared/streets';
 import { FENCE_POINT } from '../shared/underworld';
 
 type Rectangle = Point & { w: number; h: number };
@@ -33,7 +33,7 @@ describe('town plots and usable interiors', () => {
     }
   });
   it('keeps every building and its apron clear of every road', () => {
-    expect(TOWN.buildings).toHaveLength(39);
+    expect(TOWN.buildings).toHaveLength(43);
     for (const building of TOWN.buildings) {
       expect(building.x, building.id).toBeGreaterThan(0);
       expect(building.y, building.id).toBeGreaterThan(0);
@@ -45,9 +45,10 @@ describe('town plots and usable interiors', () => {
         expect(building.x < other.x + other.w && building.x + building.w > other.x && building.y < other.y + other.h && building.y + building.h > other.y, `${building.id} overlaps ${other.id}`).toBe(false);
       }
       expect(isOpen('town', building.door.x, building.door.y), `${building.id} entrance`).toBe(true);
-      const connection = entranceConnection(building);
-      expect(connection, `${building.id} clear entrance pavement`).toBeTruthy();
-      if (connection) for (const other of TOWN.buildings) expect(rectangleDistance(building.door, connection, other), `${building.id} pavement crosses ${other.id}`).toBeGreaterThanOrEqual(.49);
+      const pavement = entrancePath(building);
+      expect(pavement?.length, `${building.id} clear entrance pavement`).toBeGreaterThan(1);
+      if (pavement) for (let i = 1; i < pavement.length; i++)
+        for (const other of TOWN.buildings) expect(rectangleDistance(pavement[i - 1], pavement[i], other), `${building.id} pavement crosses ${other.id}`).toBeGreaterThanOrEqual(.49);
       expect(findPath('town', building.door, { x: 8, y: 27 }).length, `${building.id} route to street network`).toBeGreaterThan(0);
     }
   });

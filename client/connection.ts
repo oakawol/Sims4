@@ -1,4 +1,5 @@
 import type { AcknowledgedCommand, ClientApi, Command, CommandResult, WorldSnapshot, WorldState } from '../shared/types';
+import { applyMovementPacket, isMovementPacket, type MovementPacket } from '../shared/movement-sync';
 
 export const CHAT_REPLY_TIMEOUT_MS = 40000;
 export const COMMAND_REPLY_TIMEOUT_MS = 40000;
@@ -28,6 +29,8 @@ export class Connection implements ClientApi {
   socket?: WebSocket;
   status = 'connecting';
   listeners: ((snapshot: WorldSnapshot) => void)[] = [];
+  movementListeners: ((packet: MovementPacket, structural: boolean) => void)[] = [];
+  private lastMovementSeq = 0;
   notices: ((text: string) => void)[] = [];
   pending = new Map<string, PendingChat>();
   readonly pendingCommands = new Map<string, PendingCommand>();
@@ -113,7 +116,7 @@ export class Connection implements ClientApi {
       try {
         const data=JSON.parse(event.data);
         if (data.type==='snapshot') {
-          this.state=data.state; this.playerId=data.playerId || this.playerId;
+          this.state=data.state; this.playerId=data.playerId || this.playerId; this.lastMovementSeq = 0;
           for (const message of this.state?.messages || []) {
             if (!message.requestId) continue;
             const request=this.pending.get(message.requestId);
@@ -127,6 +130,17 @@ export class Connection implements ClientApi {
           for (const [id,request] of this.pending) this.sendChat(id,request);
           for (const [id,request] of this.pendingCommands) this.sendRequest(id,request);
           for (const listener of this.listeners) listener(data);
+        }
+        if (isMovementPacket(data)) {
+          // 20 Hz position channel: patch poses in place and notify only the
+          // renderer. Snapshot listeners (phone/HUD DOM) are not woken, so a
+          // driving player no longer hitches on a full-world re-render.
+          if (this.state && data.seq > this.lastMovementSeq) {
+            this.lastMovementSeq = data.seq;
+            const structural = applyMovementPacket(this.state, data);
+            for (const listener of this.movementListeners) listener(data, structural);
+          }
+          return;
         }
         if (data.type==='notice') for (const listener of this.notices) listener(String(data.text));
         if (data.type==='chatComplete') this.finishChat(data.requestId,data.error);
@@ -175,6 +189,10 @@ export class Connection implements ClientApi {
     if (this.destroyed) return;
     this.listeners.push(listener); if (this.state) listener({state:this.state,playerId:this.playerId});
   }
+  onMovement(listener:(packet:MovementPacket,structural:boolean)=>void) { if (!this.destroyed) this.movementListeners.push(listener); }
+  offMovement(listener:(packet:MovementPacket,structural:boolean)=>void) {
+    const index=this.movementListeners.indexOf(listener);if(index>=0)this.movementListeners.splice(index,1);
+  }
   onNotice(listener:(text:string)=>void) { if (!this.destroyed) this.notices.push(listener); }
   offSnapshot(listener:(snapshot:WorldSnapshot)=>void) {
     const index=this.listeners.indexOf(listener);if(index>=0)this.listeners.splice(index,1);
@@ -193,7 +211,7 @@ export class Connection implements ClientApi {
     this.queuedCommands.length=0;
     const socket=this.socket; this.socket=undefined;
     if (socket) { socket.onopen=null; socket.onmessage=null; socket.onclose=null; socket.onerror=null; try { socket.close(); } catch {} }
-    this.listeners.length=0; this.notices.length=0;
+    this.listeners.length=0; this.notices.length=0; this.movementListeners.length=0;
   }
   chat(npcId:string,text:string,channel:'nearby'|'phone') {
     return new Promise<void>((resolve,reject)=>{

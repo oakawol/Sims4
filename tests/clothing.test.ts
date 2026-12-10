@@ -75,7 +75,7 @@ describe('purchased clothing and shift uniforms',()=>{
     expect(sim.command(player.id,{type:'clothingBuy',outfitId:casual.id})).toContain('Bought');
     expect(sim.command(player.id,{type:'clothingWear',outfitId:casual.id})).toContain('Wearing');
     expect(sim.command(player.id,{type:'clothingBuy',outfitId:uniform.id})).toContain('Bought');
-    expect(sim.command(player.id,{type:'job',role})).toContain('Hired');
+    expect(sim.command(player.id,{type:'job',role})).toContain('Hired');sim.state.minutes=Math.max(sim.state.minutes,player.shift![0]+20);
     expect(syncWorkOutfit(player,sim.state.minutes)).toBe(true);expect(currentOutfit(player)?.id).toBe(uniform.id);
     expect(sim.command(player.id,{type:'clothingWear',outfitId:casual.id})).toContain('automatically');
     expect(sim.command(player.id,{type:'appearance',color:casual.color})).toContain('automatically');

@@ -50,7 +50,7 @@ describe('NPC food budgets', () => {
     expect(actor.cash).toBe(cash);expect(h.state.stock.cafe.poha).toBe(stock.poha);expect(h.state.ledger).toHaveLength(0);
     // A drink-only order is still valid and never appends another water bottle.
     expect(h.service.order(actor,'chai',1,2)).toContain('Order placed');
-    expect(h.state.foodOrders![0].waterQuantity).toBeUndefined();expect(h.state.foodOrders![0].total).toBe(15+foodDeliveryQuote(actor).fee);
+    expect(h.state.foodOrders![0].waterQuantity).toBeUndefined();expect(h.state.foodOrders![0].total).toBe(15+foodDeliveryQuote({...actor,zone:actor.home}).fee); // delivered to his home address
   });
   it('chooses filling affordable food and preserves cash for later meals instead of reserving an unaffordable dish', () => {
     const h=restaurant(), actor=h.state.npcs.rahul;
@@ -89,7 +89,7 @@ describe('NPC food budgets', () => {
   });
 
   it('includes delivery fees before choosing an online meal and falls back to an affordable table without charging delivery', () => {
-    const h=restaurant(), id=mealDeliveryResidents(h.state,0)[0], actor=h.state.npcs[id];
+    const h=restaurant();h.state.minutes=600;const id=mealDeliveryResidents(h.state,0)[0], actor=h.state.npcs[id]; // morning window 9-1
     Object.assign(actor,{job:'Unemployed',workplace:'',salary:undefined,cash:111,inventory:{}});
     const stock={...h.state.stock.cafe}, fee=foodDeliveryQuote(actor).fee;
     expect(fee).toBeGreaterThan(0);

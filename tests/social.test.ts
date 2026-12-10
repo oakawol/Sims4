@@ -12,22 +12,20 @@ function neighbours() {
 
 afterEach(() => vi.useRealTimers());
 
-describe('earned contact sharing', () => {
-  it('refuses a stranger, and repeated button or AI number requests cannot create trust', () => {
+describe('NPC autonomy contact sharing', () => {
+  it('stranger ko button se number nahi milta, repeated maangne se trust nahi banta', () => {
     const { sim, player, npc } = neighbours();
-    expect(sim.command(player.id, { type: 'contact', npcId: npc.id })).toContain('get to know');
+    expect(sim.command(player.id, { type: 'contact', npcId: npc.id })).toContain('mann nahi');
     for (let i = 0; i < 30; i++) {
       sim.command(player.id, { type: 'contact', npcId: npc.id });
-      sim.applyAI(player.id, npc.id, { reply: 'Of course!', action: 'contact', trustDelta: 100 }, 'nearby', 'Give me your number');
-      sim.applyAI(player.id, npc.id, { reply: 'Sure', trustDelta: 4 }, 'nearby', 'What is your phone number?');
       sim.state.minutes += CONVERSATION_INTERVAL;
     }
     expect(player.contacts).not.toContain(npc.id);
-    expect(npc.contacts).not.toContain(player.id);
-    expect(npc.relationships[player.id].trust).toBe(35);
-    expect(npc.relationships[player.id].conversations || 0).toBe(0);
-    expect((sim.getContext(player.id, npc.id) as any).contactSharing.ready).toBe(false);
-    expect(sim.applyAI(player.id, npc.id, { reply: 'Sure, call me at 9876543210.', trustDelta: 4 }, 'nearby', 'Can I have your number?')).toContain('get to know');
+    expect(npc.relationships[player.id]?.trust ?? 35).toBe(35);
+    expect((sim.getContext(player.id, npc.id) as any).contactSharing.autonomy).toContain('marzi');
+    // AI NPC khud haan bole to woh uski marzi hai — number milta hai.
+    expect(sim.applyAI(player.id, npc.id, { reply: 'Theek hai, le lo.', share: 'share_number' }, 'nearby', 'Can I have your number?')).toContain('+91');
+    expect(player.contacts).toContain(npc.id);
   });
 
   it('shares one persistent progress window across greetings and AI messages', () => {
@@ -59,19 +57,18 @@ describe('earned contact sharing', () => {
     }
     expect(npc.relationships[player.id].trust).toBe(51);
     expect(npc.relationships[player.id].conversations).toBe(4);
-    expect((sim.getContext(player.id, npc.id) as any).contactSharing.ready).toBe(true);
-    expect(sim.applyAI(player.id, npc.id, { reply: 'Let’s exchange numbers.', action: 'contact' }, 'nearby', 'Could we exchange numbers?')).toContain('added to Contacts');
+    expect(sim.applyAI(player.id, npc.id, { reply: 'Let’s exchange numbers.', action: 'contact' }, 'nearby', 'Could we exchange numbers?')).toContain('+91');
     const restored = new Simulation(JSON.parse(JSON.stringify(sim.state)));
     expect(restored.state.players[player.id].contacts).toContain(npc.id);
     expect(restored.state.npcs[npc.id].contacts).toContain(player.id);
     expect(restored.command(player.id, { type: 'contact', npcId: npc.id })).toContain('already have');
   });
 
-  it('does not let high trust alone bypass getting acquainted, and applies disrespect even during cooldown', () => {
+  it('high trust par NPC apni marzi se number de sakta hai, disrespect par trust girta hai', () => {
     const { sim, player, npc } = neighbours();
     sim.applyAI(player.id, npc.id, { reply: 'Nice chat.', trustDelta: 4 }, 'nearby', 'Nice to meet you.');
     npc.relationships[player.id].trust = 100;
-    expect(sim.command(player.id, { type: 'contact', npcId: npc.id })).toContain('get to know');
+    expect(sim.command(player.id, { type: 'contact', npcId: npc.id })).toContain('added to Contacts');
     sim.applyAI(player.id, npc.id, { reply: 'Please be respectful.', trustDelta: -4 }, 'nearby', 'You are an idiot');
     expect(npc.relationships[player.id].trust).toBe(96);
     expect(npc.relationships[player.id].conversations).toBe(1);
@@ -83,7 +80,6 @@ describe('earned contact sharing', () => {
     expect(sim.command(player.id, { type: 'contact', npcId: npc.id })).toContain('added to Contacts');
     delete npc.relationships[player.id].conversations;
     npc.relationships[player.id].trust = 10;
-    expect((sim.getContext(player.id, npc.id) as any).contactSharing.ready).toBe(true);
     const friend = sim.addPlayer('p2', 'Priya', 'female');
     Object.assign(friend, { zone: player.zone, x: player.x, y: player.y });
     expect(sim.command(player.id, { type: 'contact', npcId: friend.id })).toContain('added to Contacts');
@@ -212,5 +208,25 @@ describe('nearby conversation presence', () => {
     expect({ zone: npc.zone, x: npc.x, y: npc.y }).not.toEqual(start);
     const restored = new Simulation(JSON.parse(JSON.stringify(sim.state)));
     expect(restored.conversationAvailability(player.id, npc.id).remainingReplies).toBe(2);
+  });
+});
+
+describe('AI breakup and meet actions', () => {
+  it('AI breakup ends a real relationship, no-op otherwise', () => {
+    const { sim, player, npc } = neighbours();
+    const female = Object.values(sim.state.npcs).find(n => n.gender === 'female')!;
+    Object.assign(player, { zone: female.zone, x: female.x, y: female.y });
+    expect(sim.applyAI(player.id, female.id, { reply: 'Alag ho jate hain', action: 'breakup' }, 'nearby', 'breakup')).toContain('relationship me hain hi nahi');
+    female.relationships[player.id] = { trust: 80, affection: 80, attraction: 80, status: 'dating', memories: [] } as any;
+    player.relationships[female.id] = { trust: 80, affection: 80, attraction: 80, status: 'dating', memories: [] } as any;
+    const out = sim.applyAI(player.id, female.id, { reply: 'Mujhe khatam karna hai', action: 'breakup' }, 'nearby', 'kya hua');
+    expect(out).toContain('relationship has ended');
+    expect(female.relationships[player.id].status).toBe('ex-partner');
+  });
+  it('AI meet/schedule creates appointment', () => {
+    const { sim, player, npc } = neighbours();
+    const out = sim.applyAI(player.id, npc.id, { reply: 'Milte hain', action: 'meet', buildingId: 'cafe', at: Math.floor(sim.state.minutes/1440)*1440 + 1440 + 1140 } as any, 'nearby', 'cafe par milo');
+    expect(out).toContain('meet at');
+    expect(sim.state.appointments.length).toBeGreaterThan(0);
   });
 });

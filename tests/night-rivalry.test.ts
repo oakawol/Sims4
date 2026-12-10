@@ -26,7 +26,7 @@ describe('concurrent nighttime gang rivalry', () => {
   it('limits ambient clashes to two exclusive crews and persists recovery and pair cooldowns', () => {
     const sim = new Simulation(); sim.state.minutes = 1230; sim.state.eventsEnabled = true;
     const combat = (sim as any).gangCombat;
-    for (const a of Object.values(sim.state.npcs)) if (a.gangResident?.duty === 'enforcer') {
+    for (const a of Object.values(sim.state.npcs)) if (a.gangResident && a.gangResident.duty !== 'leader') {
       Object.assign(a, { needs: freshNeeds(), wanted: 0, npcRoster: Array.from({ length: 7 }, () => [1200, 1800]) });
     }
     combat.startClash(); combat.startClash(); combat.startClash();
@@ -54,8 +54,11 @@ describe('concurrent nighttime gang rivalry', () => {
     const sim = new Simulation(); sim.state.minutes = 1230; sim.state.eventsEnabled = false;
     const combat = (sim as any).gangCombat;
     combat.startClash(); expect(sim.state.gangs!.clashes || []).toHaveLength(0);
-    const armed = Object.values(sim.state.npcs).filter(a => a.gangResident?.duty === 'enforcer' && a.inventory.pistol);
-    expect(armed).toHaveLength(4);
+    // Intentional design: every gang member carries a gun (former enforcers
+    // are lab makers in the 5-make/3-sell split), so all 16 are armed.
+    const armed = Object.values(sim.state.npcs).filter(a => a.gangResident && a.inventory.pistol);
+    expect(armed).toHaveLength(16);
+    expect(Object.values(sim.state.npcs).filter(a => a.gangResident)).toHaveLength(16);
     armed.forEach(a => { a.inventory.ammo = 0; });
     const restored = new Simulation(structuredClone(sim.state));
     expect(armed.every(a => restored.state.npcs[a.id].inventory.ammo === 0)).toBe(true);

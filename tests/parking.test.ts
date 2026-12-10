@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseParkingSpot, parkingConnector, type ParkingSpot } from '../shared/parking';
+import { chooseParkingSpot, parkingBayVisual, parkingConnector, type ParkingSpot } from '../shared/parking';
 import { ensureCommuterVehicles } from '../shared/transport';
 import { createState, building, TOWN } from '../shared/world';
 import { entranceConnection } from '../shared/streets';
@@ -28,7 +28,8 @@ describe('grass parking and mixed town fleet',()=>{
         expect(parkingConnector(start,end).at(-1),address.id).toEqual(end);
         for(let i=0;i<=20;i++){
           const point={x:start.x+(end.x-start.x)*i/20,y:start.y+(end.y-start.y)*i/20};
-          for(const [dx,dy] of [[-1.3,-1.3],[-1.3,1.3],[1.3,-1.3],[1.3,1.3]]){
+          const along=spot!.facing==='left'||spot!.facing==='right';
+          for(const [dx,dy] of (along?[[-1.65,-1.05],[-1.65,1.05],[1.65,-1.05],[1.65,1.05]]:[[-1.05,-1.65],[-1.05,1.65],[1.05,-1.65],[1.05,1.65]])){
             expect(isOpen('town',point.x+dx,point.y+dy),`${address.id} body at ${JSON.stringify(point)}`).toBe(true);
           }
         }
@@ -95,5 +96,139 @@ describe('grass parking and mixed town fleet',()=>{
     delete old.driver;const custom=structuredClone(old);ensureCommuterVehicles(state);expect(old).toEqual(custom);
     const saved=JSON.parse(JSON.stringify(state));ensureCommuterVehicles(saved);
     expect(saved.vehicles.find((v:Vehicle)=>v.id===old.id)).toEqual(old);
+  });
+});
+
+import { allMarkedParkingBays, chooseEmergencyStop, isRoadTile, isValidParkingBay, migrateParking, SERVICE_HOME_BAYS, vehicleInMarkedBay, vehicleInServiceHomeBay } from '../shared/parking';
+import { Simulation } from '../shared/sim';
+
+describe('town-wide zero road parking audit',()=>{
+  it('every marked bay in town is fully off-road, including intersections',()=>{
+    const bays=allMarkedParkingBays();
+    expect(bays.length).toBeGreaterThan(200);
+    for(const bay of bays){
+      expect(isValidParkingBay(bay),JSON.stringify(bay)).toBe(true);
+      expect(isRoadTile(bay),JSON.stringify(bay)).toBe(false);
+    }
+    // Exact screenshot cases: Sarafa Bazaar road between Sarafa Social and
+    // Pulse Nightclub, and the Gupta House door frontage, are not bays.
+    expect(isRoadTile({x:102,y:76})).toBe(true);
+    expect(bays.some(bay=>Math.hypot(bay.x-102,bay.y-76)<2)).toBe(false);
+    expect(bays.some(bay=>Math.hypot(bay.x-76.5,bay.y-125.8)<2.2)).toBe(false);
+  });
+
+  it('fresh town spawns no idle vehicle on a road tile',()=>{
+    const sim=new Simulation();
+    for(const vehicle of sim.state.vehicles){
+      if(vehicle.zone!=='town'||vehicle.driver)continue;
+      expect(isRoadTile(vehicle),vehicle.id).toBe(false);
+      expect(vehicleInMarkedBay(vehicle),vehicle.id).toBe(true);
+    }
+    for(const ambulance of sim.state.vehicles.filter(v=>v.kind==='ambulance'))
+      expect(vehicleInServiceHomeBay(ambulance),ambulance.id).toBe(true);
+  });
+
+  it('old-save migration moves road/intersection/door/overlap parking into bays',()=>{
+    const state=createState();
+    const mk=(id:string,x:number,y:number,extra:Partial<Vehicle>={}):Vehicle=>({id,kind:'sedan',name:id,color:0,x,y,zone:'town',facing:'right',fuel:100,health:100,...extra});
+    state.vehicles.push(
+      mk('road-ambulance',80,58,{kind:'ambulance'}),           // Sarafa intersection
+      mk('door-car',49.5,71.8),                                 // Gupta House door
+      mk('overlap-a',48,53.4),mk('overlap-b',48.6,53.4),       // overlapping pair
+      mk('grass-bike',60,66,{kind:'motorcycle'}),               // random grass
+      mk('player-road',27,58,{ownerId:'player-1'}),
+    );
+    state.players['player-1']={id:'player-1'} as never;
+    migrateParking(state);
+    const idle=state.vehicles.filter(v=>v.zone==='town'&&!v.driver);
+    for(const vehicle of idle){
+      expect(isRoadTile(vehicle),vehicle.id).toBe(false);
+      expect(vehicleInMarkedBay(vehicle),vehicle.id).toBe(true);
+      expect(vehicle.parking?.temporary,vehicle.id).toBeFalsy();
+    }
+    for(let i=0;i<idle.length;i++)for(let j=i+1;j<idle.length;j++)
+      expect(distance(idle[i],idle[j]),`${idle[i].id}/${idle[j].id}`).toBeGreaterThanOrEqual(3.1);
+    expect(vehicleInServiceHomeBay(state.vehicles.find(v=>v.id==='road-ambulance')!)).toBe(true);
+  });
+
+  it('ambulances park in side bays beside the hospital, entrance clear',()=>{
+    const hospital=building('hospital')!;
+    // Every home bay sits east of the building, clear of the door walkway.
+    for(const bay of SERVICE_HOME_BAYS.hospital){
+      expect(bay.x).toBeGreaterThan(hospital.x+hospital.w);
+      expect(distance(bay,hospital.door)).toBeGreaterThan(6);
+      expect(isValidParkingBay(bay)).toBe(true);
+    }
+    // Fresh ambulances spawn in those side bays, not in front of the door.
+    const sim=new Simulation();
+    for(const ambulance of sim.state.vehicles.filter(v=>v.kind==='ambulance')){
+      expect(vehicleInServiceHomeBay(ambulance),ambulance.id).toBe(true);
+      expect(distance(ambulance,hospital.door)).toBeGreaterThan(6);
+    }
+    // An old save with an ambulance on the entrance apron migrates aside.
+    const state=createState();
+    const old=state.vehicles.find(v=>v.id==='ambulance')!;
+    Object.assign(old,{x:80,y:24.2,facing:'right'});delete old.driver;delete old.parking;
+    migrateParking(state);
+    expect(vehicleInServiceHomeBay(old)).toBe(true);
+    expect(distance(old,hospital.door)).toBeGreaterThan(6);
+  });
+
+  it('ambulance emergency stop prefers an off-road bay, hospital ends in home bay',()=>{
+    const state=createState();
+    const ambulance=state.vehicles.find(v=>v.id==='ambulance')!;
+    const scene=chooseEmergencyStop(state,'bar',ambulance.id);
+    expect(scene).toBeTruthy();expect(isRoadTile(scene!)).toBe(false);expect(scene!.temporary).toBeFalsy();
+    const hospital=chooseEmergencyStop(state,'hospital',ambulance.id);
+    expect(SERVICE_HOME_BAYS.hospital.some(bay=>bay.x===hospital!.x&&bay.y===hospital!.y)).toBe(true);
+  });
+
+  it('paramedic drives an abandoned ambulance back to hospital instead of walking away',()=>{
+    const sim=new Simulation();sim.addPlayer('observer','Observer','female');sim.state.eventsEnabled=false;
+    const ambulance=sim.state.vehicles.find(v=>v.id==='ambulance')!;
+    Object.assign(ambulance,{x:80,y:52,facing:'right'});delete ambulance.driver;delete ambulance.parking;delete ambulance.assignedTo;
+    const medic=Object.values(sim.state.npcs).find(a=>a.job==='Paramedic')!;
+    Object.assign(medic,{zone:'town',x:78,y:50,activity:'Returning to duty',needs:{...medic.needs,health:100,hunger:90,water:90,energy:90,hygiene:90,social:90}});
+    delete medic.vehicle;medic.jailUntil=0;medic.hospitalUntil=0;delete medic.urgentNeed;
+    for(let i=0;i<240&&!vehicleInServiceHomeBay(ambulance);i++)sim.tick(1);
+    expect(vehicleInServiceHomeBay(ambulance)).toBe(true);
+    expect(isRoadTile(ambulance)).toBe(false);
+  });
+});
+
+describe('parking bay visuals sized to the vehicle',()=>{
+  it('gives two-wheelers a small narrow bay, cars a medium bay, service vehicles a larger bay',()=>{
+    const scooter=parkingBayVisual('scooter','down');
+    const motorcycle=parkingBayVisual('motorcycle','down');
+    const car=parkingBayVisual('sedan','down');
+    const suv=parkingBayVisual('suv','down');
+    const ambulance=parkingBayVisual('ambulance','down');
+    const fire=parkingBayVisual('fireengine','down');
+    // Narrower and shorter than a car bay, never the old 34x52px slab.
+    expect(scooter.width).toBeLessThan(car.width);
+    expect(motorcycle.width).toBeLessThan(car.width);
+    expect(scooter.width*16).toBeLessThan(20);
+    expect(scooter.length*16).toBeLessThan(52);
+    expect(car.width).toBeLessThan(suv.width);
+    expect(suv.width).toBeLessThanOrEqual(ambulance.width);
+    expect(ambulance).toEqual(fire);
+    expect(ambulance.length).toBeGreaterThan(car.length);
+    // Every bay still contains its sprite footprint with a small margin.
+    for(const bay of [scooter,motorcycle,car,suv,ambulance]){
+      expect(bay.width).toBeGreaterThan(.8);
+      expect(bay.length).toBeGreaterThan(2.4);
+      expect(bay.length).toBeLessThan(3.4);
+    }
+  });
+
+  it('orients the bay with the parked vehicle',()=>{
+    // Cars turn with their facing; parked two-wheelers stand upright, so
+    // their narrow bay stays vertical even when recorded facing sideways.
+    expect(parkingBayVisual('sedan','right').horizontal).toBe(true);
+    expect(parkingBayVisual('sedan','down').horizontal).toBe(false);
+    expect(parkingBayVisual('scooter','right').horizontal).toBe(false);
+    expect(parkingBayVisual('bike','left')).toEqual(parkingBayVisual('motorcycle','left'));
+    expect(parkingBayVisual('fire','up')).toEqual(parkingBayVisual('fireengine','up'));
+    expect(parkingBayVisual('unknown-kind','up')).toEqual(parkingBayVisual('car','up'));
   });
 });

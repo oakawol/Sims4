@@ -19,7 +19,12 @@ describe('night locks, secret shop and carried items through simulation commands
     sim.state.npcs[resident.id]=resident;
     expect(isOpen(zone,p.x,p.y,props)).toBe(true);
     const oldApproach=standAt(zone,{x:cache.x+(cache.w||1)/2,y:cache.y+(cache.h||1)+.4},props);
-    expect(lineOfSight(zone,p,oldApproach,props)).toBe(false);
+    // standAt now resolves the south-of-cache point (inside the bedroom
+    // partition's collision band) to the clear north side of the stash,
+    // the same side the player is on, so sight to it is not traced
+    // through the partition.
+    expect(oldApproach.y).toBeLessThan(8);
+    expect(lineOfSight(zone,p,oldApproach,props)).toBe(true);
     expect(canReachLoot(p,cache,props)).toBe(true);
     expect(sim.command(p.id,{type:'searchLoot',propId:cache.id})).toMatch(/^Found /);
     expect(Object.keys(LOOT_ITEMS).reduce((total,item)=>total+(p.inventory[item]||0),0)).toBe(1);

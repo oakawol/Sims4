@@ -21,7 +21,7 @@ test('showroom catalogue gates purchases and registers a real paid vehicle',asyn
   });
   const catalogue=page.getByRole('region',{name:'Car and bike showroom'});
   await expect(catalogue).toBeVisible();
-  await expect(catalogue.locator('.showroom-model')).toHaveCount(4);
+  await expect(catalogue.locator('.showroom-model')).toHaveCount(7);
   await expect(catalogue).toContainText('6,500');
   await expect(catalogue).toContainText('12,500');
   await expect(catalogue).toContainText('28,000');
@@ -88,10 +88,14 @@ test('showroom displays real car, motorcycle and scooter sprites and opens its s
     const visit=(objects:any[]):any[]=>objects.flatMap(o=>o.list?visit(o.list):o.name?.startsWith('showroom:display-')?[{name:o.name,texture:o.texture.key}]:[]);
     return visit(scene.children.list);
   });
-  expect(displays).toHaveLength(3);
-  expect(displays.find(d=>d.name==='showroom:display-car')?.texture).toContain('vehicle-art-hatchback');
-  expect(displays.find(d=>d.name==='showroom:display-bike')?.texture).toContain('vehicle-art-motorcycle');
-  expect(displays.find(d=>d.name==='showroom:display-scooter')?.texture).toContain('vehicle-art-scooter');
+  expect(displays).toHaveLength(7);
+  expect(displays.find(d=>d.name==='showroom:display-city-hatchback')?.texture).toContain('vehicle-art-hatchback');
+  expect(displays.find(d=>d.name==='showroom:display-family-sedan')?.texture).toContain('vehicle-art-sedan');
+  expect(displays.find(d=>d.name==='showroom:display-performance-coupe')?.texture).toContain('vehicle-art-sports');
+  expect(displays.find(d=>d.name==='showroom:display-v8-muscle')?.texture).toContain('vehicle-art-muscle');
+  expect(displays.find(d=>d.name==='showroom:display-apex-supercar')?.texture).toContain('vehicle-art-supercar');
+  expect(displays.find(d=>d.name==='showroom:display-roadster-bike')?.texture).toContain('vehicle-art-motorcycle');
+  expect(displays.find(d=>d.name==='showroom:display-city-scooter')?.texture).toContain('vehicle-art-scooter');
   await page.screenshot({path:`test-results/showroom-interior-${test.info().project.name}.png`,animations:'disabled',scale:'css'});
   await page.keyboard.press('e');
   await expect(page.getByRole('region',{name:'Car and bike showroom'})).toBeVisible();

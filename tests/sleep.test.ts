@@ -4,12 +4,15 @@ import { Simulation } from '../shared/sim';
 import { createState } from '../shared/world';
 
 describe('sleeping in physical beds', () => {
-  it('assigns different beds to household members consistently across save and actor order', () => {
+  it('assigns beds to household members (couples share) consistently across save and actor order', () => {
     const state = createState(), residents = Object.values(state.npcs);
     for (const home of new Set(residents.map(a => a.home))) {
       const household = residents.filter(a => a.home === home);
       const beds = household.map(a => assignedBed(a, state.furniture[home], residents)!.id);
-      expect(new Set(beds).size, home).toBe(household.length);
+      // Enough physical beds for everyone; only married couples share.
+      expect(state.furniture[home].filter(p=>p.kind==='bed').length, home).toBeGreaterThanOrEqual(household.length);
+      const byBed=new Map<string,string[]>();household.forEach((a,i)=>byBed.set(beds[i],[...(byBed.get(beds[i])||[]),a.id]));
+      for(const ids of byBed.values())if(ids.length>1){expect(ids,home).toHaveLength(2);expect(residents.find(a=>a.id===ids[0])!.relationships[ids[1]]?.status,home).toBe('married');}
       for (const actor of household) expect(assignedBed(actor, state.furniture[home], [...residents].reverse())!.id).toBe(assignedBed(actor, state.furniture[home], residents)!.id);
     }
   });
@@ -36,7 +39,7 @@ describe('sleeping in physical beds', () => {
     const props = simulation.state.furniture.playerhome, bed = props.find(p => p.kind === 'bed')!;
     Object.assign(actor, bedFoot(bed)); actor.sleepBedId = bed.id; actor.activity = 'Sleeping';
     Object.assign(other, bedFoot(bed));
-    expect(simulation.command(other.id, { type: 'interact', propId: bed.id })).toContain('already sleeping');
+    expect(simulation.command(other.id, { type: 'interact', propId: bed.id })).toMatch(/private flat|already sleeping/);
     actor.x = 14; actor.y = 14;
     expect(sleepingBed(actor, props, [actor, other])).toBeUndefined();
   });

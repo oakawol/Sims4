@@ -4,6 +4,7 @@ import './style.css';
 import './game.css';
 import './tokens.css';
 import { GameUI } from './ui';
+import './hud-drag';
 import { mountStartup } from './startup';
 import { readSavedSession } from './session';
 import { TownScene } from './scene';

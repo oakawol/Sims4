@@ -436,3 +436,140 @@
   height: var(--visual-viewport-height, 100dvh);
   max-height: none;
 }
+
+/* ===== Premium handset (single dark glass theme) ===== */
+.game-ui #phone-wrap{
+  --ink:#f4f6fb;--muted:#a7b0c2;--paper:#0b1220;--green:#34d399;--line:rgba(255,255,255,.10);
+  border-radius:42px;padding:10px;
+  background:linear-gradient(160deg,#3a4356,#111827 38%,#05080f);
+  box-shadow:0 34px 90px rgba(0,0,0,.62),0 6px 22px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.14),inset 0 1px 0 rgba(255,255,255,.35);
+  filter:none;font-family:-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Devanagari",Arial,sans-serif;
+  animation:phone-in .28s cubic-bezier(.22,1,.36,1);
+}
+@keyframes phone-in{from{transform:translateY(26px) scale(.985);opacity:0}to{transform:none;opacity:1}}
+.game-ui #phone-wrap .phone-shell{border:0;border-radius:34px;background:#0b1220;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);overflow:hidden}
+.game-ui #phone-wrap .phone-screen{border-radius:34px;background:radial-gradient(120% 70% at 85% -10%,#1d3a5f 0%,transparent 55%),radial-gradient(100% 60% at -10% 110%,#123528 0%,transparent 55%),linear-gradient(180deg,#0d1526,#090f1c)}
+.game-ui #phone-wrap .phone-app-header{min-height:58px;padding:10px 14px;background:rgba(13,21,38,.72);backdrop-filter:blur(16px) saturate(1.4);border-bottom:1px solid var(--line);color:var(--ink)}
+.game-ui #phone-wrap .phone-app-header>strong{font:700 16px/1.3 inherit;letter-spacing:-.2px;text-align:center}
+.game-ui #phone-wrap .phone-app-header>.icon-button{width:44px;height:44px;min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:50%;background:rgba(255,255,255,.07);color:var(--ink)}
+.game-ui #phone-wrap .phone-app-header>.icon-button:hover{background:rgba(255,255,255,.14);color:#fff}
+.game-ui #phone-wrap .phone-content{padding:18px;background:transparent;color:var(--ink);scrollbar-width:none;font-size:14px;line-height:1.55}
+.game-ui #phone-wrap .phone-content::-webkit-scrollbar{display:none}
+.game-ui #phone-wrap .phone-content.app-home{padding:8px 18px 22px;background:transparent}
+.game-ui #phone-wrap .phone-lockline{margin:26px 0 20px;color:#e8edf7;font:600 15px/1.5 inherit}
+.game-ui #phone-wrap .phone-lockline>span{font-size:10px;letter-spacing:4px;color:#8fa0ba}
+.game-ui #phone-wrap .app-grid{gap:22px 10px}
+.game-ui #phone-wrap .app-tile{gap:7px;min-height:44px}
+.game-ui #phone-wrap .app-tile>span{width:60px;height:60px;border-radius:18px;background:linear-gradient(150deg,color-mix(in srgb,var(--app-color) 78%,#fff),var(--app-color) 55%,color-mix(in srgb,var(--app-color) 72%,#000));color:#101828;box-shadow:inset 0 1px 1px rgba(255,255,255,.65),inset 0 -8px 14px rgba(0,0,0,.14),0 10px 20px rgba(0,0,0,.38);transition:transform .16s cubic-bezier(.22,1,.36,1),filter .16s}
+.game-ui #phone-wrap .app-tile:hover>span{transform:translateY(-3px) scale(1.04);filter:brightness(1.07)}
+.game-ui #phone-wrap .app-tile:active>span{transform:scale(.93)}
+.game-ui #phone-wrap .app-tile>small{font:600 11px/1.35 inherit;color:#eef2f9;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.game-ui #phone-wrap .app-tile .icon{width:27px;height:27px}
+.game-ui #phone-wrap .app-badge{background:#ff3b5c;border:2px solid #0d1526;box-shadow:0 4px 10px rgba(255,59,92,.45)}
+.game-ui #phone-wrap .phone-home-indicator{height:34px;min-height:34px;background:rgba(13,21,38,.72);backdrop-filter:blur(16px);border-top:1px solid var(--line);color:transparent;font-size:0}
+.game-ui #phone-wrap .phone-home-indicator::after{content:"";width:134px;height:5px;border-radius:99px;background:rgba(255,255,255,.82)}
+.game-ui #phone-wrap .phone-home-indicator>.icon{display:none}
+.game-ui #phone-wrap :is(.card,.job-card,.current-job,.property-card,.settings-card,.vehicle-card,.tip-card,.next-meeting,.meeting-form,.bank-card){background:rgba(255,255,255,.065);border:1px solid var(--line);border-radius:20px;backdrop-filter:blur(12px);box-shadow:0 12px 28px rgba(0,0,0,.28)}
+.game-ui #phone-wrap .bank-card{background:linear-gradient(135deg,#14532d,#0f766e 55%,#155e75);border-color:rgba(255,255,255,.22)}
+.game-ui #phone-wrap .app-hero{border-radius:22px;border:1px solid var(--line);background:linear-gradient(140deg,rgba(245,158,11,.28),rgba(255,255,255,.05));box-shadow:0 14px 30px rgba(0,0,0,.3)}
+.game-ui #phone-wrap .app-intro h2,.game-ui #phone-wrap .app-hero h2{font:800 27px/1.12 inherit;letter-spacing:-.6px;color:#fff}
+.game-ui #phone-wrap .app-intro p,.game-ui #phone-wrap .app-hero p{color:#c3cbdb;font-size:13px}
+.game-ui #phone-wrap .eyebrow{color:#f5b84c;letter-spacing:2.2px}
+.game-ui #phone-wrap .section-heading h3{font:700 15px/1.35 inherit;color:#fff}
+.game-ui #phone-wrap .section-heading>span,.game-ui #phone-wrap .muted,.game-ui #phone-wrap .small-text{color:var(--muted)}
+.game-ui #phone-wrap .btn{min-height:46px;padding:11px 16px;border-radius:15px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:var(--ink);font:650 13px/1.4 inherit;transition:transform .13s,background .15s,filter .15s}
+.game-ui #phone-wrap .btn:hover{background:rgba(255,255,255,.14)}
+.game-ui #phone-wrap .btn:active{transform:scale(.97)}
+.game-ui #phone-wrap .btn:disabled{opacity:.42;transform:none}
+.game-ui #phone-wrap .btn-primary{background:linear-gradient(180deg,#fbbf24,#f59e0b);color:#231603;border-color:rgba(255,255,255,.35);box-shadow:0 10px 22px rgba(245,158,11,.32)}
+.game-ui #phone-wrap .btn-primary:hover{background:linear-gradient(180deg,#fcd34d,#fbbf24);filter:brightness(1.03)}
+.game-ui #phone-wrap :is(input,select,textarea){min-height:46px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--ink);padding:11px 13px;font-size:14px}
+.game-ui #phone-wrap :is(input,select,textarea):focus{outline:2px solid #f5b84c;outline-offset:1px;background:rgba(255,255,255,.1)}
+.game-ui #phone-wrap button:focus-visible{outline:2px solid #f5b84c;outline-offset:2px}
+.game-ui #phone-wrap :is(.contact-row,.place-row,.product-card,.ledger-row,.animal-card){border-color:var(--line)}
+.game-ui #phone-wrap :is(.contact-row,.place-row):hover{background:rgba(255,255,255,.05);border-radius:14px}
+.game-ui #phone-wrap .message{border-radius:20px;box-shadow:0 8px 18px rgba(0,0,0,.25)}
+.game-ui #phone-wrap .message-in{background:rgba(255,255,255,.1);border-color:var(--line)}
+.game-ui #phone-wrap .message-out{background:linear-gradient(150deg,#0f766e,#115e59);border-color:rgba(255,255,255,.16)}
+.game-ui #phone-wrap .message p{color:#f4f6fb}
+@media (max-width:650px){.game-ui #phone-wrap{border-radius:34px;padding:7px}.game-ui #phone-wrap .phone-shell,.game-ui #phone-wrap .phone-screen{border-radius:28px}}
+@media (prefers-reduced-motion:reduce){.game-ui #phone-wrap{animation:none}.game-ui #phone-wrap .app-tile>span,.game-ui #phone-wrap .btn{transition:none}}
+/* Play Store cute download progress */
+.game-ui #phone-wrap .app-download{display:flex;align-items:center;gap:12px;min-height:46px;padding:6px 2px}
+.game-ui #phone-wrap .app-download-icon{display:grid;place-items:center;width:42px;height:42px;flex:0 0 auto;border-radius:13px;color:#101828;background:linear-gradient(150deg,color-mix(in srgb,var(--app-color) 78%,#fff),var(--app-color) 55%,color-mix(in srgb,var(--app-color) 72%,#000));box-shadow:inset 0 1px 1px rgba(255,255,255,.65),0 8px 16px rgba(0,0,0,.35);animation:app-download-bounce .9s cubic-bezier(.34,1.56,.64,1) infinite}
+.game-ui #phone-wrap .app-download-icon .icon{width:21px;height:21px}
+.game-ui #phone-wrap .app-download-main{display:grid;gap:7px;flex:1;min-width:0}
+.game-ui #phone-wrap .app-download-label{font:650 13px/1.3 inherit;color:#eef2f9}
+.game-ui #phone-wrap .app-download-dots i{font-style:normal;animation:app-download-dot 1.2s ease-in-out infinite}
+.game-ui #phone-wrap .app-download-dots i:nth-child(2){animation-delay:.18s}
+.game-ui #phone-wrap .app-download-dots i:nth-child(3){animation-delay:.36s}
+.game-ui #phone-wrap .app-download-track{display:block;height:10px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.12);box-shadow:inset 0 1px 3px rgba(0,0,0,.45)}
+.game-ui #phone-wrap .app-download-track>i{display:block;height:100%;width:0;border-radius:99px;background:repeating-linear-gradient(45deg,#fbbf24 0 10px,#f59e0b 10px 20px);background-size:28px 100%;box-shadow:0 0 12px rgba(245,158,11,.55);transition:width .12s linear;animation:app-download-stripes .7s linear infinite}
+.game-ui #phone-wrap .app-download>strong{font:800 14px/1 inherit;color:#fcd34d;min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
+@keyframes app-download-bounce{0%,100%{transform:translateY(0) scale(1)}35%{transform:translateY(-5px) scale(1.05) rotate(-3deg)}65%{transform:translateY(1px) scale(.97) rotate(2deg)}}
+@keyframes app-download-dot{0%,60%,100%{opacity:.25}30%{opacity:1}}
+@keyframes app-download-stripes{to{background-position:28px 0}}
+@media (prefers-reduced-motion:reduce){.game-ui #phone-wrap .app-download-icon,.game-ui #phone-wrap .app-download-dots i,.game-ui #phone-wrap .app-download-track>i{animation:none}}
+
+/* Settings: About phone + Storage */
+.game-ui #phone-wrap .about-phone-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.game-ui #phone-wrap .about-phone-head strong{display:block;font-size:17px;color:#f4f7fb}
+.game-ui #phone-wrap .about-phone-head small{color:#9fb0c3;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.game-ui #phone-wrap .storage-app-icon{display:grid;place-items:center;width:42px;height:42px;flex:0 0 auto;border-radius:13px;color:#101828;background:linear-gradient(150deg,color-mix(in srgb,var(--app-color) 78%,#fff),var(--app-color) 55%,color-mix(in srgb,var(--app-color) 72%,#000));box-shadow:inset 0 1px 1px rgba(255,255,255,.65),0 8px 16px rgba(0,0,0,.35)}
+.game-ui #phone-wrap .storage-app-icon .icon{width:21px;height:21px}
+.game-ui #phone-wrap .about-phone-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:0}
+.game-ui #phone-wrap .about-phone-grid dt{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#8fa1b5}
+.game-ui #phone-wrap .about-phone-grid dd{margin:2px 0 0;font-size:13px;font-weight:650;color:#eef2f9}
+.game-ui #phone-wrap .storage-total{font-size:14px;color:#c7d2e0;margin:0 0 10px}
+.game-ui #phone-wrap .storage-total strong{font-size:22px;color:#f4f7fb}
+.game-ui #phone-wrap .storage-bar{display:flex;height:14px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.10);box-shadow:inset 0 1px 3px rgba(0,0,0,.45)}
+.game-ui #phone-wrap .storage-bar i{display:block;height:100%}
+.game-ui #phone-wrap .seg-apps{background:#38bdf8}.game-ui #phone-wrap .seg-media{background:#f472b6}
+.game-ui #phone-wrap .seg-system{background:#a78bfa}.game-ui #phone-wrap .seg-other{background:#fbbf24}
+.game-ui #phone-wrap .seg-free{background:rgba(255,255,255,.18)}
+.game-ui #phone-wrap .storage-legend{list-style:none;margin:12px 0;padding:0;display:grid;gap:7px;font-size:12px;color:#c7d2e0}
+.game-ui #phone-wrap .storage-legend li{display:flex;align-items:center;gap:8px}
+.game-ui #phone-wrap .storage-legend li i{width:10px;height:10px;border-radius:3px;flex:0 0 auto}
+.game-ui #phone-wrap .storage-legend strong{margin-left:auto;color:#eef2f9;font-variant-numeric:tabular-nums}
+.game-ui #phone-wrap .storage-apps{display:grid;gap:4px;margin-top:10px}
+.game-ui #phone-wrap .storage-app-row{display:flex;align-items:center;gap:11px;padding:7px 2px;border-top:1px solid rgba(255,255,255,.07)}
+.game-ui #phone-wrap .storage-app-row>span:nth-child(2){display:grid;gap:1px;flex:1;min-width:0}
+.game-ui #phone-wrap .storage-app-row strong{font-size:13px;color:#eef2f9}
+.game-ui #phone-wrap .storage-app-row small{font-size:11px;color:#8fa1b5}
+
+.game-ui #phone-wrap .taxi-stats{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.game-ui #phone-wrap .taxi-stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.game-ui #phone-wrap .taxi-stat-grid>div{background:#ffffff10;border-radius:10px;padding:8px 6px;text-align:center}
+.game-ui #phone-wrap .taxi-stat-grid strong{display:block;font-size:15px}
+.game-ui #phone-wrap .taxi-stat-grid small{font-size:9px;opacity:.75}
+.game-ui #phone-wrap .taxi-stats h4{margin:12px 0 6px;font-size:12px}
+.game-ui #phone-wrap .taxi-row{display:flex;justify-content:space-between;gap:8px;margin:4px 0;font-size:11px}
+.game-ui #phone-wrap .taxi-chart{display:flex;align-items:flex-end;gap:6px;height:74px}
+.game-ui #phone-wrap .taxi-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.game-ui #phone-wrap .taxi-bar i{display:block;width:100%;background:#eab308;border-radius:4px 4px 0 0;min-height:4px}
+.game-ui #phone-wrap .taxi-bar b{font-size:10px}.game-ui #phone-wrap .taxi-bar small{font-size:8px;opacity:.7}
+.game-ui #phone-wrap .email-reply-pending .typing-bubble { display:flex; align-items:center; gap:4px; width:max-content; max-width:100%; margin-top:8px; padding:10px 12px; border-radius:12px; }
+.game-ui #phone-wrap .email-reply-pending .typing-bubble i { width:5px; height:5px; border-radius:50%; animation:typing 1s ease-in-out infinite; }
+.game-ui #phone-wrap .email-reply-pending .typing-bubble i:nth-child(2) { animation-delay:.15s; }
+.game-ui #phone-wrap .email-reply-pending .typing-bubble i:nth-child(3) { animation-delay:.3s; }
+.game-ui #phone-wrap .email-reply-pending .typing-bubble span { margin-left:5px; font-size:11px; }
+/* Settings · AI models — clean feature → model mapping */
+.game-ui #phone-wrap .ai-models-card{padding:16px}
+.game-ui #phone-wrap .ai-models-note{margin:0 0 8px!important}
+.game-ui #phone-wrap .ai-route-list{list-style:none;margin:0;padding:0}
+.game-ui #phone-wrap .ai-route-row{display:grid;grid-template-columns:minmax(104px,.85fr) 1.15fr;gap:14px;padding:13px 0;border-top:1px solid rgba(255,255,255,.09)}
+.game-ui #phone-wrap .ai-route-row:first-child{border-top:0}
+.game-ui #phone-wrap .ai-route-copy{display:flex;flex-direction:column;gap:4px;min-width:0}
+.game-ui #phone-wrap .ai-route-copy strong{font-size:12px;line-height:1.35;color:#f2ead9}
+.game-ui #phone-wrap .ai-route-copy small{font-size:10px;line-height:1.45;color:#b9ac94}
+.game-ui #phone-wrap .ai-route-models{list-style:none;counter-reset:ai-model;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.game-ui #phone-wrap .ai-route-models li{counter-increment:ai-model;display:flex;align-items:center;gap:8px;font-size:11px;line-height:1.35;color:#e8dfca;overflow-wrap:anywhere}
+.game-ui #phone-wrap .ai-route-models li::before{content:counter(ai-model);flex:0 0 18px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.1);color:#d8c9a8;font-size:9px;font-weight:700}
+.game-ui #phone-wrap .ai-route-models li:first-child{color:#fff;font-weight:650}
+.game-ui #phone-wrap .ai-route-models li:first-child::before{background:#f59e0b;color:#1c1405}
+@media (max-width:380px){.game-ui #phone-wrap .ai-route-row{grid-template-columns:1fr;gap:8px}}
+
+.pf-card{margin:12px 0;padding:4px 0}
+.game-ui #phone-wrap .app-download-meta{display:flex;justify-content:space-between;gap:8px;font:600 11px/1.3 inherit;color:#9fb0c3;font-variant-numeric:tabular-nums;white-space:nowrap}
+.game-ui #phone-wrap .app-download-cancel{flex:none;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:6px 12px;background:rgba(255,255,255,.08);color:#f1f5f9;font:700 12px/1 inherit;cursor:pointer}
+.game-ui #phone-wrap .app-download-cancel:hover{background:rgba(248,113,113,.22);border-color:rgba(248,113,113,.55)}

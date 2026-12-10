@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pinWorkplaceOnDuty } from './helpers/roster';
+import { pinOnDuty, pinWorkplaceOnDuty } from './helpers/roster';
 import { restaurantSeatPoint } from '../shared/restaurant';
 import { Simulation } from '../shared/sim';
 
@@ -24,7 +24,7 @@ describe('restaurant staff movement', () => {
     expect(sim.command(player.id, { type: 'restaurantOrder', item: 'poha' })).toContain('ordered');
     let order = sim.state.dineInOrders!.find(entry => entry.customerId === player.id)!;
     let waiter = sim.state.npcs.restaurant_server_day2;
-    delete waiter.diningUntil;
+    delete waiter.diningUntil;pinOnDuty(waiter,[360,960]); // roster crew shift is evenings; this fixture is at 500
     Object.assign(waiter, { zone: 'cafe', ...origin });
     Object.assign(order, { status: stage, waiterId: waiter.id });
 

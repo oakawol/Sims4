@@ -10,13 +10,13 @@ import { Simulation } from '../shared/sim';
 import type { AcknowledgedCommand, CommandResult, WorldState } from '../shared/types';
 import { Store } from './store';
 
-const waitFor = <T>(read: () => T | undefined): Promise<T> => new Promise((accept, reject) => {
-  const deadline = Date.now() + 12000;
+const waitFor = <T>(read: () => T | undefined, label = 'an acknowledged action', timeoutMs = 60000): Promise<T> => new Promise((accept, reject) => {
+  const deadline = Date.now() + timeoutMs;
   const poll = () => {
     let value: T | undefined;
     try { value = read(); } catch (error) { reject(error); return; }
     if (value !== undefined) return accept(value);
-    if (Date.now() >= deadline) return reject(new Error('Timed out waiting for an acknowledged action'));
+    if (Date.now() >= deadline) return reject(new Error(`Timed out waiting for ${label}`));
     setTimeout(poll, 15);
   };
   poll();
@@ -44,10 +44,24 @@ function fixture(setup?: (store: Store, state: WorldState) => void) {
   };
   const connect = async () => {
     packets.length = 0;
-    socket = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}`);
-    socket.on('message', data => packets.push(JSON.parse(data.toString())));
+    socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { Cookie: `indore_session=${token}` } });
+    socket.on('message', data => {
+      const packet = JSON.parse(data.toString());
+      // Movement/pong frames are not asserted; retaining every 20 Hz
+      // movement packet and every ~600 KB snapshot for the whole test
+      // makes the harness itself the bottleneck under parallel load.
+      if (packet.type === 'movement' || packet.type === 'pong') return;
+      packets.push(packet);
+      if (packet.type === 'snapshot') {
+        let kept = 0;
+        for (let i = packets.length - 1; i >= 0; i--) {
+          if (packets[i].type !== 'snapshot') continue;
+          if (++kept > 3) packets[i].state = undefined;
+        }
+      }
+    });
     await new Promise<void>((accept, reject) => { socket!.once('open', accept); socket!.once('error', reject); });
-    await waitFor(() => latest());
+    await waitFor(() => latest(), 'the first snapshot after connect');
   };
   const start = async () => {
     const probe = createServer();
@@ -56,7 +70,7 @@ function fixture(setup?: (store: Store, state: WorldState) => void) {
     await new Promise<void>((accept, reject) => probe.close(error => error ? reject(error) : accept()));
     server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
       cwd: process.cwd(),
-      env: { ...process.env, DATA_FILE: filename, PORT: String(port), DOTENV_CONFIG_PATH: dotenv, DOTENV_CONFIG_QUIET: 'true', ZAI_API_KEY: '', KILO_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '', GOOGLE_API_KEY: '' },
+      env: { ...process.env, DATA_FILE: filename, PORT: String(port), DOTENV_CONFIG_PATH: dotenv, DOTENV_CONFIG_QUIET: 'true', ZAI_API_KEY: '', KILO_API_KEY: '', GROQ_API_KEY: '', GEMINI_API_KEY: '', GOOGLE_API_KEY: '', GOOGLE_GENERATIVE_AI_API_KEY: '', CLOUDFLARE_ACCOUNT_ID: '', CLOUDFLARE_API_TOKEN: '' },
       stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
     let logs = '';
@@ -65,7 +79,7 @@ function fixture(setup?: (store: Store, state: WorldState) => void) {
     await waitFor(() => {
       if (server!.exitCode !== null) throw new Error(`Fixture server exited: ${logs}`);
       return logs.includes('Indore Life server listening') ? true : undefined;
-    });
+    }, 'the fixture server to start', 120000);
     await connect();
   };
   const stop = async () => {
@@ -79,14 +93,40 @@ function fixture(setup?: (store: Store, state: WorldState) => void) {
   const request = async (action: AcknowledgedCommand, requestId: string) => {
     const start = packets.length;
     command(action, requestId);
-    const result = await waitFor(() => packets.slice(start).find(packet => packet.type === 'commandResult' && packet.requestId === requestId)) as CommandResult;
+    const result = await waitFor(() => packets.slice(start).find(packet => packet.type === 'commandResult' && packet.requestId === requestId), `commandResult ${requestId}`) as CommandResult;
     const index = packets.indexOf(result);
     const before = packets.slice(start, index).filter(packet => packet.type === 'snapshot').at(-1);
     expect(before, 'the updated snapshot must arrive before its acknowledgment').toBeDefined();
     return { result, state: before.state as WorldState };
   };
+  // A fixed ping count can be spread over more than the limiter's
+  // one-second window on a loaded machine and never trip it. Flood in
+  // small batches until the server itself reports limiting.
+  const floodUntilLimited = async () => {
+    const start = packets.length;
+    const limited = () => packets.slice(start).some(packet => packet.type === 'notice' && /Too many actions/.test(packet.text));
+    for (let sent = 0; sent < 2000 && !limited(); sent += 25) {
+      for (let i = 0; i < 25; i++) socket!.send(JSON.stringify({ type: 'ping' }));
+      await new Promise(accept => setTimeout(accept, 25));
+    }
+    await waitFor(() => limited() ? true : undefined, 'the rate limiter to trip');
+  };
+  // Even then, the window can expire before the next command is handled
+  // when the machine is overloaded. Callers pass an action that is
+  // rejected without side effects if it slips through (invalid dish or
+  // email), and retry with fresh request IDs until one is rate-limited;
+  // that final request ID is the one whose replay is verified.
+  const rateLimitedRequest = async (action: AcknowledgedCommand, baseId: string) => {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await floodUntilLimited();
+      const requestId = `${baseId}-${attempt}`;
+      const outcome = await request(action, requestId);
+      if (!outcome.result.ok && outcome.result.text?.includes('Too many actions')) return { ...outcome, requestId };
+    }
+    throw new Error(`No rate-limited result for ${baseId} after 20 attempts`);
+  };
   return {
-    filename, start, stop, latest, command, request,
+    filename, start, stop, latest, command, request, floodUntilLimited, rateLimitedRequest,
     ping: () => socket!.send(JSON.stringify({ type: 'ping' })),
     reconnect: async () => { await closeSocket(); await connect(); },
     dispose: async () => {
@@ -136,13 +176,13 @@ it('replays successful food and email results over real WebSockets after reconne
     test.command({ type: 'time', speed: 1 });
     await waitFor(() => test.latest()?.state.speed === 1 ? true : undefined);
     const food = await test.request({ type: 'foodOrder', item: 'poha', quantity: 1 }, 'food-once');
-    expect(food.result.ok).toBe(true);
+    expect(food.result.ok, food.result.text).toBe(true);
     expect(food.state.foodOrders).toHaveLength(1);
     expect(food.state.players.p1.cash).toBe(10000 - food.state.foodOrders![0].total);
     test.command({ type: 'time', speed: 0 });
     await waitFor(() => test.latest()?.state.speed === 0 ? true : undefined);
     const mail = await test.request({ type: 'workEmailReply', emailId: 'manager-email', text: 'I received your assignment.' }, 'mail-once');
-    expect(mail.result.ok).toBe(true);
+    expect(mail.result.ok, mail.result.text).toBe(true);
     const playerReplies = (state: WorldState) => state.workEmails!.find(email => email.id === 'manager-email')!.replies!.filter(reply => reply.from === 'player');
     expect(playerReplies(mail.state)).toHaveLength(1);
     await test.reconnect();
@@ -167,7 +207,7 @@ it('replays successful food and email results over real WebSockets after reconne
     expect(mailReplay.result).toEqual(mail.result);
     expect(playerReplies(mailReplay.state)).toHaveLength(1);
   } finally { await test.dispose(); }
-}, 40000);
+}, 180000);
 
 it('persists rejected, legacy, rate-limited and failed-save results without charging or appending replies on retry', async () => {
   const test = fixture((store, state) => {
@@ -192,23 +232,22 @@ it('persists rejected, legacy, rate-limited and failed-save results without char
     expect(saveError.result.ok).toBe(false);
     expect(saveError.state.workEmails!.find(email => email.id === 'manager-email')!.replies).toBeUndefined();
     expect((await test.request({ type: 'workEmailReply', emailId: 'manager-email', text: 'Retry.' }, 'save-error')).result).toEqual(saveError.result);
-    for (let i = 0; i < 110; i++) test.ping();
+    // Invalid dish/email: attempts that slip past the limiter on an
+    // overloaded machine are rejected without charging or appending.
+    const foodLimit = await test.rateLimitedRequest({ type: 'foodOrder', item: 'not-a-dish' }, 'limited-food');
+    const mailLimit = await test.rateLimitedRequest({ type: 'workEmailReply', emailId: 'not-an-email', text: 'Too many actions.' }, 'limited-mail');
     const limitedAt = Date.now();
-    const [foodLimit, mailLimit] = await Promise.all([
-      test.request({ type: 'foodOrder', item: 'poha' }, 'limited-food'),
-      test.request({ type: 'workEmailReply', emailId: 'manager-email', text: 'Too many actions.' }, 'limited-mail'),
-    ]);
     expect(foodLimit.result).toMatchObject({ ok: false, text: expect.stringContaining('Too many actions') });
     expect(mailLimit.result).toMatchObject({ ok: false, text: expect.stringContaining('Too many actions') });
-    await waitFor(() => Date.now() - limitedAt > 1100 ? true : undefined);
-    const replay = await test.request({ type: 'workEmailReply', emailId: 'manager-email', text: 'The limiter has cleared.' }, 'limited-mail');
+    await waitFor(() => Date.now() - limitedAt > 1600 ? true : undefined);
+    const replay = await test.request({ type: 'workEmailReply', emailId: 'manager-email', text: 'The limiter has cleared.' }, mailLimit.requestId);
     expect(replay.result).toEqual(mailLimit.result);
     expect(replay.state.workEmails!.find(email => email.id === 'manager-email')!.replies).toBeUndefined();
     expect(replay.state.players.p1.cash).toBe(10000);
     expect(replay.state.foodOrders).toHaveLength(0);
     expect((await test.request({ type: 'workEmailReply', emailId: 'manager-email', text: 'A new request can succeed.' }, 'fresh-mail')).result.ok).toBe(true);
   } finally { await test.dispose(); }
-}, 40000);
+}, 180000);
 
 it('durably replays relationship acceptance and joint withdrawals while hiding unrelated social and money state',async()=>{
  const test=fixture((store,state)=>{
@@ -216,9 +255,14 @@ it('durably replays relationship acceptance and joint withdrawals while hiding u
    const p=state.players.p1,n=state.npcs.rahul;
    n.shift=undefined;n.npcRoster=Array(7).fill(null);n.role=undefined;n.workplace='';
    n.home=p.home;n.zone=p.zone;n.x=p.x;n.y=p.y;n.activity='Idle';n.age=p.age=25;
+   // Keep Rahul beside the player for the proximity-gated acceptance:
+   // at 1x his morning-toilet and darshan routines otherwise walk him
+   // away within the first game minute, before the request can land.
+   n.engagedUntil=600+1440;n.needs={energy:90,health:100,hunger:90,hygiene:90,social:90,water:90};
+   n.morningRoutine={day:0,step:5,done:true};n.lastWorshipDay=0;
    n.relationships={};p.relationships={};n.marriedTo=undefined;p.marriedTo=undefined;
-   state.invitations=[{id:'dating-once',fromId:n.id,toId:p.id,kind:'dating',createdAt:600,expiresAt:630,night:0,status:'pending'},
-     {id:'hidden-invitation',fromId:'vikram',toId:'isha',kind:'dating',createdAt:600,expiresAt:630,night:0,status:'pending'}];
+   state.invitations=[{id:'dating-once',fromId:n.id,toId:p.id,kind:'dating',createdAt:600,expiresAt:600+1440,night:0,status:'pending'},
+     {id:'hidden-invitation',fromId:'vikram',toId:'isha',kind:'dating',createdAt:600,expiresAt:600+1440,night:0,status:'pending'}];
    state.jointAccounts={shared:{id:'shared',memberIds:[p.id,n.id],balance:500,active:true,createdAt:600,transactions:[]},
      hidden:{id:'hidden',memberIds:['vikram','isha'],balance:9876,active:true,createdAt:600,transactions:[]}};
    p.jointAccountId=n.jointAccountId='shared';store.save(state);
@@ -226,13 +270,13 @@ it('durably replays relationship acceptance and joint withdrawals while hiding u
  try {
    await test.start();
    const accepted=await test.request({type:'invitationRespond',invitationId:'dating-once',accept:true},'dating-response');
-   expect(accepted.result.ok).toBe(true);
+   expect(accepted.result.ok, accepted.result.text).toBe(true);
    expect(accepted.state.invitations?.find(v=>v.id==='dating-once')?.status).toBe('accepted');
    expect(accepted.state.players.p1.relationships.rahul.status).toBe('dating');
    expect(accepted.state.invitations?.some(v=>v.id==='hidden-invitation')).toBe(false);
    expect(accepted.state.jointAccounts?.hidden).toBeUndefined();
    const withdrawn=await test.request({type:'jointTransfer',accountId:'shared',action:'withdraw',amount:125},'withdraw-once');
-   expect(withdrawn.result.ok).toBe(true);
+   expect(withdrawn.result.ok, withdrawn.result.text).toBe(true);
    expect(withdrawn.state.jointAccounts?.shared.balance).toBe(375);
    expect(withdrawn.state.jointAccounts?.shared.transactions.filter(t=>t.reason==='Joint withdrawal')).toHaveLength(1);
    expect(withdrawn.state.players.p1.cash).toBe(10125);
@@ -255,4 +299,4 @@ it('durably replays relationship acceptance and joint withdrawals while hiding u
    expect(relationshipReplay.state.players.p1.relationships.rahul.status).toBe('dating');
    expect(relationshipReplay.state.jointAccounts?.hidden).toBeUndefined();
  }finally{await test.dispose();}
-},40000);
+},180000);

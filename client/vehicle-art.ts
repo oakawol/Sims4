@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Vehicle } from '../shared/types';
+import { damageStateFor } from '../shared/vehicle-damage';
 
 const VEHICLES = {
   car: { label: 'Compact car', icon: '🚗' }, hatchback: { label: 'Hatchback', icon: '🚙' },
@@ -7,7 +8,7 @@ const VEHICLES = {
   van: { label: 'Van', icon: '🚐' }, pickup: { label: 'Pickup', icon: '🛻' },
   auto: { label: 'Auto rickshaw', icon: '🛺' }, motorcycle: { label: 'Motorcycle', icon: '🏍' },
   scooter: { label: 'Scooter', icon: '🛵' }, police: { label: 'Police car', icon: '🚓' },
-  bus: { label: 'City bus', icon: 'bus' }, ambulance: { label: 'Ambulance', icon: '🚑' }, fireengine: { label: 'Fire engine', icon: '🚒' },
+  sports: { label: 'Performance coupe', icon: '🏎️' }, school_bus: { label: 'School bus', icon: '🚌' }, muscle: { label: 'V8 muscle car', icon: '🏎️' }, supercar: { label: 'Supercar', icon: '🏎️' }, ambulance: { label: 'Ambulance', icon: '🚑' }, fireengine: { label: 'Fire engine', icon: '🚒' },
 } as const;
 type VehicleKind = keyof typeof VEHICLES;
 
@@ -25,9 +26,11 @@ const shade = (value: number, amount: number) => rgb(
   | Math.max(0, Math.min(255, (value & 255) + amount)));
 
 /** Native pixel cars face up; the scene rotates them for the authoritative facing. */
-export function vehicleTexture(scene: Phaser.Scene, vehicle: Pick<Vehicle, 'kind' | 'color'>): string {
+export function vehicleTexture(scene: Phaser.Scene, vehicle: Pick<Vehicle, 'kind' | 'color'> & Partial<Pick<Vehicle, 'health' | 'damageState' | 'dentSide'>>): string {
   const kind = vehicleKind(vehicle.kind), paint = Number.isFinite(vehicle.color) ? vehicle.color & 0xffffff : 0x43848b;
-  const key = `vehicle-art-${kind}-${paint.toString(16)}`;
+  const damage = vehicle.damageState ?? (vehicle.health !== undefined ? damageStateFor(vehicle.health) : 'pristine');
+  const dentSide = vehicle.dentSide ?? 'front';
+  const key = `vehicle-art-${kind}-${paint.toString(16)}-${damage}-${damage === 'pristine' ? 'x' : dentSide}`;
   if (scene.textures.exists(key)) return key;
   const tex = scene.textures.createCanvas(key, 32, 48)!, ctx = tex.getContext();
   const r = (x: number, y: number, w: number, h: number, fill: string) => { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); };
@@ -51,7 +54,7 @@ export function vehicleTexture(scene: Phaser.Scene, vehicle: Pick<Vehicle, 'kind
     r(x, rear, 4, 2, '#d0614f'); r(x + w - 4, rear, 4, 2, '#d0614f');
   };
   r(5, 40, 22, 5, '#15272c33');
-  if (kind === 'bus') { ctx.clearRect(0, 0, 32, 48); r(3, 2, 26, 44, color); r(5, 4, 22, 7, '#bfe8ef'); r(5, 14, 4, 18, '#bfe8ef'); r(23, 14, 4, 18, '#bfe8ef'); r(12, 14, 8, 18, dark); r(5, 36, 22, 5, '#fff0ac'); r(1, 8, 3, 10, tire); r(28, 8, 3, 10, tire); r(1, 34, 3, 10, tire); r(28, 34, 3, 10, tire); } else if (kind === 'scooter' || kind === 'motorcycle') {
+  if (kind === 'scooter' || kind === 'motorcycle') {
     ctx.clearRect(0, 0, 32, 48);
     r(13, 2, 6, 13, tire); r(13, 33, 6, 13, tire);
     r(14, 3, 2, 10, steel); r(14, 35, 2, 9, steel);
@@ -76,6 +79,13 @@ export function vehicleTexture(scene: Phaser.Scene, vehicle: Pick<Vehicle, 'kind
     r(5, 20, 22, 24, dark); r(6, 20, 20, 22, color); r(7, 21, 18, 3, light);
     r(7, 25, 18, 13, '#243737'); r(9, 27, 14, 8, '#3e4d42');
     r(7, 38, 18, 4, '#e4b44e'); r(6, 42, 5, 2, '#d0614f'); r(21, 42, 5, 2, '#d0614f');
+  } else if (kind === 'school_bus') {
+    // Bright yellow school bus: long body, window rows, black stripes.
+    wheels(1, 7, 30, 29); body(3, 0, 26, 48); windscreen(6, 7, 20, 7); lamps(5, 3, 22, 44);
+    r(3, 16, 26, 2, '#263238'); r(3, 34, 26, 2, '#263238');
+    for (let y = 19; y < 34; y += 5) { r(5, y, 4, 3, glass); r(23, y, 4, 3, glass); }
+    r(11, 20, 10, 12, light); r(13, 22, 6, 8, color);
+    r(12, 38, 8, 4, '#263238'); r(14, 39, 4, 2, '#f7d154');
   } else if (kind === 'van' || kind === 'ambulance' || kind === 'fireengine') {
     wheels(2, 8, 28, 27); body(4, 1, 24, 46); windscreen(7, 9, 18, 8); lamps(6, 4, 20, 43);
     r(7, 20, 18, 20, light); r(9, 22, 14, 16, color); r(7, 40, 18, 2, dark);
@@ -110,11 +120,44 @@ export function vehicleTexture(scene: Phaser.Scene, vehicle: Pick<Vehicle, 'kind
     windscreen(9, top + (hatch ? 27 : 31), 14, hatch ? 7 : 5);
     r(4, top + 14, 3, 3, dark); r(25, top + 14, 3, 3, dark);
     if (hatch) { r(8, top + 34, 16, 2, light); r(13, top + 33, 6, 1, '#25383b'); }
+    if (kind === 'sports') { r(13, top + 2, 6, length - 4, '#f3ead2'); r(4, top + length - 3, 24, 3, dark); r(5, top + length - 6, 3, 4, dark); r(24, top + length - 6, 3, 4, dark); }
+    if (kind === 'muscle') { r(11, top + 6, 10, 9, dark); r(13, top + 7, 6, 5, '#111'); r(7, top + 2, 18, 2, light); r(5, top + length - 5, 22, 3, steel); }
+    if (kind === 'supercar') { r(3, top + 8, 26, 3, dark); r(2, top + length - 4, 28, 4, dark); r(14, top + 2, 4, length - 6, '#263238'); r(6, top + 18, 4, 12, dark); r(22, top + 18, 4, 12, dark); }
     if (kind === 'police') {
       r(6, 22, 3, 15, '#365b8c'); r(23, 22, 3, 15, '#365b8c');
       r(9, 20, 14, 4, '#36474e'); r(9, 20, 5, 4, '#d75f53'); r(18, 20, 5, 4, '#5d94c8');
       r(13, 27, 6, 5, '#e2d6a3'); r(15, 26, 2, 7, '#d4ba68');
     }
   }
+  if (damage !== 'pristine') {
+    // Dented: crumpled bumper/side, paint scratches, ek cracked/dim headlight.
+    // Wrecked: crushed hood, shattered windshield, scorch marks (dhuaan scene me).
+    const wrecked = damage === 'wrecked';
+    const crumple = '#3a3f42', scratch = '#cfd4cd', scorch = '#1d1a17';
+    if (dentSide === 'front') {
+      r(6, 2, 9, 4, crumple); r(8, 5, 6, 3, scratch); r(6, 3, 4, 3, '#6b6f66'); // crushed front-left + dim headlight
+      if (wrecked) { r(12, 1, 12, 6, crumple); r(14, 4, 8, 3, scorch); }
+    } else if (dentSide === 'rear') {
+      r(17, 41, 9, 4, crumple); r(18, 38, 6, 3, scratch); r(21, 42, 4, 2, '#7a3a32');
+      if (wrecked) { r(8, 42, 12, 5, crumple); r(10, 43, 8, 3, scorch); }
+    } else {
+      r(4, 18, 4, 12, crumple); r(7, 21, 2, 7, scratch); r(5, 24, 3, 3, '#6b6f66');
+      if (wrecked) { r(24, 16, 4, 14, crumple); r(25, 20, 2, 8, scorch); }
+    }
+    // Paint scratches har haal me.
+    r(9, 14, 5, 1, scratch); r(18, 30, 6, 1, scratch); r(11, 34, 4, 1, scratch);
+    if (wrecked) {
+      // Shattered windshield: safed crack lines glass par.
+      r(10, 12, 1, 7, '#e8f2f2'); r(11, 14, 6, 1, '#e8f2f2'); r(16, 12, 1, 6, '#cfe0e0');
+      r(12, 16, 5, 1, '#e8f2f2'); r(20, 13, 1, 5, '#cfe0e0');
+      r(13, 6, 7, 4, scorch); r(8, 24, 4, 5, scorch);
+    }
+  }
   tex.refresh(); tex.setFilter(Phaser.Textures.FilterMode.NEAREST); return key;
+}
+
+/** Parked two-wheelers stand upright; only moving vehicles turn sideways. */
+export function vehicleAngle(kind:string,facing:string,driven:boolean):number{
+  if(!driven && (kind==='scooter'||kind==='motorcycle'||kind==='bike')) return facing==='down'?180:0;
+  return facing==='left'?-90:facing==='right'?90:facing==='down'?180:0;
 }

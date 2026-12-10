@@ -4,3 +4,14 @@
 @media(max-width:699px){.restaurant-menu{top:93px;right:10px;width:350px;max-height:calc(100dvh - 220px)}.dining-menu-header{padding:10px 12px}.dining-menu-header h2{font-size:17px}.dining-menu-content{padding:0 12px 12px}.dining-dish .btn{min-height:37px}.dining-menu-note{font-size:10px}}
 @media(max-height:620px) and (min-width:600px){.restaurant-menu{top:78px;max-height:calc(100dvh - 142px);width:345px}.dining-menu-header{padding:8px 12px}.dining-menu-header h2{font-size:16px}.dining-menu-note{margin-top:9px}}
 .dining-quantity{display:flex;align-items:center;gap:6px;flex:none}.dining-dish>.dining-quantity{flex:none;min-width:90px}.dining-quantity .btn{width:28px;height:30px;padding:0;font-size:16px;line-height:1}.dining-quantity .btn:disabled{opacity:.42;cursor:not-allowed}.dining-quantity>span{min-width:13px;text-align:center;font-weight:700;color:#ffe1a0}.dining-cart-status{padding:10px 12px;margin:12px 0 0;background:#29433e;border:1px solid #81957a;border-radius:4px}.dining-cart-status>strong{display:block;margin-bottom:6px;color:#ffe1a0}.dining-cart-line{display:flex;justify-content:space-between;gap:12px;padding:3px 0;color:#edf3df}.dining-cart-status>small{display:block;margin-top:6px;color:#c8d7bf}.dining-order-lines{display:flex;flex-wrap:wrap;gap:5px}.dining-order-line{display:flex;align-items:center;gap:5px;background:#203835;border-radius:3px;padding:3px 6px}.restaurant-menu .dining-order-line .product-icon{flex:none;width:28px;height:28px;border-radius:3px}.restaurant-menu .dining-order-line .product-sprite{width:25px;height:25px}
+.dining-select-lines{display:flex;flex-direction:column;gap:6px}
+.dining-select-line{display:flex;align-items:center;gap:8px;background:#203835;border:1px solid #81957a55;border-radius:4px;padding:6px 8px}
+.dining-select-line.selected{border-color:#f0b35e;background:#2c463a}
+.dining-select-toggle{display:flex;align-items:center;gap:8px;flex:1;min-width:0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0}
+.dining-checkbox{flex:none;width:20px;height:20px;border:2px solid #a9c4a4;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#172b30;font-weight:900;font-size:14px;line-height:1}
+.dining-select-line.selected .dining-checkbox{background:#f0b35e;border-color:#f0b35e}
+.dining-select-toggle .product-icon{flex:none;width:32px;height:32px}
+.dining-select-toggle .product-sprite{width:29px;height:29px}
+.dining-select-name{display:flex;flex-direction:column;min-width:0;font-weight:700}
+.dining-select-name small{font-weight:400;color:#c8d7bf}
+.restaurant-menu .btn:disabled{opacity:.45;cursor:not-allowed}

@@ -42,8 +42,12 @@ describe('saved town layout migration', () => {
     delete state.furniture.office;
     expect(migrateLayouts(state)).toBe(true);
     expect(state.interiorLayoutVersion).toBe(INTERIOR_LAYOUT_VERSION);
-    expect(state.furniture.playerhome).toEqual(building('playerhome')!.interior.props);
-    expect(state.furniture.playerhome.filter(p => p.kind === 'bed')).toHaveLength(7);
+    // Separate flats replace the four-bed shared rental; the old
+    // plant/table/desk/wardrobe are preserved inside Flat 101.
+    expect(state.furniture.playerhome.filter(p => p.kind === 'bed')).toHaveLength(9);
+    expect(state.furniture.playerhome.filter(p => p.kind === 'toilet')).toHaveLength(8);
+    for (const id of ['playerhome:plant1', 'playerhome:desk', 'playerhome:wardrobe'])
+      expect(state.furniture.playerhome.some(p => p.id === id), id).toBe(true);
     expect(state.furniture.playerhome.some(p => p.kind === 'wall')).toBe(true);
     expect(state.furniture.office).toEqual(building('office')!.interior.props);
   });
@@ -58,11 +62,11 @@ describe('saved town layout migration', () => {
 
     migrateLayouts(state);
     const room = state.furniture.playerhome;
-    expect(room.find(p => p.id === movedDesk.id)).toEqual(movedDesk);
-    expect(room.find(p => p.id === boughtSofa.id)).toEqual(boughtSofa);
+    // Moved/bought items survive inside the player's Flat 101.
+    expect(room.find(p => p.id === movedDesk.id)).toMatchObject({ name: movedDesk.name, rotation: 90, flatId: 'flat101' });
+    expect(room.find(p => p.id === boughtSofa.id)).toMatchObject({ name: boughtSofa.name, flatId: 'flat101' });
     expect(room.some(p => p.id === 'playerhome:fridge')).toBe(false);
     expect(room.some(p => p.id === 'playerhome:wardrobe')).toBe(false);
-    // The new default sofa would overlap the player's purchased one.
     expect(room.some(p => p.id === 'playerhome:sofa')).toBe(false);
     expect(room.filter(p => p.id === boughtSofa.id)).toHaveLength(1);
   });
@@ -143,7 +147,16 @@ describe('saved town layout migration', () => {
     delete state.interiorLayoutVersion; state.furniture.playerhome = oldRental();
     // Establish current-day rental state so this assertion isolates layout migration.
     ensureRentals(state); rentalTick(state);
+    // Likewise establish current-day Community Aid state: the fixture clock
+    // jumps to day 6, and reload legitimately backfills missed ₹400/day
+    // unemployment credits into the ledger, which is not layout migration.
+    for (const actor of Object.values(state.npcs)) if (actor.aidEnrolled) actor.lastSupportDay = Math.floor(state.minutes / 1440);
     const expectedPlayer = structuredClone(player), expectedRahulRelationship = structuredClone(state.npcs.rahul.relationships[player.id]);
+    // Loading any save also fills newer actor defaults; layout migration itself
+    // must not change money, job, memories or needs beyond these empty defaults.
+    expectedPlayer.crimeMemory = []; expectedPlayer.workplaceFinesAccounted = 0;
+    for (const relationship of Object.values(expectedPlayer.relationships)) relationship.history = [];
+    expectedRahulRelationship.history = [];
     const expectedWorld = { minutes: state.minutes, revision: state.revision, appointments: structuredClone(state.appointments), messages: structuredClone(state.messages), ledger: structuredClone(state.ledger) };
 
     const restored = new Simulation(saveRoundTrip(state)).state;
@@ -155,13 +168,16 @@ describe('saved town layout migration', () => {
   it('repairs the intermediate V3 bathroom obstruction without replacing custom furniture', () => {
     const state = createState() as VersionedState;
     state.interiorLayoutVersion = 3;
-    const wardrobe = state.furniture.home_medical.find(p => p.id === 'home_medical:wardrobe')!;
+    const wardrobe = state.furniture.home_lake.find(p => p.id === 'home_lake:flat101-wardrobe')!;
     wardrobe.x = 2; wardrobe.y = 7;
     const custom: Prop = { id: 'bought-bedside-chair', kind: 'chair', name: 'My bedside chair', x: 9, y: 13, w: 1, h: 1 };
-    state.furniture.home_medical.push(custom);
+    state.furniture.home_lake.push(custom);
     expect(migrateLayouts(state)).toBe(true);
-    expect(state.furniture.home_medical.find(p => p.id === wardrobe.id)).toMatchObject({ x: 6, y: 6 });
-    expect(state.furniture.home_medical.find(p => p.id === custom.id)).toEqual(custom);
+    // Flats conversion restores the flat wardrobe and preserves the
+    // bought chair (relocated to the lobby).
+    expect(state.furniture.home_lake.find(p => p.id === wardrobe.id)).toBeTruthy();
+    expect(state.furniture.home_lake.find(p => p.id === custom.id)?.name).toBe(custom.name);
+    expect(state.furniture.home_lake.filter(p => p.kind === 'toilet')).toHaveLength(16);
     expect(state.interiorLayoutVersion).toBe(INTERIOR_LAYOUT_VERSION);
     expect(migrateLayouts(state)).toBe(false);
   });
@@ -169,9 +185,9 @@ describe('saved town layout migration', () => {
   it('moves only obstructed saved actors to open positions during migration', () => {
     const initial = new Simulation();
     const validPlayer = initial.addPlayer('valid', 'Priya', 'female');
-    validPlayer.x = 10.25; validPlayer.y = 15;
+    validPlayer.x = 5.4; validPlayer.y = 9;
     const blockedPlayer = initial.addPlayer('blocked', 'Aviral', 'male');
-    blockedPlayer.x = 3.5; blockedPlayer.y = 3.5;
+    blockedPlayer.x = 1.9; blockedPlayer.y = 2;
     const validNpc = initial.state.npcs.rahul;
     validNpc.zone = 'office'; validNpc.x = 10.25; validNpc.y = 15;
     const blockedNpc = initial.state.npcs.neha;
@@ -180,7 +196,7 @@ describe('saved town layout migration', () => {
     delete state.interiorLayoutVersion; state.furniture.playerhome = oldRental();
     const beforePlayer = { x: validPlayer.x, y: validPlayer.y, zone: validPlayer.zone };
     const beforeNpc = { x: validNpc.x, y: validNpc.y, zone: validNpc.zone };
-    expect(isOpen('playerhome', 3.5, 3.5, building('playerhome')!.interior.props)).toBe(false);
+    expect(isOpen('playerhome', 1.9, 2, building('playerhome')!.interior.props)).toBe(false);
     expect(isOpen('hospital', 8.5, 4.5, building('hospital')!.interior.props)).toBe(false);
 
     const restored = new Simulation(saveRoundTrip(state)).state;
@@ -188,7 +204,7 @@ describe('saved town layout migration', () => {
     expect({ x: restored.npcs.rahul.x, y: restored.npcs.rahul.y, zone: restored.npcs.rahul.zone }).toEqual(beforeNpc);
     for (const actor of [restored.players.blocked, restored.npcs.neha]) {
       expect(isOpen(actor.zone, actor.x, actor.y, restored.furniture[actor.zone])).toBe(true);
-      expect([actor.x, actor.y]).not.toEqual(actor.id === 'blocked' ? [3.5, 3.5] : [8.5, 4.5]);
+      expect([actor.x, actor.y]).not.toEqual(actor.id === 'blocked' ? [1.9, 2] : [8.5, 4.5]);
     }
     // A further reload must not move the now-valid positions again.
     const again = new Simulation(saveRoundTrip(restored)).state;

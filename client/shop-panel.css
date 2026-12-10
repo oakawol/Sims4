@@ -1,0 +1,69 @@
+.game-ui .shop-panel{position:absolute;right:22px;top:84px;bottom:84px;width:min(430px,calc(100vw - 28px));z-index:65;display:flex;flex-direction:column;background:linear-gradient(165deg,rgba(18,32,38,.97),rgba(24,42,44,.97));color:#f4ead8;border:1px solid rgba(255,214,150,.28);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden;font-family:inherit;pointer-events:auto;max-height:calc(100dvh - 168px)}
+.game-ui .shop-panel[hidden]{display:none}
+.game-ui .shop-panel-header{flex:none;display:flex;justify-content:space-between;gap:12px;padding:16px 18px 12px;border-bottom:1px solid rgba(255,255,255,.1);background:radial-gradient(120% 160% at 0 0,rgba(255,180,84,.22),transparent 60%)}
+.game-ui .shop-panel-header small{letter-spacing:.14em;font-size:9px;color:#ffce8a;font-weight:700}
+.game-ui .shop-panel-header h2{margin:3px 0 2px;font-size:21px;line-height:1.15;color:#fff6e3}
+.game-ui .shop-panel-header p{margin:0;font-size:11px;color:#cfe0d4}
+.game-ui .shop-panel-close{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font-size:18px;cursor:pointer}
+.game-ui .shop-panel-content{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;padding:14px 16px 18px;font-size:13px;scrollbar-width:auto;scrollbar-color:#ffb454 rgba(255,255,255,.12);cursor:grab}
+.game-ui .shop-panel-content:active{cursor:grabbing}
+.game-ui .shop-panel-content::-webkit-scrollbar{width:10px}
+.game-ui .shop-panel-content::-webkit-scrollbar-track{background:rgba(255,255,255,.08);border-radius:8px}
+.game-ui .shop-panel-content::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#ffb454,#ff7a59);border-radius:8px;border:2px solid rgba(18,32,38,.9)}
+.game-ui .shop-panel-content::-webkit-scrollbar-thumb:hover{background:#ffce8a}
+.game-ui .shop-panel-footer{flex:none;padding:8px 16px;font-size:10px;color:#a9beb0;border-top:1px solid rgba(255,255,255,.08);text-align:center}
+.game-ui .shop-panel .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.09);color:#fff6e3;border-radius:11px;padding:8px 12px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+.game-ui .shop-panel .btn:hover:not(:disabled){background:rgba(255,255,255,.16)}
+.game-ui .shop-panel .btn:disabled{opacity:.45;cursor:not-allowed}
+.game-ui .shop-panel .btn-primary{background:linear-gradient(135deg,#ffb454,#ff7a59);border-color:transparent;color:#2a1608}
+.game-ui .shop-panel .btn-quiet,.game-ui .shop-panel .btn-light{background:transparent}
+.game-ui .shop-panel .btn-full{width:100%;margin:6px 0}
+.game-ui .shop-panel .icon-button{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff6e3;cursor:pointer}
+.game-ui .shop-panel .section-heading{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:16px 0 8px}
+.game-ui .shop-panel .section-heading h3{margin:0;font-size:14px;color:#fff6e3}
+.game-ui .shop-panel .section-heading>span{font-size:10px;color:#a9beb0}
+.game-ui .shop-panel .app-hero,.game-ui .shop-panel .app-intro{padding:16px;border-radius:15px;background:linear-gradient(135deg,rgba(255,180,84,.2),rgba(255,122,89,.12));margin-bottom:12px}
+.game-ui .shop-panel .app-hero h2,.game-ui .shop-panel .app-intro h2{margin:4px 0;font-size:20px;color:#fff6e3}
+.game-ui .shop-panel .app-hero p,.game-ui .shop-panel .app-intro p{margin:0;font-size:11px;line-height:1.55;color:#e6dcc4}
+.game-ui .shop-panel .eyebrow{letter-spacing:.13em;font-size:9px;font-weight:700;color:#ffce8a}
+.game-ui .shop-panel .muted,.game-ui .shop-panel .small-text{color:#b7c8ba;font-size:11px;line-height:1.55}
+.game-ui .shop-panel .tip-card{display:flex;gap:8px;padding:11px 12px;border-radius:12px;background:rgba(255,255,255,.06);margin:10px 0;font-size:11px;line-height:1.55}
+.game-ui .shop-panel .product-card{display:flex;align-items:center;gap:11px;padding:10px 11px;margin:7px 0;border:1px solid rgba(255,255,255,.1);border-radius:13px;background:rgba(255,255,255,.045)}
+.game-ui .shop-panel .product-card>div{flex:1;min-width:0;display:grid;gap:2px}
+.game-ui .shop-panel .product-card strong{font-size:13px;color:#fff6e3}
+.game-ui .shop-panel .product-card small{font-size:10px;color:#b7c8ba;line-height:1.45}
+.game-ui .shop-panel .product-icon{flex:none;width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:rgba(255,206,138,.16);font-size:19px}
+.game-ui .shop-panel .buy-button{flex:none;min-width:74px}
+.game-ui .shop-panel input,.game-ui .shop-panel select{width:100%;box-sizing:border-box;margin-top:4px;padding:9px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:#fff6e3;font:inherit}
+.game-ui .shop-panel label{display:block;font-size:11px;color:#cfe0d4;margin:8px 0}
+.game-ui .shop-panel .button-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.game-ui .shop-panel .bank-card{padding:16px;border-radius:15px;background:linear-gradient(135deg,#1d4d3a,#2c7a52);margin-bottom:10px}
+.game-ui .shop-panel .bank-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:8px 0}
+.game-ui .shop-panel .bank-summary span{display:grid;gap:2px;padding:10px;border-radius:11px;background:rgba(255,255,255,.06);font-size:10px;color:#b7c8ba}
+.game-ui .shop-panel .bank-summary strong{font-size:14px;color:#fff6e3}
+.game-ui .shop-panel .ledger-row{display:flex;justify-content:space-between;gap:10px;padding:8px 2px;border-bottom:1px solid rgba(255,255,255,.07);font-size:11px}
+.game-ui .shop-panel .ledger-row small{display:block;color:#a9beb0}
+.game-ui .shop-panel .place-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px;margin:6px 0;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.045);color:#fff6e3;cursor:pointer;font:inherit}
+.game-ui .shop-panel .place-row>span:nth-child(2){flex:1;display:grid;gap:2px}
+.game-ui .shop-panel .place-row small{color:#b7c8ba;font-size:10px}
+@media (max-width:700px){.game-ui .shop-panel{left:10px;right:10px;top:70px;bottom:76px;width:auto}}
+
+/* Showroom catalogue inside the in-person panel: showroom.css is scoped to
+   #phone-wrap, so without these the model cards render unstyled/huge here. */
+.game-ui .shop-panel .showroom-funds{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;margin:12px 0 8px;background:rgba(255,206,138,.1);border:1px solid rgba(255,206,138,.28);border-radius:12px}
+.game-ui .shop-panel .showroom-funds span{color:#cfe0d4;font-size:10px}
+.game-ui .shop-panel .showroom-funds strong{display:block;font-size:21px;color:#fff6e3;line-height:1.4}
+.game-ui .shop-panel .showroom-funds small{color:#b7c8ba;text-align:right;font-size:10px;line-height:1.7}
+.game-ui .shop-panel .showroom-payment-note{font-size:11px;line-height:1.55;color:#b7c8ba;margin:8px 0 14px}
+.game-ui .shop-panel .showroom-models{display:grid;gap:12px}
+.game-ui .shop-panel .showroom-group{color:#ffce8a;font-size:12px;letter-spacing:.12em;text-transform:uppercase;margin:10px 0 0}
+.game-ui .shop-panel .showroom-model{border:1px solid rgba(255,255,255,.12);border-radius:14px;overflow:hidden;background:rgba(255,255,255,.045)}
+.game-ui .shop-panel .showroom-model-art{position:relative;display:flex;justify-content:center;align-items:center;min-height:92px;background:linear-gradient(125deg,rgba(255,180,84,.16),rgba(255,122,89,.08))}
+.game-ui .shop-panel .showroom-vehicle-art{width:152px;height:93px;display:block;max-width:80%}
+.game-ui .shop-panel .showroom-model-art>span{position:absolute;top:9px;left:11px;color:#ffce8a;font-size:8px;font-weight:700;letter-spacing:.12em}
+.game-ui .shop-panel .showroom-model-copy{padding:12px 14px}
+.game-ui .shop-panel .showroom-model h3{color:#fff6e3;font-size:15px;margin:0 0 4px}
+.game-ui .shop-panel .showroom-model p{color:#b7c8ba;font-size:11px;line-height:1.5;margin:0 0 8px}
+.game-ui .shop-panel .showroom-price{display:block;color:#ffce8a;font-size:19px;font-weight:750;margin-bottom:10px}
+.game-ui .shop-panel .showroom-model-status{display:block;color:#a9beb0;font-size:10px;line-height:1.55;margin-top:8px}
+@media (max-width:700px){.game-ui .shop-panel{max-height:calc(100dvh - 146px)}}

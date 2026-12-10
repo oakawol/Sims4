@@ -71,11 +71,11 @@ describe('earned vehicle and business ownership',()=>{
       a.needs=freshNeeds();delete a.urgentNeed;
       for(let part=0;part<4;part++)s.tick(60);
     }
-    expect(a.earnedIncome).toBe(2700);
-    expect(s.state.ledger.filter(l=>l.actor===a.id&&l.reason==='Daily wages').reduce((sum,l)=>sum+l.amount,0)).toBe(2700);
+    expect(a.earnedIncome).toBe(4200); // 3 days at the raised ₹1,400/day office salary
+    expect(s.state.ledger.filter(l=>l.actor===a.id&&l.reason==='Daily wages').reduce((sum,l)=>sum+l.amount,0)).toBe(4200);
     for(let day=3;day<7;day++){s.state.minutes=day*1440+800;vehicleEconomyTick(s.state);}
     expect(s.state.vehicles.filter(v=>v.ownerId===a.id)).toHaveLength(1);
-    expect(a.cash+a.bank).toBe(2700); // initial 6500 + earned 2700 - showroom 6500
+    expect(a.cash+a.bank).toBe(4200); // initial 6500 + earned 4200 - showroom 6500
   });
   it('allows one restaurant investment only after earned capital and the progression gate',()=>{
     const s=town(),a=s.state.npcs.ananya;a.cash=RESTAURANT_PURCHASE_PRICE+5000;a.bank=0;a.earnedIncome=RESTAURANT_PURCHASE_PRICE;

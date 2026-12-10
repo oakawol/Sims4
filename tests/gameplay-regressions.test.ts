@@ -32,13 +32,15 @@ describe('gameplay audit regressions',()=>{
     sim=restore(sim);player=sim.state.players.regression;
     sim.command(player.id,{type:'property',buildingId:'playerhome'});
     expect(player.bank).toBe(35000);expect(player.cash).toBe(0);
+    // (1,5) is a clear spot inside the player's own Flat 101 (Aangan Rental
+    // Apartments); furniture may not go in a neighbour's flat or corridor.
     const furniture=structuredClone(sim.state.furniture.playerhome);
-    sim.command(player.id,{type:'furniture',action:'place',kind:'plant',x:35,y:12});
+    sim.command(player.id,{type:'furniture',action:'place',kind:'plant',x:1,y:5});
     expect(sim.state.furniture.playerhome).toEqual(furniture);expect(player.cash).toBe(0);
-    sim.command(player.id,{type:'furniture',action:'buy',kind:'plant',x:35,y:12});
+    sim.command(player.id,{type:'furniture',action:'buy',kind:'plant',x:1,y:5});
     expect(sim.state.furniture.playerhome).toEqual(furniture);
     player.cash=100;
-    expect(sim.command(player.id,{type:'furniture',action:'buy',kind:'plant',x:35,y:12})).toContain('purchased');
+    expect(sim.command(player.id,{type:'furniture',action:'buy',kind:'plant',x:1,y:5})).toContain('purchased');
     expect(player.cash).toBe(20);expect(sim.state.furniture.playerhome).toHaveLength(furniture.length+1);
   });
 

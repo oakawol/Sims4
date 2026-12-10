@@ -15,7 +15,7 @@ describe('underground gang homes',()=>{
     const surface=structuredClone(state.furniture),population=Object.keys(state.npcs).length;
     state.players.p={...structuredClone(state.npcs.rahul),id:'p',gang:'malwa',online:true};
     expect(ensureGangWorld(state)).toBe(true);
-    expect(Object.keys(state.npcs)).toHaveLength(population+12);
+    expect(Object.keys(state.npcs)).toHaveLength(population+16);
     for(const [id,props]of Object.entries(surface))expect(state.furniture[id],id).toEqual(props);
     expect(['dev','rohan','deepak','ravi'].map(id=>state.npcs[id])).toEqual(associates);
     expect(state.players.p.gangCareer).toBeUndefined();
@@ -36,12 +36,15 @@ describe('underground gang homes',()=>{
       expect(UNDERGROUND_ROOMS).toContain(room);
       expect(isOpen('town',gang.entrance.x,gang.entrance.y)).toBe(true);
       expect(findPath('town',building('garage')!.door,gang.entrance).length).toBeGreaterThan(0);
-      expect(room.door).toEqual(gang.entrance);expect(crew).toHaveLength(6);
-      expect(new Set(crew.map(actor=>assignedBed(actor,props,crew)?.id)).size).toBe(6);
+      expect(room.door).toEqual(gang.entrance);expect(crew).toHaveLength(8);
+      // Intentional 8/8 design: leader + 4 lab = 5 makers, 3 runners sell.
+      expect(crew.filter(actor=>actor.gangResident?.duty==='runner')).toHaveLength(3);
+      expect(crew.filter(actor=>actor.gangResident?.duty!=='runner')).toHaveLength(5);
+      expect(new Set(crew.map(actor=>assignedBed(actor,props,crew)?.id)).size).toBe(8);
       for(const actor of crew){
         const bed=assignedBed(actor,props,crew)!;
         expect(findPath(room.id,room.interior.spawn,bedFoot(bed),props).length,bed.id).toBeGreaterThan(0);
-        expect(actor.salary).toBe(900);expect(actor.home).toBe(room.id);expect(actor.shift).toEqual([1200,1800]);
+        expect(actor.salary).toBe(1400);expect(actor.home).toBe(room.id);expect(actor.shift).toEqual([1200,1800]);
       }
       for(const kind of ['workbench','counter','stove','fridge','sink','toilet','shower']){
         const prop=props.find(prop=>prop.kind===kind)!;
@@ -110,7 +113,7 @@ describe('underground gang homes',()=>{
       expect(bed,actor.id).toBeDefined();
       return [actor.id,bed!.id];
     }));
-    expect(new Set(beds.values()).size).toBe(12);
+    expect(new Set(beds.values()).size).toBe(16);
     sim=new Simulation(structuredClone(sim.state));sim.tick(3);
     for(const [id,bedId]of beds){
       const actor=sim.state.npcs[id];expect(actor.activity,id).toBe('Sleeping');

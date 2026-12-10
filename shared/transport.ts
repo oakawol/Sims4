@@ -1,4 +1,4 @@
-import type { Vehicle, WorldState } from './types';
+import type { Actor, Vehicle, WorldState } from './types';
 import { building, TOWN } from './world';
 import { entranceConnection } from './streets';
 import { chooseParkingSpot, type ParkingSpot } from './parking';
@@ -58,5 +58,18 @@ export function ensureCommuterVehicles(state:WorldState):void {
 }
 
 export function isMealJourney(activity:string):boolean {
-  return /Buying food|Buying groceries|Cooking|breakfast|lunch|dinner|meal/i.test(activity);
+  // Waiter service legs are meal journeys too: with only two lunch
+  // waiters, walking every serving/order-taking trip at half speed made
+  // seated diners wait over an hour and miss returning to work.
+  return /Buying food|Buying groceries|Cooking|breakfast|lunch|dinner|meal|Serving .* at the table|Taking a table food order/i.test(activity);
+}
+
+/** How a resident travels: own vehicle first, then taxi if they can pay,
+ * otherwise walk. (The city bus was retired by town order.) */
+export type CommuteMode = 'walk' | 'taxi' | 'own-vehicle';
+export function commuteChoice(state: WorldState, actor: Actor, _destination?: unknown, distance = 0): CommuteMode {
+  if (state.vehicles.some(v => v.zone === 'town' && v.fuel > 0 && v.health >= 5 && !v.driver && ((v.ownerId === actor.id && !v.companyId) || v.assignedTo === actor.id))) return 'own-vehicle';
+  const wx = (state.townLife as any)?.weather?.kind; const threshold = wx === 'rain' ? 8 : wx === 'fog' || wx === 'heat' ? 12 : 18;
+  if (distance > threshold && actor.cash + actor.bank >= 60) return 'taxi';
+  return 'walk';
 }

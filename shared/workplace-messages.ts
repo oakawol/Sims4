@@ -21,6 +21,7 @@ const CREWS: Record<Role, string[]> = {
   paramedic: ['imran', 'neha', 'farah', 'pooja', 'harish', 'simran'],
   firefighter: ['suresh', 'meena', 'vinod', 'geeta'],
   bartender: [],
+  teacher: ['teacher_school_1','teacher_school_2','teacher_college_1','teacher_college_2'],
 };
 const ADVICE: Record<Role, [string, string]> = {
   coder: ['Pick up a development ticket at an office laptop, or your own home laptop on at most two days per week. Stand beside the desk and start through WorkPlace or press E. Workplace shows your weekly home-day allowance; email confirms and verifies laptop work.', 'Finish the ticket before leaving your desk; starting one alone does not count as completed work. Home and office work share the same six paid tasks per day. Your two home days reset on Monday.'],
@@ -31,6 +32,7 @@ const ADVICE: Record<Role, [string, string]> = {
   police: ['Report to a desk at Rajwada Police Station to start your work. Dispatch can send you out when an incident needs attention.', 'Check the incident marker before heading out, and finish the assigned patrol or response before taking another job.'],
   paramedic: ['Start at a medical station in the hospital. If a resident needs help, follow the response waypoint to them.', 'Keep your response waypoint in view. Finish the treatment or assigned medical task so the shift records it.'],
   firefighter: ['Report to a workbench at Nagar Fire Station for equipment checks and response assignments.', 'If dispatch assigns a fire, follow its marker and finish the response. Otherwise, equipment checks at the station still count as work.'],
+  teacher: ['Report to the classroom podium at Indore Public School or Holkar College for the 08:30–14:30 shift, Monday to Saturday. Lecture, take attendance and check notebooks from the podium.', 'Students arrive by school bus before 08:30 and leave at 14:30. Finish each lecture task at the podium before stepping away.'],
   bartender: ['Report to the Sarafa Social counter for your Monday–Friday evening shift. Wear your bartender waistcoat and stay beside the counter while preparing each order.', 'Keep the bar staffed, serve drinks responsibly, and complete your tasks before leaving. Our shift runs from 16:00 to midnight.'],
 };
 

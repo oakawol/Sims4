@@ -12,16 +12,17 @@ export function gangExportTarget(gang:string,day:number,stock:number,aiSuggestio
  return Math.max(10,Math.min(15,base));}
 export function productionTarget(gang:string,day:number,stock:number,aiSuggestion?:number){return Math.max(0,gangSalesTarget(gang,day)+gangExportTarget(gang,day,stock,aiSuggestion)-stock);}
 export interface GangFactionFunds{budget:number;stock:number;ingredients?:number;lastEconomyDay?:number;lastSales?:number;lastExport?:number;lastRevenue?:number;lastWages?:number;productionTarget?:number;marketLog?:string}
-export function settleGangDay(gang:string,faction:GangFactionFunds,members:any[],buyers:any[],day:number,pay:(a:any,amt:number,reason:string)=>void,aiSuggestion?:number){
+export function settleGangDay(gang:string,faction:GangFactionFunds,members:any[],buyers:any[],day:number,pay:(a:any,amt:number,reason:string)=>void,aiSuggestion?:number,opts?:{exportHandled?:boolean}){
  if(faction.lastEconomyDay===day)return undefined;faction.lastEconomyDay=day;
  faction.ingredients??=60;
  const target=productionTarget(gang,day,faction.stock,aiSuggestion);faction.productionTarget=target;
- faction.marketLog=day%2===0?"AI market review day "+day+": export "+gangExportTarget(gang,day,faction.stock,aiSuggestion)+", make "+target:faction.marketLog;
+ if(day%2===0)faction.marketLog=(aiSuggestion!==undefined?"Kilo Auto":"Fallback")+" market review day "+day+": export "+gangExportTarget(gang,day,faction.stock,aiSuggestion)+", make "+target;
  if(faction.ingredients<target){const buy=Math.min(target-faction.ingredients,Math.floor(faction.budget/GANG_INGREDIENT_COST));if(buy>0){faction.budget-=buy*GANG_INGREDIENT_COST;faction.ingredients+=buy;}}
  const produced=Math.min(GANG_PRODUCERS*6,target,faction.ingredients);faction.ingredients-=produced;faction.stock+=produced;
  const localTarget=gangSalesTarget(gang,day);const sold=Math.min(localTarget,faction.stock,buyers.length);let revenue=0;
  for(let i=0;i<sold;i++){pay(buyers[i],-GANG_PACKAGE_PRICE,"Parcel purchase");faction.budget+=GANG_PACKAGE_PRICE;faction.stock--;revenue+=GANG_PACKAGE_PRICE;}
- const exportSold=Math.min(gangExportTarget(gang,day,faction.stock,aiSuggestion),faction.stock);faction.stock-=exportSold;faction.budget+=exportSold*GANG_PACKAGE_PRICE;revenue+=exportSold*GANG_PACKAGE_PRICE;
+ // Export ab dikhai dene wala outsider kharidta hai (night-events); dawn par dobara nahi bikta.
+ const exportSold=opts?.exportHandled?0:Math.min(gangExportTarget(gang,day,faction.stock,aiSuggestion),faction.stock);faction.stock-=exportSold;faction.budget+=exportSold*GANG_PACKAGE_PRICE;revenue+=exportSold*GANG_PACKAGE_PRICE;
  let wages=0;for(const m of members){if(faction.budget>=GANG_DAILY_WAGE){faction.budget-=GANG_DAILY_WAGE;pay(m,GANG_DAILY_WAGE,"Gang wages");wages+=GANG_DAILY_WAGE;}}
  faction.lastSales=sold;faction.lastExport=exportSold;faction.lastRevenue=revenue;faction.lastWages=wages;
  return {produced,sold,exportSold,revenue,wages,budget:faction.budget,stock:faction.stock,productionTarget:target};}

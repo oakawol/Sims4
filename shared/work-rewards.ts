@@ -21,6 +21,7 @@ const TITLES: Record<Role,readonly string[]> = {
   paramedic:['Paramedic','Senior paramedic','Medical team lead','Emergency services supervisor'],
   firefighter:['Firefighter','Senior firefighter','Fire crew leader','Station officer'],
   bartender:['Bartender','Senior bartender','Bar shift lead','Bar manager'],
+  teacher:['Teacher','Senior teacher','Head of department','Principal'],
 };
 const round = (n:number) => Math.round(n*100)/100;
 /** Cumulative rounding preserves the contracted daily total across six receipts. */
@@ -38,7 +39,7 @@ export function workPerformance(input:{length:number;scheduledMinutes:number;att
 }
 export function careerTitle(role:Role,level=0):string { return TITLES[role][Math.max(0,Math.min(3,level))]; }
 export function careerDailyPay(role:Role,level=0):number { return Math.floor(Math.floor(CAREERS[role].salary)*(1+.12*Math.max(0,Math.min(3,level)))); }
-export function contractShiftLength(e:EmploymentState):number { const start=CAREERS[e.role].shift[0];return Math.min(1440,start+(e.role==='bartender'?480:600)+(e.role==='bartender'?0:e.extraShift))-start; }
+export function contractShiftLength(e:EmploymentState):number { const start=CAREERS[e.role].shift[0];const base=e.role==='teacher'?360:e.role==='bartender'?480:600;return Math.min(1440,start+base+(e.role==='bartender'||e.role==='teacher'?0:e.extraShift))-start; }
 export function newEmploymentRewards(day:number):EmploymentRewards {
   return {level:0,points:0,qualifyingShifts:0,perfectShifts:0,managerPoints:0,
     day:{day,uniformTasks:0,uniformBonus:0,uniformMinutes:0,failedTasks:0},

@@ -1,6 +1,7 @@
 import type { Actor, WorldState } from './types';
 import { building } from './world';
 import { propDistance } from './work';
+import { flatForActor } from './flats';
 
 export const REMOTE_WORK_DAYS_PER_WEEK = 2;
 export const REMOTE_WORK_POLICY = 'Software developers may work from their own home laptop on at most two distinct days per calendar week (Monday–Sunday). Start a normal paid task beside that laptop during your scheduled shift to use a home day. Starting a home day uses the allowance even if a task is cancelled. Completing the first home task verifies the day by email. The allowance resets on Monday; office and home tasks share the same six-task daily limit, pay, attendance and uniform requirements.';
@@ -39,5 +40,12 @@ export function atRemoteWorkstation(actor: Actor, state: WorldState, at=state.mi
   if (!isRemoteWorkDay(actor,at) || actor.zone!==actor.home || actor.vehicle) return false;
   if (/Sleeping|Relaxing|Eating|Cooking|Showering|Drinking|Sitting at table|Waiting.*meal|Talking|emote:/i.test(actor.activity)) return false;
   const props = state.furniture[actor.home] || building(actor.home)?.interior.props || [];
-  return props.some(prop=>['desk','computer','laptop'].includes(prop.kind) && propDistance(actor,prop)<=2.5);
+  // Apartment homes are whole blocks with a desk in every flat: only the
+  // resident's own flat laptop counts, never a neighbour's across the
+  // corridor (mirrors workplaceStatus/homeDesk). Standing in flat 105
+  // beside its desk used to credit flat 101's owner with attendance.
+  const ownFlat = flatForActor(actor, props, [...Object.values(state.npcs), ...Object.values(state.players)]);
+  return props.some(prop=>['desk','computer','laptop'].includes(prop.kind)
+    && (!ownFlat || !prop.flatId || prop.flatId === ownFlat.id)
+    && propDistance(actor,prop)<=2.5);
 }

@@ -54,7 +54,7 @@ test('finding an underground recruiter marks their public meeting point and foll
 
   await page.getByRole('button', { name: 'Open phone', exact: true }).click();
   await page.getByRole('button', { name: 'Phone home', exact: true }).click();
-  await page.getByRole('button', { name: 'Town map', exact: true }).click();
+  await page.getByRole('button', { name: 'Indore Maps', exact: true }).click();
   const marker = page.locator('[data-map-waypoint]');
   await expect(marker).toHaveAttribute('cx', String(entrance.x));
   await expect(marker).toHaveAttribute('cy', String(entrance.y));
@@ -98,7 +98,7 @@ test('an unavailable private resident never confirms a mark or replaces an exist
   expect(await page.evaluate(() => (window as any).__INDORE__.game.scene.getScene('town').waypoint)).toEqual(previous);
   expect(town.player.discoveredGangs).toEqual([]);
   await page.getByRole('button', { name: 'Back to phone home', exact: true }).click();
-  await page.getByRole('button', { name: 'Town map', exact: true }).click();
+  await page.getByRole('button', { name: 'Indore Maps', exact: true }).click();
   await expect(page.locator('[data-map-waypoint]')).toHaveAttribute('cx', String(previous.x));
   await expect(page.locator('[data-map-waypoint]')).toHaveAttribute('cy', String(previous.y));
   await expect(page.locator('[data-map-destination]')).toContainText('Aangan Rental Apartments');

@@ -21,7 +21,7 @@ describe('workplace interactions and sprinting',()=>{
   const stations=plan.state.furniture[job.buildingId].filter(prop=>isWorkstation(plan.state.players.p,prop,job.buildingId));
   expect(stations.length).toBeGreaterThan(0);
   for(const station of stations){
-   const s=sim();s.state.minutes=800;hire(s,role);const p=s.state.players.p;
+   const s=sim();s.state.minutes=Math.max(800,job.shift[0]+20);hire(s,role);const p=s.state.players.p;
    const point=workstationApproach(s.state,p,station,job.buildingId);expect(point,station.id).toBeTruthy();
    expect(isOpen(job.buildingId,point!.x,point!.y,s.state.furniture[job.buildingId])).toBe(true);
    Object.assign(p,{zone:job.buildingId,...point});const cash=p.cash;

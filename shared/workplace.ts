@@ -4,12 +4,13 @@ import { onShift, propDistance } from './work';
 import { findPath, isOpen } from './pathfinding';
 import { deliveryVehicleProblem } from './vehicle-economy';
 import { remoteWorkStatus } from './remote-work';
+import { flatForActor, isApartmentBuilding } from './flats';
 
 const STATIONS: Record<Role, readonly string[]> = {
   coder: ['desk'], barista: ['counter','espresso','stove'], shop: ['counter','shelf','workbench'],
   courier: ['desk','counter','workbench'], mechanic: ['workbench','vehicle'],
   police: ['desk','counter'], paramedic: ['medical','counter'], firefighter: ['workbench','vehicle'],
-  bartender: ['counter','espresso'],
+  bartender: ['counter','espresso'], teacher: ['counter','desk'],
 };
 export interface WorkplaceStatus {
   ready: boolean; reason: string; label: string;
@@ -21,6 +22,7 @@ export function isWorkstation(actor: Actor, prop: Prop, zone = actor.zone): bool
   if (!actor.role || !CAREERS[actor.role]) return false;
   if (actor.role === 'coder' && zone === actor.home) return ['desk','computer','laptop'].includes(prop.kind);
   if (actor.role === 'courier' && actor.delivery) return zone === actor.delivery && prop.kind === 'counter';
+  if (actor.role === 'teacher') return ['school','college'].includes(zone) && /podium/i.test(prop.name);
   return zone === CAREERS[actor.role].buildingId && STATIONS[actor.role].includes(prop.kind);
 }
 /** Choose an open edge of a station that can actually be reached from the current room or entrance. */
@@ -32,8 +34,15 @@ export function workstationApproach(state: WorldState, actor: Actor, prop: Prop,
     points.push({x:prop.x+w*fraction,y:prop.y+h+.8},{x:prop.x+w*fraction,y:prop.y-.8},
       {x:prop.x-.8,y:prop.y+h*fraction},{x:prop.x+w+.8,y:prop.y+h*fraction});
   }
-  return points.filter(p=>isOpen(zone,p.x,p.y,props)).sort((a,b)=>Math.hypot(a.x-from.x,a.y-from.y)-Math.hypot(b.x-from.x,b.y-from.y))
-    .find(p=>findPath(zone,from,p,props).length>0);
+  const open=points.filter(p=>isOpen(zone,p.x,p.y,props));
+  const reachable=(origin:Point)=>[...open].sort((a,b)=>Math.hypot(a.x-origin.x,a.y-origin.y)-Math.hypot(b.x-origin.x,b.y-origin.y))
+    .find(p=>findPath(zone,origin,p,props).length>0);
+  // An actor whose zone was set before their coordinates were moved into
+  // the room (stale coords from the previous zone, an old save, a teleport)
+  // can path to nothing from where they nominally stand. The approach edge
+  // only has to be reachable from the room entrance, so retry from spawn
+  // instead of reporting that the workstation has no usable side.
+  return reachable(from)??(from===room.interior.spawn?undefined:reachable(room.interior.spawn));
 }
 export function workplaceStatus(actor: Actor, state: WorldState): WorkplaceStatus {
   const job = actor.role && CAREERS[actor.role];
@@ -41,9 +50,11 @@ export function workplaceStatus(actor: Actor, state: WorldState): WorkplaceStatu
   const remote = remoteWorkStatus(actor,state.minutes);
   const atHome = actor.role==='coder' && actor.zone===actor.home;
   const homeWork = atHome && (remote.today || remote.remaining>0);
-  const destination = homeWork ? actor.home : actor.role === 'courier' && actor.delivery ? actor.delivery : job.buildingId;
+  const destination = homeWork ? actor.home : actor.role === 'courier' && actor.delivery ? actor.delivery : actor.role === 'teacher' && ['school','college'].includes(actor.zone) ? actor.zone : job.buildingId;
   const props = state.furniture[destination] || building(destination)?.interior.props || [];
-  const station = props.filter(p=>isWorkstation(actor,p,destination))
+  const ownFlat = isApartmentBuilding(destination) && actor.home === destination
+    ? flatForActor(actor, props, [...Object.values(state.npcs), ...Object.values(state.players)]) : undefined;
+  const station = props.filter(p=>isWorkstation(actor,p,destination) && (!ownFlat || !p.flatId || p.flatId === ownFlat.id))
     .sort((a,b)=>propDistance(actor,a)-propDistance(actor,b))[0];
   const action = actor.role === 'courier' ? actor.delivery ? 'handoff' : 'collect' : 'task';
   const label = homeWork ? remote.today ? 'Do home work task' : 'Start work from home' : action === 'collect' ? 'Collect parcel' : action === 'handoff' ? 'Hand over parcel' : 'Do work task';
@@ -66,7 +77,7 @@ export function workplaceStatus(actor: Actor, state: WorldState): WorkplaceStatu
     if (!station || propDistance(actor,station)>2.5) return blocked('Hand the parcel over at the shop counter.');
     return { ...result,ready:true,reason:`Hand over your parcel at ${station.name}. Stay here until it is accepted.` };
   }
-  if (actor.zone!==job.buildingId && !homeWork) {
+  if (actor.zone!==destination && !homeWork) {
     if (actor.zone!=='town' || !['police','paramedic','firefighter'].includes(actor.role!)) return blocked(`Clock in at ${building(job.buildingId)?.name||job.buildingId}.`);
     result.action='field'; result.station=undefined;
     if (actor.role==='paramedic') {

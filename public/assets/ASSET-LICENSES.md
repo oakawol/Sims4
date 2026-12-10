@@ -11,7 +11,7 @@ The present build is a private, **non-commercial game prototype**. The LimeZu FR
 | Tiny Dungeon | [Kenney](https://kenney.nl/assets/tiny-dungeon) | CC0 | Pots, storage and small interior decorations |
 | Modern Interiors FREE v2.2 | [LimeZu](https://limezu.itch.io/moderninteriors) | **Non-commercial use and editing only** | Animated adult character bases, detailed furniture, room materials |
 | Original Indore Life supplements | This project | Project-original | Indore-specific signs, functional props, animals and missing animation details |
-| MetroCity Free Top Down Character Pack + Update 2.0 | [JIK-A-4](https://jik-a-4.itch.io/metrocity-free-topdown-character-pack) | CC0 1.0 Universal | Animated town residents: police, firefighters, office workers, medical staff, service workers and civilians |
+| MetroCity Free Top Down Character Pack + Update 2.0 | [JIK-A-4](https://jik-a-4.itch.io/metrocity-free-topdown-character-pack) | CC0 1.0 Universal | Animated town residents: police, firefighters, office workers, medical staff, service workers, civilians and the mandir pujari (saffron kurta/dhoti/tilak details drawn by the project on the CC0 sheet) |
 
 Original author license files remain inside each pack directory. LimeZu's exact FREE license is also copied to `additional/curated/LIMEZU-LICENSE.txt`.
 

@@ -40,7 +40,7 @@ describe('player seated restaurant service',()=>{
     expect(h.state.dineInOrders).toHaveLength(1);
     h.tick(5);
     expect(h.state.dineInOrders![0]).toMatchObject({status:'choosing',item:'',price:0});
-    expect(h.player.cash).toBe(500);expect(h.goals.size).toBe(0);
+    expect(h.player.cash).toBe(500);expect(h.goals.has(h.player.id)).toBe(false); // idle staff may hold station goals
     const other={...structuredClone(h.player),id:'other'};h.state.players.other=other;
     expect(h.service.seatPlayer(other,h.chair.id)).toContain('occupied');
   });
@@ -91,6 +91,17 @@ describe('player seated restaurant service',()=>{
     h.service.leaveTable(h.player);h.tick();
     expect(h.state.stock.cafe.pasta).toBe(stock);expect(h.state.dineInOrders![0].status).toBe('cancelled');
   });
+  it('reverses a paid but unserved dine-in meal exactly once, without double credit',()=>{
+    const h=fixture(),stock=h.state.stock.cafe.pasta;
+    h.service.seatPlayer(h.player,h.chair.id);h.service.orderAtTable(h.player,'pasta');h.tick();h.bringStaff();h.tick();
+    const order=h.state.dineInOrders![0],cash=h.player.cash;
+    order.paidAt=h.state.minutes;h.player.cash-=order.price;
+    h.service.leaveTable(h.player);h.tick();h.service.leaveTable(h.player);h.tick();
+    expect(order.status).toBe('cancelled');expect(order.refundedAt).toBeDefined();
+    expect(h.player.cash).toBe(cash);expect(h.state.stock.cafe.pasta).toBe(stock);
+    expect(h.state.ledger.filter(l=>l.actor===h.player.id&&l.reason==='Restaurant meal refund')).toHaveLength(1);
+  });
+
   it('releases a disconnected player seat without sending the player to an NPC routine',()=>{
     const h=fixture();h.service.seatPlayer(h.player,h.chair.id);
     h.player.online=false;h.tick();
@@ -299,4 +310,40 @@ describe('player seated restaurant service',()=>{
     expect(restored.state.ledger.filter(entry=>entry.actor===guest.id&&entry.reason==='Meal at Aangan Family Restaurant')).toHaveLength(1);
   });
 
+
+  it('eats only the selected served items and keeps the rest on the table/inventory',()=>{
+    const h=fixture();h.service.seatPlayer(h.player,h.chair.id);
+    h.service.orderAtTable(h.player,[{item:'poha',quantity:2},{item:'water',quantity:2}]);h.serve();
+    const order=h.state.dineInOrders![0];
+    expect(order.status).toBe('served');
+    expect(h.player.inventory).toMatchObject({poha:2,water:2});
+    // Invalid selections change nothing.
+    for(const bad of [[],[{item:'poha',quantity:3}],[{item:'pizza',quantity:1}],[{item:'poha',quantity:0}],[{item:'poha',quantity:1.5}]]){
+      expect(h.service.eatAtTable(h.player,bad)).toMatch(/Select|not on your table/);
+      expect(h.player.inventory).toMatchObject({poha:2,water:2});expect(order.status).toBe('served');
+    }
+    // Eat 1 poha only: needs rise for poha, water stays untouched.
+    const hunger=h.player.needs.hunger,water=h.player.needs.water;
+    expect(h.service.eatAtTable(h.player,[{item:'poha',quantity:1}])).toContain('Still on your table');
+    expect(h.player.inventory).toMatchObject({poha:1,water:2});
+    expect(h.player.needs.hunger).toBeGreaterThan(hunger);expect(h.player.needs.water).toBe(water);
+    expect(order.status).toBe('served');expect(order.eatenAt).toBeUndefined();
+    expect(order.eatenItems).toEqual([{item:'poha',quantity:1}]);
+    // Duplicate lines combine; eating the rest completes the order.
+    expect(h.service.eatAtTable(h.player,[{item:'poha',quantity:1},{item:'water',quantity:1},{item:'water',quantity:1}])).toBe('Eaten');
+    expect(order.status).toBe('completed');expect(order.eatenAt).toBeDefined();
+    expect(h.player.inventory).toMatchObject({poha:0,water:0});
+  });
+
+  it('selected eat via command leaves unselected portions for later, entire eat finishes',()=>{
+    const h=fixture();h.service.seatPlayer(h.player,h.chair.id);
+    h.service.orderAtTable(h.player,[{item:'poha',quantity:1},{item:'water',quantity:1}]);h.serve();
+    const simulation=new Simulation(structuredClone(h.state)),p=simulation.state.players[h.player.id];
+    const order=simulation.state.dineInOrders!.find(entry=>entry.customerId===p.id&&entry.status==='served')!;
+    expect(simulation.command(p.id,{type:'restaurantEat',items:[{item:'water',quantity:1}]})).toContain('Still on your table');
+    expect(p.inventory).toMatchObject({poha:1,water:0});expect(order.status).toBe('served');
+    // Leave keeps the unselected paid portion in Inventory.
+    expect(simulation.command(p.id,{type:'restaurantLeave'})).toContain('Inventory');
+    expect(p.inventory).toMatchObject({poha:1,water:0});
+  });
 });

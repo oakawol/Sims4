@@ -13,9 +13,9 @@ it('gives every resident five short workdays, keeps staffed venues and services,
   const state=createState();ensureGangWorld(state);applyNpcRosters(state);
   const residents=Object.values(state.npcs);
   // This fixture covers the base roster; Simulation also installs the life expansion.
-  expect(residents).toHaveLength(NPC_POPULATION_COUNT);expect(Object.keys(new Simulation().state.npcs)).toHaveLength(NPC_POPULATION_COUNT);
+  expect(residents).toHaveLength(NPC_POPULATION_COUNT-52);expect(Object.keys(new Simulation().state.npcs)).toHaveLength(NPC_POPULATION_COUNT); // life expansion + unemployed share adds 52 in Simulation
   const counts:Record<string,number>={};
-  const assignments=new Set<string>();
+  const assignments=new Map<string,string>();
   for(const actor of residents) {
     counts[actor.workplace]=(counts[actor.workplace]||0)+1;
     const roster=actor.npcRoster!;
@@ -29,7 +29,7 @@ it('gives every resident five short workdays, keeps staffed venues and services,
     for(let i=1;i<starts.length;i++)expect(starts[i]-starts[i-1]-480,actor.id).toBeGreaterThanOrEqual(660);
     const room=building(actor.home)!,props=state.furniture[actor.home],bed=assignedBed(actor,props,residents)!;
     expect(bed,actor.id).toBeDefined();expect(canUseBed(actor,bed)).toBe(true);
-    expect(assignments.has(bed.id),actor.id).toBe(false);assignments.add(bed.id);
+    const prior=assignments.get(bed.id);expect(!prior||actor.relationships?.[prior]?.status==='married',actor.id).toBe(true);assignments.set(bed.id,actor.id); // couples share
     const foot=bedFoot(bed);expect(isOpen(actor.home,foot.x,foot.y,props),bed.id).toBe(true);
     expect(findPath(actor.home,room.interior.spawn,foot,props).length,bed.id).toBeGreaterThan(0);
     for(let day=0;day<7;day++) {
@@ -65,40 +65,55 @@ it('gives every resident five short workdays, keeps staffed venues and services,
   const player=structuredClone(legacy.npcs.rahul);Object.assign(player,{id:'legacy-player',home:'playerhome',zone:'playerhome',sleepBedId:'playerhome:bed2',online:true,cash:1234});
   legacy.players[player.id]=player;
   const partner=legacy.npcs.ananya;Object.assign(partner,{home:'playerhome',sleepBedId:'playerhome:bed3'});
-  legacy.furniture.playerhome.push({id:'saved-decoration',kind:'plant',name:'My old plant',x:20,y:8});
+  // A genuine pre-flats (V14) save: one shared room whose bed2/bed3 the
+  // player and partner already occupy. Layout migration must remap those
+  // legacy sleepBedIds to beds in their own flats, not keep pointing at
+  // shared-room beds that no longer exist.
+  legacy.furniture.playerhome=[
+    {id:'playerhome:bed1',kind:'bed',name:'Your bed',x:3,y:3,w:2,h:3},
+    {id:'playerhome:bed2',kind:'bed',name:'Household bed',x:6,y:3,w:2,h:3},
+    {id:'playerhome:bed3',kind:'bed',name:'Household bed',x:9,y:3,w:2,h:3},
+    {id:'playerhome:bed4',kind:'bed',name:'Household bed',x:12,y:3,w:2,h:3},
+    {id:'saved-decoration',kind:'plant',name:'My old plant',x:20,y:8},
+  ];
   legacy.populationVersion=0;
+  (legacy as typeof legacy&{interiorLayoutVersion?:number}).interiorLayoutVersion=14;
   migrateResidents(legacy);migrateLayouts(legacy);applyNpcRosters(legacy);
-  expect(Object.keys(legacy.npcs)).toHaveLength(NPC_POPULATION_COUNT);
-  expect(player).toMatchObject({sleepBedId:'playerhome:bed2',cash:1234});
-  expect(partner.sleepBedId).toBe('playerhome:bed3');
-  expect(legacy.npcs.aangan_grocer.sleepBedId).toBe('playerhome:roommate-bed1');
-  expect(legacy.npcs.aangan_server.sleepBedId).toBe('playerhome:roommate-bed2');
-  expect(legacy.npcs.aangan_taxi.sleepBedId).toBe('playerhome:bed4');
-  expect(canUseBed(player,legacy.furniture.playerhome.find(prop=>prop.id==='playerhome:bed3')!)).toBe(false);
+  expect(Object.keys(legacy.npcs)).toHaveLength(NPC_POPULATION_COUNT-52);
+  expect(player).toMatchObject({sleepBedId:'playerhome:flat101-bed1',cash:1234});
+  expect(partner.sleepBedId).toBe('playerhome:flat108-bed1'); // spare flat, not the player's
+  expect(legacy.npcs.aangan_grocer.sleepBedId).toBe('playerhome:flat105-bed1');
+  expect(legacy.npcs.aangan_server.sleepBedId).toBe('playerhome:flat106-bed1');
+  expect(legacy.npcs.aangan_taxi.sleepBedId).toBe('playerhome:flat107-bed1');
+  expect(legacy.furniture.playerhome.some(prop=>prop.id==='playerhome:bed2')).toBe(false);
+  expect(canUseBed(player,legacy.furniture.playerhome.find(prop=>prop.id==='playerhome:flat105-bed1')!)).toBe(false);
   expect(legacy.furniture.playerhome.some(prop=>prop.id==='saved-decoration')).toBe(true);
   const before=JSON.stringify(legacy);
   migrateResidents(legacy);migrateLayouts(legacy);applyNpcRosters(legacy);
   expect(JSON.stringify(legacy)).toBe(before);
 
-  // Furniture editing must preserve a roommate's only eligible bed, even with spare guest beds.
+  // Furniture editing must preserve every household member's only eligible
+  // bed: the player's own flat bed cannot be sold (spare/player flats do
+  // not count), and a neighbour's flat bed is private.
   let household=new Simulation();
   const owner=household.addPlayer('co-op1','First resident','female');
-  const roommateBed=household.state.furniture.playerhome.find(prop=>prop.id==='playerhome:bed2')!;
-  expect(household.command(owner.id,{type:'furniture',action:'move',propId:roommateBed.id,x:6,y:3})).toBe('bed moved.');
-  expect(household.state.furniture.playerhome.find(prop=>prop.id===roommateBed.id)).toMatchObject({x:6,y:3,bedReservedFor:'aangan_grocer'});
+  const ownBed=household.state.furniture.playerhome.find(prop=>prop.id==='playerhome:flat101-bed1')!;
+  expect(owner.sleepBedId).toBe(ownBed.id);
+  expect(household.command(owner.id,{type:'furniture',action:'move',propId:ownBed.id,x:1,y:3})).toBe('bed moved.');
+  expect(household.state.furniture.playerhome.find(prop=>prop.id===ownBed.id)).toMatchObject({x:1,y:3,bedReservedFor:'players',flatId:'flat101'});
   const furniture=structuredClone(household.state.furniture.playerhome),cash=owner.cash;
-  expect(household.command(owner.id,{type:'furniture',action:'remove',propId:roommateBed.id})).toContain('available bed for every household member');
+  expect(household.command(owner.id,{type:'furniture',action:'remove',propId:ownBed.id})).toContain('available bed for every household member');
+  expect(household.command(owner.id,{type:'furniture',action:'remove',propId:'playerhome:flat105-bed1'})).toContain("another household's private flat");
   expect(household.state.furniture.playerhome).toEqual(furniture);expect(owner.cash).toBe(cash);
-  const guestBed=household.state.furniture.playerhome.find(prop=>prop.id==='playerhome:guest-bed1')!;
-  expect(household.command(owner.id,{type:'furniture',action:'move',propId:guestBed.id,x:guestBed.x,y:guestBed.y})).toBe('bed moved.');
-  expect(household.command(owner.id,{type:'furniture',action:'buy',kind:'plant',x:35,y:12})).toContain('purchased');
-  expect(household.state.furniture.playerhome.some(prop=>prop.kind==='plant'&&prop.x===35&&prop.y===12)).toBe(true);
+  expect(household.command(owner.id,{type:'furniture',action:'move',propId:ownBed.id,x:1,y:3})).toBe('bed moved.');
+  expect(household.command(owner.id,{type:'furniture',action:'buy',kind:'plant',x:4,y:6})).toContain('purchased');
+  expect(household.state.furniture.playerhome.some(prop=>prop.kind==='plant'&&prop.x===4&&prop.y===6&&prop.flatId==='flat101')).toBe(true);
   const afterPurchase=owner.cash;
-  expect(household.command(owner.id,{type:'furniture',action:'move',propId:guestBed.id,x:37,y:3})).toMatch(/within|beyond/);
-  expect(household.state.furniture.playerhome.find(prop=>prop.id===guestBed.id)).toMatchObject({x:guestBed.x,y:guestBed.y,bedReservedFor:'players'});
+  expect(household.command(owner.id,{type:'furniture',action:'move',propId:ownBed.id,x:37,y:3})).toContain('inside your own Flat 101');
+  expect(household.state.furniture.playerhome.find(prop=>prop.id===ownBed.id)).toMatchObject({x:1,y:3,bedReservedFor:'players'});
   expect(owner.cash).toBe(afterPurchase);
   household=new Simulation(JSON.parse(JSON.stringify(household.state)));
-  expect(household.state.furniture.playerhome.find(prop=>prop.id===roommateBed.id)).toMatchObject({x:6,y:3,bedReservedFor:'aangan_grocer'});
+  expect(household.state.furniture.playerhome.find(prop=>prop.id===ownBed.id)).toMatchObject({x:1,y:3,bedReservedFor:'players',flatId:'flat101'});
   for(let i=2;i<=4;i++)household.addPlayer(`co-op${i}`,`Resident ${i}`,'male');
   const householdResidents=[...Object.values(household.state.players),...Object.values(household.state.npcs)];
   const playerBeds=Object.values(household.state.players).map(actor=>{
@@ -125,7 +140,9 @@ it('gives every resident five short workdays, keeps staffed venues and services,
 
   // Floor staff keep the bar serving while its bartender takes a packed meal break.
   const bar=new Simulation(),customer=bar.addPlayer('bar-observer','Customer','female');
-  bar.state.eventsEnabled=false;bar.state.minutes=1158;
+  // Bartender's packed lunch starts at shift start 960 + 180 + rank 1*20
+  // (ajay ranks first among bar colleagues) = 1160, inside this tick.
+  bar.state.eventsEnabled=false;bar.state.minutes=1159;
   const counter=bar.state.furniture.bar.find(prop=>prop.kind==='counter')!;
   Object.assign(customer,{zone:'bar',x:counter.x+3,y:counter.y+(counter.h||1)+.8});
   const barStaff=Object.values(bar.state.npcs).filter(actor=>actor.workplace==='bar'&&onShift(actor,bar.state.minutes));

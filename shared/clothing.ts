@@ -1,7 +1,7 @@
 import type { Actor, Prop, Role, WorldState } from './types';
 import { onShift, propDistance } from './work';
 
-export interface Outfit { id: string; name: string; price: number; color: number; role?: Role; description: string }
+export interface Outfit { id: string; name: string; price: number; color: number; role?: Role; gang?: 'malwa'|'sarafa'; reserved?: boolean; description: string }
 export const OUTFITS: readonly Outfit[] = [
   { id: 'teal-linen', name: 'Teal linen shirt', price: 180, color: 0x518681, description: 'An easy everyday linen shirt.' },
   { id: 'brick-kurta', name: 'Brick red kurta', price: 220, color: 0xb7584c, description: 'A warm red kurta with a stitched placket.' },
@@ -16,12 +16,21 @@ export const OUTFITS: readonly Outfit[] = [
   { id: 'uniform-mechanic', name: 'Mechanic overalls', price: 320, color: 0x536d8f, role: 'mechanic', description: 'Durable blue overalls and a utility belt.' },
   { id: 'uniform-police', name: 'Police khaki uniform', price: 380, color: 0xb79b68, role: 'police', description: 'Khaki shirt, shoulder tabs, badge and belt.' },
   { id: 'uniform-paramedic', name: 'Paramedic uniform', price: 340, color: 0xd9e8e4, role: 'paramedic', description: 'Medical whites with a red cross and teal trim.' },
+  { id: 'gang-malwa', name: 'Malwa crimson kurta & saffron gamcha', price: 0, color: 0xb91c1c, gang: 'malwa', description: 'Malwa Riders colours: crimson kurta, black jeans, saffron gamcha.' },
+  { id: 'gang-sarafa', name: 'Sarafa navy jacket & silver chain', price: 0, color: 0x1e3a8a, gang: 'sarafa', description: 'Sarafa Crew colours: navy jacket, grey trousers, silver chain.' },
+  { id: 'pujari-dhoti', name: 'Pujari dhoti, kurta and angavastram', price: 0, color: 0xf59e0b, reserved: true, description: 'Saffron kurta, white dhoti, angavastram and tilak worn by the mandir pujari.' },
+  { id: 'uniform-zplus', name: 'Z+ black suit and tactical vest', price: 0, color: 0x111111, reserved: true, description: 'Black suit, white shirt, dark tie, earpiece and tactical vest worn by the Mayor Z+ security detail.' },
+  { id: 'uniform-teacher', name: 'Teacher formal shirt and ID', price: 300, color: 0x4a6b8a, role: 'teacher', description: 'Formal shirt, staff ID and register for Indore Public School / Holkar College.' },
   { id: 'uniform-firefighter', name: 'Firefighter turnout coat', price: 400, color: 0xa98b4d, role: 'firefighter', description: 'A protective coat with bright reflective bands.' },
 ];
 export const clothingKey = (id: string) => `clothing:${id}`;
 export const ownedOutfits = (actor: Actor): Outfit[] => OUTFITS.filter(outfit => actor.inventory[clothingKey(outfit.id)] > 0);
 export const currentOutfit = (actor: Actor): Outfit | undefined => OUTFITS.find(outfit => outfit.id === actor.outfitId && actor.inventory[clothingKey(outfit.id)] > 0);
-export const uniformForRole = (role?: Role): Outfit | undefined => OUTFITS.find(outfit => outfit.role === role && role !== undefined);
+export function givePujariOutfit(actor:Actor){const outfit=OUTFITS.find(o=>o.id==='pujari-dhoti')!;actor.inventory??={};actor.inventory[clothingKey(outfit.id)]=1;actor.baseOutfitColor??=actor.color;actor.outfitId=outfit.id;actor.casualOutfitId=outfit.id;actor.color=outfit.color;}
+export const gangOutfit=(gang?:string)=>OUTFITS.find(o=>o.gang===gang);
+export function giveGangOutfit(actor:Actor,gang:'malwa'|'sarafa'){const outfit=gangOutfit(gang)!;actor.inventory??={};actor.inventory[clothingKey(outfit.id)]=1;actor.baseOutfitColor??=actor.color;actor.outfitId=outfit.id;actor.casualOutfitId=outfit.id;actor.color=outfit.color;}
+const UNIFORM_BY_ROLE = new Map<Role, Outfit>(OUTFITS.filter(outfit => outfit.role).map(outfit => [outfit.role!, outfit]));
+export const uniformForRole = (role?: Role): Outfit | undefined => role === undefined ? undefined : UNIFORM_BY_ROLE.get(role);
 export const isTailorDisplay = (prop: Prop): boolean => ['counter', 'desk', 'wardrobe', 'workbench', 'shelf'].includes(prop.kind);
 export function tailorPurchaseProblem(state: WorldState, actor: Actor): string | undefined {
   if (state.speed <= 0) return 'Resume the town before buying clothes.';
@@ -35,6 +44,8 @@ type Hooks = { transaction: (actor: Actor, amount: number, reason: string) => vo
 export function buyClothing(state: WorldState, actor: Actor, id: string, hooks: Hooks): string {
   const outfit = OUTFITS.find(item => item.id === id);
   if (!outfit) return 'Choose a listed outfit.';
+  if (outfit.gang) return 'Gang colours are issued by the gang, not sold at Rang Tailors.';
+  if (outfit.reserved) return 'The pujari outfit is issued at the mandir, not sold at Rang Tailors.';
   const problem = tailorPurchaseProblem(state, actor); if (problem) return problem;
   if (actor.inventory[clothingKey(id)] > 0) return 'You already own this outfit. Find it in Wardrobe.';
   if (actor.cash < outfit.price) return `You need ₹${outfit.price} for ${outfit.name}.`;

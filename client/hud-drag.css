@@ -1,0 +1,69 @@
+/* Draggable HUD panels: grip handle, grab cursors, no text selection. */
+
+.hud-drag-handle {
+  display: flex; align-items: center; gap: 7px;
+  flex: 0 0 auto; min-height: 24px; padding: 3px 6px 3px 10px;
+  border-bottom: 1px solid #ffffff1a;
+  background: linear-gradient(180deg, #ffffff14, #ffffff05);
+  color: #b9cdbd; cursor: grab; touch-action: none;
+  user-select: none; -webkit-user-select: none;
+}
+.hud-drag-handle:hover { color: #e8f0dc; background: linear-gradient(180deg, #ffffff20, #ffffff08); }
+.hud-drag-grip {
+  display: grid; grid-template-columns: repeat(3, 3px); gap: 2.5px;
+  pointer-events: none;
+}
+.hud-drag-grip i {
+  width: 3px; height: 3px; border-radius: 50%;
+  background: currentColor; opacity: .75;
+}
+.hud-drag-label {
+  flex: 1; font-size: 8.5px; font-weight: 600;
+  letter-spacing: 1.6px; text-transform: uppercase; pointer-events: none;
+}
+.hud-drag-reset {
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: 24px; height: 24px; padding: 0;
+  border: 1px solid #ffffff24; border-radius: 7px;
+  background: #ffffff0d; color: #cfe0cd; cursor: pointer;
+}
+.hud-drag-reset svg { width: 13px; height: 13px; }
+.hud-drag-reset:hover { background: #ffffff1f; color: #fff6dd; }
+.hud-drag-reset:focus-visible { outline: 2px solid #ffdb8a; outline-offset: 1px; }
+
+/* Profile heading doubles as a grab area (its buttons stay clickable). */
+.hud-drag-heading { cursor: grab; user-select: none; -webkit-user-select: none; }
+.hud-drag-heading button { cursor: pointer; }
+
+.hud-drag-ribbon { cursor: grab; touch-action: none; }
+.hud-drag-ribbon button { cursor: pointer; }
+
+.player-hud.hud-dragging, .town-ribbon.hud-dragging {
+  cursor: grabbing; transition: none;
+  box-shadow: 0 22px 48px #04101d80, inset 0 1px #ffffff2b;
+}
+.player-hud.hud-dragging .hud-drag-handle,
+.player-hud.hud-dragging .hud-drag-heading { cursor: grabbing; }
+
+/* While dragging: no text selection anywhere, grabbing cursor everywhere. */
+body.hud-drag-active, body.hud-drag-active * {
+  cursor: grabbing !important;
+  user-select: none !important; -webkit-user-select: none !important;
+}
+
+/* Landscape touch layout lays the card out in a row: the handle becomes
+   a slim vertical grip strip on its left edge. */
+@media (pointer: coarse) and (orientation: landscape) {
+  .hud-drag-handle {
+    flex-direction: column; justify-content: center;
+    min-height: 0; padding: 8px 4px;
+    border-bottom: 0; border-right: 1px solid #ffffff1a;
+  }
+  .hud-drag-grip { grid-template-columns: repeat(2, 3px); }
+  .hud-drag-label { display: none; }
+}
+
+@media (pointer: coarse) {
+  .hud-drag-handle { min-height: 34px; }
+  .hud-drag-reset { width: 34px; height: 34px; }
+}

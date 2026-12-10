@@ -28,7 +28,7 @@ describe('fixed NPC delivery addresses and finite capacity', () => {
       expect(sim.state.npcs[order.customerId].activity).not.toMatch(/^Waiting/);
     }
   });
-  it('rejects road orders and stops peak orders at two outstanding per fit scheduled rider', () => {
+  it('rejects road orders and stops peak orders at one clubbed batch of four outstanding per fit scheduled rider', () => {
     const { sim, restaurant } = fixture(), a = sim.state.npcs.rahul;
     Object.assign(a, { zone: 'town', x: 50, y: 58, cash: 10000 });
     expect(restaurant.order(a, 'poha', 1, 1)).toMatch(/home|workplace|address/i);
@@ -39,7 +39,7 @@ describe('fixed NPC delivery addresses and finite capacity', () => {
       restaurant.order(customer, 'poha', 1, 1);
     }
     const orders = sim.state.foodOrders || [];
-    expect(orders.length).toBeGreaterThan(0); expect(orders.length).toBeLessThanOrEqual(riders.length * 2);
+    expect(orders.length).toBeGreaterThan(0); expect(orders.length).toBeLessThanOrEqual(riders.length * 4);
     expect(orders.every(o => o.address?.kind === 'home' && o.address.zone !== 'town')).toBe(true);
     expect(orders.every(o => o.eta! > sim.state.minutes && o.eta! < o.address!.availableUntil)).toBe(true);
     expect(Math.max(...orders.map(o => o.eta!))).toBeGreaterThan(Math.min(...orders.map(o => o.eta!)));

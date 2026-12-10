@@ -69,7 +69,7 @@ describe('navigation coordinates, live targets and route legs', () => {
   });
 
   it('guides an indoor player to their own exit before showing a destination in another zone', () => {
-    const { state, player } = town(); Object.assign(player, { x: 10, y: 15.5 });
+    const { state, player } = town(); Object.assign(player, { x: 5.4, y: 9 });
     const view = navigationView(state, player, buildingWaypoint('office', 'work'));
     const room = building(player.zone)!;
     expect(view.zone).toBe(room.id); expect(view.width).toBe(room.interior.width); expect(view.height).toBe(room.interior.height);
@@ -102,7 +102,7 @@ describe('navigation coordinates, live targets and route legs', () => {
   });
 
   it('keeps a same-room pin exact and routes to it using the saved floor plan', () => {
-    const { state, player } = town(), pin: Waypoint = { x: 10.25, y: 15.4, zone: player.zone, kind: 'pin', label: 'Meet here' };
+    const { state, player } = town(), pin: Waypoint = { x: 5.4, y: 5.4, zone: player.zone, kind: 'pin', label: 'Meet here' };
     const before = structuredClone(pin), view = navigationView(state, player, pin);
     expect(view.hasWaypoint).toBe(true); expect(view.zone).toBe(player.zone);
     expect(view.waypoint).toMatchObject({ x: pin.x, y: pin.y });
@@ -143,10 +143,11 @@ describe('navigation coordinates, live targets and route legs', () => {
 
   it('guides a developer to the home laptop and returns to the office when the weekly home allowance is used', () => {
     const { state, player } = town();
+    Object.assign(player, { x: 5.4, y: 9 });
     state.minutes = 600;
     const work: Waypoint = { ...buildingWaypoint('office', 'work')!, followJob: true };
     const homeView = navigationView(state, player, work);
-    const desk = state.furniture[player.home].find(prop => prop.kind === 'desk')!;
+    const desk = state.furniture[player.home].find(prop => prop.id === 'playerhome:flat101-desk')!;
     expect(resolveWaypoint(work, state, player)).toMatchObject({ buildingId: player.home, kind: 'work' });
     expect(homeView.route.length).toBeGreaterThan(0);
     expect(propDistance(homeView.route.at(-1)!, desk)).toBeLessThan(2.5);

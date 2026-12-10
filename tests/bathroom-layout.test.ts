@@ -2,11 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { findPath, isOpen, lineOfSight } from '../shared/pathfinding';
 import { createState, INTERIOR_LAYOUT_VERSION, migrateLayouts, TOWN } from '../shared/world';
 import type { Prop, WorldState } from '../shared/types';
+import { flatZones, isApartmentBuilding } from '../shared/flats';
 
 describe('enclosed washrooms', () => {
-  it('encloses all 32 washrooms on every side with exactly one walkable doorway', () => {
+  it('encloses all washrooms on every side with exactly one walkable doorway', () => {
     for (const building of TOWN.buildings) {
+      if (building.id === 'rajwada') continue; // open-air courtyard garden: no indoor washroom
       const props = building.interior.props;
+      if (building.id === 'community_aid') {
+        // Dormitory washrooms use wash-* fixtures, audited in interiors-homes.
+        expect(props.filter(p => p.kind === 'toilet').length).toBeGreaterThanOrEqual(2);
+        expect(props.filter(p => p.kind === 'shower').length).toBeGreaterThanOrEqual(2);
+        continue;
+      }
+      if (isApartmentBuilding(building.id)) {
+        // Each flat has its own enclosed bathroom (audited in
+        // apartment-flats.test.ts); no shared washroom remains.
+        expect(props.filter(p => p.kind === 'toilet').length, building.id)
+          .toBe(flatZones(building.id).length);
+        expect(props.some(p => p.id === `${building.id}:bath-top`), building.id).toBe(false);
+        continue;
+      }
       const top = props.find(p => p.id === `${building.id}:bath-top`)!;
       const door = props.find(p => p.id === `${building.id}:bath-door`)!;
       expect(top, building.id).toBeTruthy();
@@ -37,24 +53,55 @@ describe('enclosed washrooms', () => {
     const state = createState() as WorldState & { interiorLayoutVersion?: number };
     state.interiorLayoutVersion = 4;
     const id = 'playerhome';
-    state.furniture[id] = state.furniture[id].filter(p => !p.id.startsWith(`${id}:bath-`));
-    state.furniture[id].push(
-      { id: `${id}:bath-top`, kind:'wall', name:'Washroom partition', x:19, y:9, w:4, h:.35 },
-      { id: `${id}:bath-side`, kind:'wall', name:'Washroom partition', x:19, y:9, w:.35, h:4 },
-    );
-    const desk = state.furniture[id].find(p => p.id === `${id}:desk`)!;
-    desk.x = 12; desk.y = 7; desk.rotation = 180;
-    const custom: Prop = { id:'bought-plant-829', kind:'plant', name:'My houseplant', x:13, y:14, w:1, h:1 };
-    state.furniture[id].push(custom);
-    const expectedDesk = structuredClone(desk);
+    // V4 shared-room Aangan: one bathroom, beds in one room, a moved
+    // desk and a bought plant.
+    const desk: Prop = { id: `${id}:desk`, kind: 'desk', name: 'Home laptop', x: 12, y: 7, w: 2, h: 1, rotation: 180 };
+    const custom: Prop = { id: 'bought-plant-829', kind: 'plant', name: 'My houseplant', x: 13, y: 14, w: 1, h: 1 };
+    state.furniture[id] = [
+      { id: `${id}:bed1`, kind: 'bed', name: 'Your bed', x: 3, y: 3, w: 2, h: 3, bedReservedFor: 'players' },
+      { id: `${id}:bath-top`, kind: 'wall', name: 'Washroom partition', x: 19, y: 9, w: 4, h: .35 },
+      { id: `${id}:bath-side`, kind: 'wall', name: 'Washroom partition', x: 19, y: 9, w: .35, h: 4 },
+      { id: `${id}:toilet`, kind: 'toilet', name: 'Toilet', x: 20, y: 10, w: 1, h: 1 },
+      desk, custom,
+    ];
     expect(migrateLayouts(state)).toBe(true);
     expect(state.interiorLayoutVersion).toBe(INTERIOR_LAYOUT_VERSION);
-    expect(state.furniture[id].find(p => p.id === `${id}:bath-bottom`)?.kind).toBe('wall');
-    expect(state.furniture[id].find(p => p.id === `${id}:bath-door`)?.kind).toBe('door');
-    expect(state.furniture[id].find(p => p.id === desk.id)).toEqual(expectedDesk);
-    expect(state.furniture[id].find(p => p.id === custom.id)).toEqual(custom);
+    // Separate flats with enclosed bathrooms replace the shared washroom.
+    const props = state.furniture[id];
+    expect(props.filter(p => p.kind === 'toilet').length).toBe(flatZones(id).length);
+    expect(props.some(p => /flat101-bath-door/.test(p.id) && p.kind === 'door')).toBe(true);
+    // Moved/bought items survive, relocated into the player's Flat 101.
+    const flat101 = flatZones(id)[0];
+    for (const itemId of [desk.id, custom.id]) {
+      const item = props.find(p => p.id === itemId)!;
+      expect(item, itemId).toBeTruthy();
+      expect(item.x).toBeGreaterThanOrEqual(flat101.x);
+      expect(item.x).toBeLessThan(flat101.x + flat101.w);
+      expect(item.y).toBeGreaterThanOrEqual(flat101.y);
+      expect(item.y).toBeLessThan(flat101.y + flat101.h);
+    }
+    expect(props.find(p => p.id === desk.id)?.rotation).toBe(180);
     const after = JSON.stringify(state);
     expect(migrateLayouts(state)).toBe(false);
     expect(JSON.stringify(state)).toBe(after);
+  });
+
+  it('relocates the untouched mandir/masjid office counter out of the washroom doorway in existing saves', () => {
+    const state = createState() as WorldState & { interiorLayoutVersion?: number };
+    state.interiorLayoutVersion = INTERIOR_LAYOUT_VERSION;
+    for (const id of ['mandir', 'masjid']) {
+      const counter = state.furniture[id].find(p => p.id === `${id}:counter`)!;
+      counter.x = 16; counter.y = 12;
+      const plant = state.furniture[id].find(p => p.id === `${id}:plant2`)!;
+      plant.x = 21; plant.y = 13;
+    }
+    expect(migrateLayouts(state)).toBe(true);
+    for (const id of ['mandir', 'masjid']) {
+      const props = state.furniture[id];
+      expect(props.find(p => p.id === `${id}:counter`)).toMatchObject({ x: 14, y: 12 });
+      expect(props.find(p => p.id === `${id}:plant2`)).toMatchObject({ x: 17, y: 15 });
+      expect(isOpen(id, 19.16, 12.4, props), `${id} doorway`).toBe(true);
+    }
+    expect(migrateLayouts(state)).toBe(false);
   });
 });

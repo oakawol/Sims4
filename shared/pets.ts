@@ -2,6 +2,7 @@ import type { Actor, Animal, Point, WorldState } from './types';
 import { building, STREET_PROPS } from './world';
 import { findPath, isOpen, lineOfSight } from './pathfinding';
 import { safePosition } from './spawning';
+import { ensureDogPacks, packHome, packRoamGoal } from './dog-packs';
 
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const clamp=(value:number)=>Math.max(0,Math.min(100,value));
@@ -9,8 +10,20 @@ const clamp=(value:number)=>Math.max(0,Math.min(100,value));
 /** Pet routes are rebuilt from saved positions; ownership and home never reset. */
 export class PetService {
   private routes=new Map<string,{zone:string;goal:Point;path:Point[]}>();
+  private safeCache=new Map<string,{props:unknown;length:number;point:Point}>();
+  // Roam goals only change on a 50-minute phase, yet safePosition rescanned
+  // the street props for every animal on every step.
+  private safe(zone:string,point:Point):Point{
+    const props=this.props(zone),key=`${zone}|${point.x}|${point.y}`;
+    const hit=this.safeCache.get(key);
+    if(hit&&hit.props===props&&hit.length===props.length)return hit.point;
+    const result=safePosition(zone,point,props);
+    if(this.safeCache.size>512)this.safeCache.clear();
+    this.safeCache.set(key,{props,length:props.length,point:result});
+    return result;
+  }
   constructor(private state:WorldState){
-    state.animals||=[];
+    state.animals||=[];ensureDogPacks(state.animals);
     for(const pet of state.animals){
       if(pet.zone!=='town'&&!building(pet.zone))pet.zone='town';
       pet.homeZone||='town';
@@ -57,9 +70,16 @@ export class PetService {
       let zone=pet.homeZone||'town',goal:Point=pet.home;
       if(pet.owner){
         pet.activity=this.homeActivity(pet);
+      }else if(pet.kind==='dog'&&pet.packId){
+        // Jhund saath ghoomta hai, saath sota hai — akela kutta kahin nahi.
+        const night=((this.state.minutes%1440)+1440)%1440<360;
+        goal=this.safe(zone,night?packHome(pet):packRoamGoal(pet,this.state.minutes));
+        pet.activity=night?(distance(pet,goal)<=1.2?'Sleeping with the pack':'Going to sleep with the pack')
+          :pet.hunger<25?'Looking for food with the pack':'Roaming with the pack';
+        if(pet.activity==='Sleeping with the pack')continue;
       }else{
         const phase=Math.floor(this.state.minutes/50);
-        goal=safePosition(zone,{x:pet.home.x+Math.sin(phase+pet.id.length)*3,y:pet.home.y+Math.cos(phase*.7)*3},this.props(zone));
+        goal=this.safe(zone,{x:pet.home.x+Math.sin(phase+pet.id.length)*3,y:pet.home.y+Math.cos(phase*.7)*3});
         pet.activity=((this.state.minutes%1440)+1440)%1440<360?'Sleeping':pet.hunger<25?'Looking for food':'Exploring';
       }
       if(pet.activity==='Sleeping')continue;
@@ -79,7 +99,7 @@ export class PetService {
   }
   private walk(pet:Animal,target:Point,minutes:number,stopDistance:number){
     if(distance(pet,target)<=stopDistance){this.routes.delete(pet.id);return;}
-    const props=this.props(pet.zone),goal=safePosition(pet.zone,target,props);
+    const props=this.props(pet.zone),goal=this.safe(pet.zone,target);
     let route=this.routes.get(pet.id);
     if(!route||route.zone!==pet.zone||distance(route.goal,goal)>1.2||!route.path.length){
       route={zone:pet.zone,goal,path:findPath(pet.zone,pet,goal,props)};this.routes.set(pet.id,route);

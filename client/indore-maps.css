@@ -1,0 +1,48 @@
+/* Indore Maps — Google Maps-style phone navigation */
+.phone-content.app-map { padding: 0; overflow: hidden; }
+.imaps { display: flex; flex-direction: column; height: 100%; min-height: 520px; background: #eef3ea; color: #202124; font-family: inherit; }
+.imaps-viewport { position: relative; flex: 1; min-height: 340px; overflow: hidden; touch-action: none; cursor: grab; }
+.imaps-viewport:active { cursor: grabbing; }
+.imaps-viewport > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.imaps-label { fill: #3c4043; font-weight: 600; paint-order: stroke; stroke: rgba(255,255,255,.92); stroke-width: .55; }
+.imaps-building.dim { opacity: .35; }
+.imaps-pulse { transform-origin: center; transform-box: fill-box; animation: imaps-pulse 1.8s ease-out infinite; }
+@keyframes imaps-pulse { 0% { transform: scale(.55); opacity: .5; } 70% { transform: scale(1.5); opacity: 0; } 100% { transform: scale(1.5); opacity: 0; } }
+.imaps-search { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 999px; padding: 6px 8px 6px 16px; box-shadow: 0 2px 10px rgba(60,64,67,.32); z-index: 5; }
+.imaps-search-icon { color: #5f6368; font-size: 20px; line-height: 1; }
+.imaps-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 16px; color: #202124; padding: 8px 0; }
+.imaps-search input::placeholder { color: #80868b; }
+.imaps-search-clear { border: 0; background: transparent; color: #5f6368; font-size: 16px; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; }
+.imaps-chips { position: absolute; top: 70px; left: 0; right: 0; display: flex; gap: 8px; padding: 2px 12px 8px; overflow-x: auto; scrollbar-width: none; z-index: 5; }
+.imaps-chips::-webkit-scrollbar { display: none; }
+.imaps-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; border: 0; background: #fff; color: #3c4043; border-radius: 999px; padding: 9px 14px; font-size: 13.5px; font-weight: 600; box-shadow: 0 1px 6px rgba(60,64,67,.3); cursor: pointer; }
+.imaps-chip.active { background: #1a73e8; color: #fff; }
+.imaps-results { position: absolute; top: 118px; left: 12px; right: 12px; max-height: 46%; overflow-y: auto; background: #fff; border-radius: 18px; box-shadow: 0 6px 22px rgba(60,64,67,.35); z-index: 6; padding: 6px; }
+.imaps-result { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: transparent; padding: 10px; border-radius: 12px; cursor: pointer; color: #202124; }
+.imaps-result:hover { background: #f1f5fb; }
+.imaps-result strong { display: block; font-size: 15px; }
+.imaps-result small { display: block; color: #5f6368; font-size: 12.5px; margin-top: 2px; }
+.imaps-result-pin { width: 36px; height: 36px; flex: 0 0 36px; display: grid; place-items: center; background: #e8f0fe; border-radius: 50%; font-size: 16px; }
+.imaps-no-results { margin: 0; padding: 14px; color: #5f6368; font-size: 14px; }
+.imaps-controls { position: absolute; right: 12px; bottom: 18px; display: flex; flex-direction: column; gap: 10px; z-index: 5; }
+.imaps-controls button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff; color: #3c4043; font-size: 22px; font-weight: 600; box-shadow: 0 2px 8px rgba(60,64,67,.35); cursor: pointer; display: grid; place-items: center; }
+.imaps-controls .imaps-recenter { color: #1a73e8; font-size: 24px; }
+.imaps-sheet { position: relative; background: #fff; border-radius: 24px 24px 0 0; box-shadow: 0 -4px 20px rgba(60,64,67,.28); padding: 14px 16px 18px; z-index: 7; max-height: 52%; overflow-y: auto; }
+.imaps-sheet::before { content: ''; position: absolute; top: 7px; left: 50%; transform: translateX(-50%); width: 42px; height: 4.5px; border-radius: 99px; background: #dadce0; }
+.imaps-sheet-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.imaps-home-pill { flex: 0 0 auto; border: 0; background: #e8f0fe; color: #1a73e8; font-weight: 700; font-size: 14px; border-radius: 999px; padding: 10px 16px; cursor: pointer; }
+.imaps-route-summary { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; color: #3c4043; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imaps-clear { flex: 0 0 auto; border: 0; background: transparent; color: #d93025; font-weight: 700; font-size: 14px; cursor: pointer; padding: 8px; }
+.imaps-explore-toggle { width: 100%; margin-top: 12px; border: 0; background: #f1f5fb; color: #1a73e8; font-weight: 700; font-size: 15px; border-radius: 14px; padding: 13px; cursor: pointer; }
+.imaps-explore { margin-top: 8px; }
+.imaps-place { padding-top: 20px; }
+.imaps-sheet-close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #f1f3f4; color: #5f6368; font-size: 15px; cursor: pointer; }
+.imaps-place-tag { display: inline-block; background: #e8f0fe; color: #1a73e8; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 4px 10px; }
+.imaps-place h3 { margin: 8px 40px 2px 0; font-size: 22px; line-height: 1.2; color: #202124; }
+.imaps-place-district { margin: 0; color: #5f6368; font-size: 14px; }
+.imaps-place-meta { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 12px 0 0; font-size: 14px; color: #3c4043; }
+.imaps-status.open { color: #188038; font-weight: 700; }
+.imaps-status.closed { color: #d93025; font-weight: 700; }
+.imaps-actions { display: flex; gap: 10px; margin-top: 16px; }
+.imaps-directions { flex: 1; border: 0; background: #1a73e8; color: #fff; font-size: 16px; font-weight: 700; border-radius: 999px; padding: 14px; cursor: pointer; box-shadow: 0 2px 8px rgba(26,115,232,.4); }
+.imaps-secondary { flex: 1; border: 1.5px solid #dadce0; background: #fff; color: #1a73e8; font-size: 15px; font-weight: 700; border-radius: 999px; padding: 14px; cursor: pointer; }

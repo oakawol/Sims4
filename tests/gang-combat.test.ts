@@ -145,7 +145,7 @@ describe('gang pressure, raids and physical confrontations',()=>{
       (sim as any).goals.delete(id);
     });
     for(let i=0;i<8;i++){sim.state.minutes++;combat.tick(1);}
-    expect(clash.participants[worker.id]).toMatchObject({minutes:8,damage:10});
+    expect(clash.participants[worker.id]).toMatchObject({minutes:8,damage:20});
     expect(worker.cash).toBe(cash);
     sim.state.minutes=clash.expiresAt+.25;combat.tick(.25);gangs.think(worker);
     expect(worker.targetZone).toBe('gang_malwa');expect(worker.activity).toContain('Returning for gang clash payment');
@@ -177,7 +177,9 @@ describe('gang pressure, raids and physical confrontations',()=>{
 
   it('searches physical rooms without tracking contraband through a wall, then arrests observed possession',()=>{
     const {sim,player,combat}=fixture(),officer=sim.state.npcs.rajesh;
-    allDayOfficer(officer,13,6);Object.assign(officer,{zone:'gang_malwa',facing:'left'});
+    // Clear floor east of the sleeping-quarters partition; x=13,y=6 is
+    // inside the crew wardrobe, where nobody can stand or see from.
+    allDayOfficer(officer,16,6);Object.assign(officer,{zone:'gang_malwa',facing:'left'});
     sim.state.npcs={[officer.id]:officer};
     Object.assign(player,{zone:'gang_malwa',x:11.3,y:6,inventory:{gang_drugs:1}});
     const faction=sim.state.gangs!.factions.malwa;
@@ -186,7 +188,7 @@ describe('gang pressure, raids and physical confrontations',()=>{
     expect(officer.activity).toContain('Searching gang hideout rooms');
     expect(officer.target).not.toEqual({x:player.x,y:player.y});
     expect(player.wanted).toBe(0);expect(player.jailUntil).toBe(0);
-    Object.assign(player,{x:13,y:7});
+    Object.assign(player,{x:16,y:7});
     combat.tick(.25);
     expect(player.jailUntil).toBeGreaterThan(sim.state.minutes);
     expect(player.zone).toBe('police');expect(player.inventory.gang_drugs).toBe(0);
@@ -209,5 +211,30 @@ describe('gang pressure, raids and physical confrontations',()=>{
     expect(thirsty.activity).toContain('Drinking water');expect(thirsty.targetZone).toBe('gang_malwa');
     expect(thirsty.target).toEqual(target);
     expect(clash.participants[thirsty.id]?.damage||0).toBe(0);
+  });
+
+  it('both gangs gunfight from cover and police are dispatched during the clash',()=>{
+    const {sim,combat}=fixture();sim.state.eventsEnabled=true;
+    const ids=['malwa_enforcer1','malwa_enforcer2','sarafa_enforcer1','sarafa_enforcer2'];
+    const officers=Object.values(sim.state.npcs).filter(n=>n.job==='Police officer').slice(0,4);
+    sim.state.npcs=Object.fromEntries([...ids.map(id=>[id,sim.state.npcs[id]]),...officers.map(o=>[o.id,o])]);
+    combat.startClash();const clash=sim.state.gangs!.clashes![0];
+    ids.forEach((id,index)=>{const a=sim.state.npcs[id];Object.assign(a,{zone:'town',x:clash.point.x+(id.startsWith('malwa')?-4:4),y:clash.point.y,needs:freshNeeds()});a.inventory.ammo=0;a.inventory.pistol=0;});
+    officers.forEach((o,index)=>allDayOfficer(o,clash.point.x+30+index,clash.point.y+20));
+    const healthBefore=Object.fromEntries(ids.map(id=>[id,sim.state.npcs[id].needs.health]));
+    sim.state.minutes+=2;combat.tick(2);
+    expect(clash.status).toBe('fighting');
+    // Armed by gang supply despite starting empty, tracers from both sides.
+    expect(ids.every(id=>sim.state.npcs[id].inventory.pistol>=1)).toBe(true);
+    const shots=sim.state.gunfire?.shots||[];
+    expect(shots.some(sh=>ids.slice(0,2).includes(sh.shooterId))).toBe(true);
+    expect(shots.some(sh=>ids.slice(2).includes(sh.shooterId))).toBe(true);
+    expect(ids.some(id=>id.startsWith('malwa')&&sim.state.npcs[id].needs.health<healthBefore[id])).toBe(true);
+    expect(ids.some(id=>id.startsWith('sarafa')&&sim.state.npcs[id].needs.health<healthBefore[id])).toBe(true);
+    expect(Object.keys(clash.coverPoints||{})).toHaveLength(4);
+    // Police dispatched immediately, while clash still fighting.
+    expect(clash.policeDispatchedAt).toBeDefined();
+    expect(clash.policeResponderIds).toHaveLength(2); // severe cap 4, but never over half of 4 on-duty
+    expect(officers.filter(o=>clash.policeResponderIds!.includes(o.id)).every(o=>o.activity.includes('responding to gang clash')&&o.assignedIncident===clash.id)).toBe(true);
   });
 });

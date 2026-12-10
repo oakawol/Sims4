@@ -14,4 +14,4 @@ export function unlockGangAppState(st:GangAppState,gang:string,code:string){if(s
 
 export const HEIST_GEAR_IDS=['riot_shield','kevlar_vest','smoke_grenade','night_goggles'] as const;
 export function heistDamageMultiplier(inventory:Record<string,number>={}){return (inventory.kevlar_vest?0.6:1)*(inventory.riot_shield?0.75:1);}
-export function heistNightLootMultiplier(inventory:Record<string,number>={},minutes:number){const night=minutes>=1140||minutes<360;return night&&inventory.night_goggles?1.25:1;}
+export function heistNightLootMultiplier(inventory:Record<string,number>={},minutes:number){const m=((minutes%1440)+1440)%1440,night=m>=1140||m<360;return night&&inventory.night_goggles?1.25:1;}

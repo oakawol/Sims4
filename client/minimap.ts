@@ -33,7 +33,7 @@ export class HudMinimap {
     this.element.className = 'hud-minimap';
     this.element.setAttribute('aria-label', 'Minimap and navigation');
     this.element.innerHTML = `<div class="minimap-heading-row">
-      <button type="button" class="minimap-expand" aria-label="Expand minimap to town map" title="Open the town map · V">
+      <button type="button" class="minimap-expand" aria-label="Expand minimap to town map" title="Open Indore Maps · M">
         <span class="minimap-heading"><span class="minimap-title">Neighbourhood</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></span>
       </button>
       <button type="button" class="minimap-collapse" aria-label="Minimize HUD" title="Minimize HUD">−</button>
@@ -112,7 +112,7 @@ export class HudMinimap {
       this.backgroundKey = backgroundKey;
     }
     ctx.drawImage(this.background, 0, 0, width, height);
-    for (const resident of view.residents) { const at = point(resident); ctx.fillStyle = '#d4d5b699'; ctx.beginPath(); ctx.arc(at.x, at.y, 1.3, 0, Math.PI * 2); ctx.fill(); }
+    for (const resident of view.residents) { const at = point(resident); if (resident.police) { ctx.fillStyle = resident.pursuing ? (Math.floor(Date.now() / 280) % 2 ? '#e11d48' : '#2563eb') : '#2563eb'; ctx.beginPath(); ctx.arc(at.x, at.y, resident.pursuing ? 3 : 2.2, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); } else { ctx.fillStyle = '#d4d5b699'; ctx.beginPath(); ctx.arc(at.x, at.y, 1.3, 0, Math.PI * 2); ctx.fill(); } }
     for (const vehicle of view.vehicles) box({ x: vehicle.x - .6, y: vehicle.y - .3 }, 1.2, .6, '#b5cad1');
     if (view.route.length) { line(view.route, '#11292a', 4); line(view.route, '#ffd173', 2); }
     const marker = (p: Point | undefined, color: string, kind: 'home' | 'work' | 'pin') => {
@@ -152,6 +152,7 @@ export class HudMinimap {
         ctx.beginPath(); road.points.forEach((p, i) => i ? ctx.lineTo(ox + p.x * scale, oy + p.y * scale) : ctx.moveTo(ox + p.x * scale, oy + p.y * scale));
         ctx.strokeStyle = color; ctx.lineWidth = thickness; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
       }
+      for (const stop of TOWN.busStops) box(stop,1.2,1.2,'#facc15');
       for (const building of TOWN.buildings) {
         const color = building.kind === 'home' || building.kind === 'playerhome' ? '#7b8973'
           : building.id === 'cafe' ? '#c29b67' : ['hospital','firestation','police'].includes(building.id) ? '#a57570'

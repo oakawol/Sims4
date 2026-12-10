@@ -215,6 +215,13 @@ describe('gang jobs and finite nighttime economy',()=>{
     h.service.command(h.player,{type:'gangJob',action:'accept',kind:'lab'});tick(h,15);
     expect(h.player.gangMission).toBeUndefined();expect(h.player.cash).toBe(cash);
   });
+  it('settles daily production, sales and wages once at dawn, not on the first night tick',()=>{
+    const h=fixture(),npc=h.state.npcs.malwa_lab,cash=npc.cash,stock=h.state.gangs!.factions.malwa.stock;
+    tick(h,20);expect(npc.cash).toBe(cash);expect(h.state.gangs!.factions.malwa.stock).toBe(stock);
+    h.state.minutes=1440+360;tick(h,.25);
+    expect(npc.cash).toBe(cash+1400);expect(h.paid.filter(reason=>reason==='Gang wages')).toHaveLength(16);
+    tick(h,60);expect(npc.cash).toBe(cash+1400);expect(h.paid.filter(reason=>reason==='Gang wages')).toHaveLength(16);
+  });
   it('runs real resident lab work through the same quota, stock and payment path',()=>{
     const h=fixture(),npc=h.state.npcs.malwa_lab;
     const bench=h.state.furniture.gang_malwa.find(prop=>prop.id.endsWith(':lab'))!;

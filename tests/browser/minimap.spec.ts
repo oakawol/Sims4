@@ -36,7 +36,7 @@ async function openPhoneHome(page: Page) {
 
 async function openTownMap(page: Page) {
   await openPhoneHome(page);
-  await page.getByRole('button', { name: 'Town map', exact: true }).click();
+  await page.getByRole('button', { name: 'Indore Maps', exact: true }).click();
 }
 
 test('HUD minimap shares home, work, delivery and cleared pins with the phone and town map', async ({ page }) => {

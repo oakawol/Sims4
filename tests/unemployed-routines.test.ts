@@ -36,13 +36,13 @@ describe('unemployed resident routines', () => {
   });
 
   it('retains employed day, overnight and staggered day-off schedules', () => {
-    const worker = resident({ shift: [540, 1020], workdays: 6 });
+    const worker = resident({ shift: [540, 1020], workdays: 6, npcRoster: undefined });
     expect(onShift(worker, 540, 1)).toBe(true);
     expect(onShift(worker, 500, 1, 40)).toBe(true);
     expect(onShift(worker, 1020, 1)).toBe(false);
     expect(onShift(worker, DAY + 600, 1)).toBe(false);
     expect(onShift(worker, 2 * DAY + 600, 1)).toBe(true);
-    const night = resident({ shift: [1320, 1800], workdays: 6 });
+    const night = resident({ shift: [1320, 1800], workdays: 6, npcRoster: undefined });
     expect(onShift(night, 1380, 1)).toBe(true);
     expect(onShift(night, DAY + 120, 1)).toBe(true);
     expect(onShift(night, DAY + 360, 1)).toBe(false);

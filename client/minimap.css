@@ -18,7 +18,7 @@
 .minimap-collapse:hover { background: #3b4e3d; }
 .minimap-collapse:focus-visible { outline: 2px solid #ffdb8a; outline-offset: -3px; }
 .minimap-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 25px; padding: 4px 9px; background: #293b31; }
-.minimap-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; letter-spacing: .6px; color: #f4e2b7; }
+.minimap-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; letter-spacing: .6px; color: #f4e2b7; }
 .minimap-heading > svg { width: 12px; height: 12px; color: #bdcdbb; flex: 0 0 auto; }
 .minimap-stage { display: block; position: relative; height: 74px; overflow: hidden; background: #172a24; }
 .minimap-stage > canvas { display: block; width: 100%; height: 100%; }
@@ -30,7 +30,7 @@
 .minimap-destination > strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-size: 9px; font-weight: 600; color: #dbe5d3; }
 .has-destination .minimap-destination > strong { color: #ffe0a1; }
 .minimap-distance { font-size: 8px; white-space: nowrap; flex-shrink: 0; color: #c7d8bf; }
-.minimap-instruction { margin: 3px 0 0; font-size: 8px; line-height: 1.35; color: #bdcaba; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.minimap-instruction { margin: 3px 0 0; font-size: 8px; line-height: 1.35; color: #bdcaba; overflow-wrap: anywhere; }
 .minimap-clear { flex: 0 0 24px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid #866c50; border-radius: 4px; color: #f2d5a2; background: #493e38; font: 16px/1 Consolas, monospace; }
 .minimap-clear:hover { background: #66513e; }
 .hud-minimap.minimized .minimap-info { display: none; }

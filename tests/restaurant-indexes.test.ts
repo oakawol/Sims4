@@ -75,7 +75,7 @@ describe('restaurant assignment and receipt indexes',()=>{
     expect(h.service.order(second,'poha')).toContain('Order placed');
     h.tick();
     const [one,two] = h.state.foodOrders!;
-    expect(one.courierId).toBe(courier.id); expect(two.courierId).toBe(courier.id); expect(two.deliveryFee).toBe(0); expect(h.state.ledger.filter(row=>row.reason==='Batched delivery fee credit')).toHaveLength(1);
+    expect(one.courierId).toBe(courier.id); expect(two.courierId).toBe(courier.id); expect(two.deliveryFee).toBeGreaterThan(0); // batched orders keep quoted fee so ledger/refund match
     courier.urgentNeed = {kind:'water',startedAt:h.state.minutes}; courier.needs.water = 10;
     const expiry = one.expiresAt; h.tick(3);
     expect(one.courierId).toBe(courier.id); expect(one.expiresAt).toBe(expiry+3); expect(two.courierId).toBe(courier.id);

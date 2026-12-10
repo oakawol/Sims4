@@ -35,7 +35,7 @@ describe('productive NPC earnings and home activities', () => {
     full.sim.state.minutes = 540; npcCareerTick(full.sim.state, first, 1, false, full.pay);
     expect(full.sim.state.npcs[first.id].npcCareer?.reviewEligible).toBe(true);
   });
-  it('pays six earned units, counts no routine waiting, and never repays saved receipts', () => {
+  it('pays daily wages once after six earned units, counts no routine waiting, and never repays saved receipts', () => {
     const { sim, pay } = fixture(), a = sim.state.npcs.rahul;
     a.npcRoster = Array.from({ length: 7 }, () => [540, 1020]);
     Object.assign(a, { zone: 'office', lastPaidDay: -1, cash: 0 });
@@ -55,12 +55,26 @@ describe('productive NPC earnings and home activities', () => {
     delete a.target; delete a.targetZone;
     npcCareerTick(sim.state, a, 24, false, pay);
     expect(a.cash).toBe(0); expect(a.npcCareer?.attendance).toBe(24);
-    npcCareerTick(sim.state, a, 11, true, pay); expect(a.cash).toBe(0);
+    npcCareerTick(sim.state, a, 11, true, pay); expect(a.cash).toBe(0); expect(a.npcCareer?.tasks).toBe(0);
     npcCareerTick(sim.state, a, 1, true, pay); expect(a.npcCareer?.tasks).toBe(1);
-    const unit = sim.state.ledger.filter(row => row.reason === 'NPC completed work unit')[0].amount;
-    expect(unit).toBe(Math.floor(a.npcCareer!.dailyRate / 6));
+    // Payroll is daily wages, not per-unit receipts: a completed unit is
+    // recorded in pendingPay (worth dailyRate/6) but pays no cash by itself.
+    expect(a.cash).toBe(0);
+    expect(a.npcCareer?.pendingPay).toBe(Math.floor(a.npcCareer!.dailyRate / 6));
+    expect(sim.state.ledger.filter(row => row.actor === a.id)).toHaveLength(0);
     npcCareerTick(sim.state, a, 60, true, pay);
-    expect(a.npcCareer?.tasks).toBe(6);
+    expect(a.npcCareer?.tasks).toBe(6); expect(a.npcCareer?.pendingPay).toBe(a.npcCareer!.dailyRate);
+    // Six units alone do not trigger pay: attendance is 96 of the 120
+    // minutes of real duty daily wages require.
+    expect(a.npcCareer?.attendance).toBe(96); expect(a.cash).toBe(0); expect(a.lastPaidDay).toBe(-1);
+    npcCareerTick(sim.state, a, 23, false, pay);
+    expect(a.npcCareer?.attendance).toBe(119); expect(a.npcCareer?.tasks).toBe(6); expect(a.cash).toBe(0);
+    npcCareerTick(sim.state, a, 1, false, pay);
+    expect(a.npcCareer?.attendance).toBe(120); expect(a.cash).toBe(a.salary); expect(a.lastPaidDay).toBe(0);
+    expect(a.npcCareer?.pendingPay).toBe(0);
+    const wages = sim.state.ledger.filter(row => row.actor === a.id && row.reason === 'Daily wages');
+    expect(wages).toHaveLength(1); expect(wages[0].amount).toBe(a.salary); expect(wages[0].incomeKind).toBe('work');
+    expect(sim.state.ledger.filter(row => row.reason === 'NPC completed work unit')).toHaveLength(0);
     const cash = a.cash, ledger = structuredClone(sim.state.ledger);
     const restored = new Simulation(structuredClone(sim.state)), saved = restored.state.npcs[a.id];
     npcCareerTick(restored.state, saved, 72, true, (actor, amount) => { actor.cash += amount; });
@@ -69,7 +83,13 @@ describe('productive NPC earnings and home activities', () => {
   });
 
   it('two housemates complete separate physical freelance tasks with saved interrupted progress and a daily ₹200 cap', () => {
-    const { sim, pay } = fixture(), residents = ['freelancer_1', 'freelancer_2'].map(id => sim.state.npcs[id]);
+    // Freelance is for unemployed residents only. In the live town
+    // freelancer_1 is the Congress Opposition Leader (shared/elections.ts,
+    // salaried with a 9-5 shift), so this fixture explicitly puts both
+    // housemates back into unemployed status with no shift/roster; a
+    // salaried resident must not also earn the freelance cap on duty.
+    const unemployed = (a: Actor) => { Object.assign(a, { job: 'Unemployed', workplace: '', shift: undefined, npcRoster: Array(7).fill(null) }); delete a.role; return a; };
+    const { sim, pay } = fixture(), residents = ['freelancer_1', 'freelancer_2'].map(id => unemployed(sim.state.npcs[id]));
     const cash = residents.map(a => a.cash);
     for (const a of residents) {
       const desk = sim.state.furniture[a.home].find(p => p.id === `${a.home}:freelance-${a.id}`)!;
@@ -92,13 +112,21 @@ describe('productive NPC earnings and home activities', () => {
     expect(residents[0].freelance?.deskId).not.toBe(residents[1].freelance?.deskId);
     const live = new Simulation(); live.addPlayer('freelance-observer', 'Observer', 'male');
     live.state.minutes = 600; live.state.eventsEnabled = false;
-    const housemates = ['freelancer_1', 'freelancer_2'].map(id => live.state.npcs[id]);
+    const housemates = ['freelancer_1', 'freelancer_2'].map(id => unemployed(live.state.npcs[id]));
     live.state.npcs = Object.fromEntries(housemates.map(a => [a.id, a]));
     const before = housemates.map(a => a.cash);
-    for (const a of housemates) { a.lastMeal = 1e9; a.rentDue = 1e9; }
-    for (let minute = 0; minute < 180 && housemates.some(a => (a.freelance?.tasks || 0) < 4); minute++) live.tick(1);
+    // Today's ₹400 unemployment support is already paid (covered by the
+    // economy-income tests), isolating the ₹200 freelance cap in cash.
+    for (const a of housemates) { a.lastMeal = 1e9; a.rentDue = 1e9; a.lastSupportDay = 0; }
+    // Both housemates now live at Community Aid Bhavan, where the morning
+    // routine (shared bathroom queue, bath, dressing, chai) takes over an
+    // hour before freelancing starts; four 30-minute tasks then need two
+    // more hours. The cap assertions below are unchanged.
+    for (let minute = 0; minute < 300 && housemates.some(a => (a.freelance?.tasks || 0) < 4); minute++) live.tick(1);
     for (const [index, a] of housemates.entries()) {
       expect(a.freelance?.tasks, a.id).toBe(4); expect(a.cash - before[index], a.id).toBe(200);
+      const earned = live.state.ledger.filter(row => row.actor === a.id && row.incomeKind === 'freelance');
+      expect(earned, a.id).toHaveLength(4); expect(earned.reduce((sum, row) => sum + row.amount, 0), a.id).toBe(200);
     }
     const remote = live.state.players['freelance-observer'];
     Object.assign(remote, { home: housemates[0].home, zone: housemates[0].home, activity: 'Coding at home laptop', taskUntil: 900 });

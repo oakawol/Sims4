@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation } from '../shared/sim';
 import { building, freshNeeds } from '../shared/world';
-import { chooseParkingSpot } from '../shared/parking';
-import { closestOnRoad, isRoadPoint } from '../shared/pathfinding';
+import { isRoadPoint } from '../shared/pathfinding';
 
 function fixture() {
   const sim = new Simulation(), player = sim.addPlayer('caller', 'Caller', 'female');
@@ -242,7 +241,7 @@ describe('emergency contacts and physical dispatch', () => {
     expect(player.zone).toBe('hospital');expect(player.medicalIncidentId).toBeUndefined();
   });
 
-  it('stops the ambulance at the nearest accessible point instead of a distant bay', () => {
+  it('stops the ambulance in the nearest off-road bay and returns it to hospital', () => {
     const { sim } = fixture();
     sim.state.gangs!.nextClashAt = 1e9;
     const patient = sim.state.npcs.rahul;
@@ -272,12 +271,10 @@ describe('emergency contacts and physical dispatch', () => {
     }
     expect(incident.status).toBe('treated');
     expect(recorded).toBe(true);
-    expect(stopOnRoad).toBe(true);
-    const nearestRoad = closestOnRoad(stopTarget)!;
-    const nearestBay = chooseParkingSpot(sim.state, stopTarget, van.id)!;
-    expect(Math.hypot(nearestRoad.x - stopTarget.x, nearestRoad.y - stopTarget.y))
-      .toBeLessThan(Math.hypot(nearestBay.x - stopTarget.x, nearestBay.y - stopTarget.y));
-    expect(stopDistance).toBeLessThanOrEqual(Math.hypot(nearestRoad.x - stopTarget.x, nearestRoad.y - stopTarget.y) + 3);
-    expect(stopDistance).toBeLessThan(Math.hypot(nearestBay.x - stopTarget.x, nearestBay.y - stopTarget.y) - 5);
+    expect(stopOnRoad).toBe(false); // zero road parking, even on a call with a bay nearby
+    expect(stopDistance).toBeLessThanOrEqual(20);
+    for(let k=0;k<2400&&van.parking?.buildingId!=='hospital';k++)sim.tick(0.25);
+    expect(van.parking?.buildingId).toBe('hospital');
+    expect(isRoadPoint(van)).toBe(false);
   });
 });

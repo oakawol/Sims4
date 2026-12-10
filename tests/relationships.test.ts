@@ -20,6 +20,7 @@ function pair() {
 }
 
 describe('explicit relationship agreements',()=>{
+  it('cannot break up with a stranger',()=>{const {a,b,service}=pair();expect(service.breakup(a,b)).toContain('not in a relationship');expect(a.relationships[b.id]?.status).not.toBe('ex-partner');});
   it('requires the named recipient to accept; retries after restart do not repeat the milestone',()=>{
     const {sim,a,b,service,propose}=pair(), offer=propose('dating');
     expect(a.relationships[b.id]?.status).not.toBe('dating');
@@ -237,7 +238,7 @@ describe('expanded productive NPC payroll',()=>{
     account.memberIds=[a.id,worker.id];expect(npcPurchaseFunds(sim.state,worker)).toBe(500);
     account.active=false;expect(npcPurchaseFunds(sim.state,worker)).toBe(0);
   });
-  it('pools earned work units and uniform supplements, preserving personal cash and independent earnings',()=>{
+  it('pools daily wages into the joint account, preserving personal cash and independent earnings',()=>{
     const {sim,a,service}=pair(),worker=sim.state.npcs.rahul;
     sim.state.minutes=600;
     Object.assign(worker,{job:'Software developer',role:'coder',workplace:'office',zone:'office',npcRoster:Array.from({length:7},()=>[540,1020]),cash:700,lastPaidDay:-1});
@@ -247,11 +248,13 @@ describe('expanded productive NPC payroll',()=>{
     sim.state.jointAccounts![account.id]=account;worker.jointAccountId=a.jointAccountId=account.id;
     const pay=(actor:typeof worker,amount:number,reason:string)=>{if(!service.payroll(actor,amount,reason))actor.cash+=amount;sim.state.ledger.push({actor:actor.id,amount,reason,at:sim.state.minutes});};
     npcCareerTick(sim.state,worker,12,true,pay);
-    expect(account.transactions.some(t=>t.reason==='NPC completed work unit'&&t.amount>0)).toBe(true);
-    expect(account.transactions.some(t=>t.reason==='NPC uniform supplement'&&t.amount>0)).toBe(true);
+    // Payroll now settles as daily wages once attendance reaches 120 minutes,
+    // instead of crediting each work unit immediately.
+    sim.state.minutes=720;npcCareerTick(sim.state,worker,120,true,pay);
+    expect(account.transactions.some(t=>t.reason==='Daily wages'&&t.amount>0)).toBe(true);
     expect(account.balance).toBe(account.transactions.reduce((sum,t)=>sum+t.amount,0));expect(worker.cash).toBe(700);
     expect(service.payroll(worker,50,'Completed home freelance task')).toBe(false);
     service.command(a,{type:'financialSharing',action:'end'});
-    npcCareerTick(sim.state,worker,12,true,pay);expect(worker.cash).toBeGreaterThan(700);
+    sim.state.minutes=1440+720;npcCareerTick(sim.state,worker,120,true,pay);expect(worker.cash).toBeGreaterThan(700);
   });
 });

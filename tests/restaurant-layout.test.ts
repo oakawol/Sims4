@@ -55,7 +55,12 @@ describe('Aangan dining room and staff housing', () => {
 
   it('repairs misplaced generated office desks in current saves while keeping furniture edits and purchases', () => {
     const state = createState() as SavedState;
-    state.interiorLayoutVersion = 11;
+    // A current save: stamping an old version (this used to be 11, when 11
+    // was current) now also runs the V13-V15 layout migrations, which
+    // legitimately relocate the moved/renamed items into the flats lobby
+    // and change the furniture count. The office-desk repair itself is
+    // unconditional and is what this test isolates.
+    state.interiorLayoutVersion = INTERIOR_LAYOUT_VERSION;
     const desk: Prop = {id:'office:desk7',kind:'desk',name:'Developer laptop',x:8,y:13,w:2,h:1};
     const chair: Prop = {id:'office:chair7',kind:'chair',name:'Office chair',x:8.4,y:14.4,w:1,h:1};
     const moved: Prop = {...desk,id:'office:desk6',x:15,y:13,rotation:90};
@@ -100,7 +105,8 @@ describe('Aangan dining room and staff housing', () => {
     for (const home of new Set(residents.map(actor => actor.home))) {
       const household = residents.filter(actor => actor.home === home), props = state.furniture[home];
       expect(props.filter(prop => prop.kind === 'bed').length,home).toBeGreaterThanOrEqual(household.length);
-      expect(new Set(household.map(actor => assignedBed(actor,props,residents)?.id)).size,home).toBe(household.length);
+      const couples=household.filter(actor=>Object.entries(actor.relationships||{}).some(([id,rel])=>rel.status==='married'&&household.some(other=>other.id===id))).length/2;
+      expect(new Set(household.map(actor => assignedBed(actor,props,residents)?.id)).size,home).toBe(household.length-couples); // married couples share a bed
       for (const bed of props.filter(prop => prop.kind === 'bed')) {
         const point = bedFoot(bed);
         expect(isOpen(home,point.x,point.y,props),bed.id).toBe(true);
@@ -124,7 +130,7 @@ describe('Aangan dining room and staff housing', () => {
     expect(state.furniture.cafe).toEqual(building('cafe')!.interior.props);
     expect(state.furniture.home_market).toEqual(building('home_market')!.interior.props);
     for(const home of ['home_garden','home_station'])expect(state.furniture[home]).toEqual(building(home)!.interior.props);
-    expect(state.npcs.rahul).toEqual(before);
+    expect(state.npcs.rahul).toEqual({...before,sleepBedId:state.npcs.rahul.sleepBedId});expect(state.npcs.rahul.sleepBedId).toBeTruthy(); // migration freezes his bed, nothing else
     expect(Object.keys(state.npcs)).toHaveLength(Object.keys(createState().npcs).length);
     expect(state.interiorLayoutVersion).toBe(INTERIOR_LAYOUT_VERSION);
     const saved = JSON.stringify(state);

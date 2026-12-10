@@ -26,7 +26,7 @@ describe('persistent water need and carried drinks',()=>{
     expect(restored.state.players[player.id].inventory).toEqual({water:2,coffee:1,poha:3});
   });
 
-  it('keeps existing water values and migrates only missing drink stock on reload',()=>{
+  it('keeps existing water values and does not resurrect missing drink stock on reload',()=>{
     const {sim,player}=hydrationTown();player.needs.water=37;
     const old=JSON.parse(JSON.stringify(sim.state));
     for(const id of ['water','nimbupani','lassi'])delete old.stock.cafe[id];
@@ -35,7 +35,8 @@ describe('persistent water need and carried drinks',()=>{
     expect(restored.state.players[player.id].needs.water).toBe(37);
     for(const id of ['water','nimbupani','lassi']){
       expect(FOOD_MENU.find(item=>item.id===id)?.category).toBe('Drinks');
-      expect(restored.state.stock.cafe[id],id+' legacy stock').toBeGreaterThan(0);
+      // Missing stock migrates to 0 (b9cd1c5): reload must not resurrect sold-out stock.
+      expect(restored.state.stock.cafe[id],id+' legacy stock').toBe(0);
       expect(fresh.stock.cafe[id],id+' new stock').toBeGreaterThan(0);
     }
     expect(restored.state.stock.cafe.chai).toBe(0);
@@ -74,8 +75,9 @@ describe('persistent water need and carried drinks',()=>{
     const awake=hydrationTown(),asleep=hydrationTown();
     awake.player.needs.water=85;asleep.player.needs.water=85;asleep.player.activity='Sleeping';
     awake.sim.tick(20);asleep.sim.tick(20);
-    expect(awake.player.needs.water).toBeCloseTo(83,6);
-    expect(asleep.player.needs.water).toBeCloseTo(84.3,6);
+    // Slower drain (ef2d187): awake 0.05/min, sleeping 0.02/min over 20 min.
+    expect(awake.player.needs.water).toBeCloseTo(84,6);
+    expect(asleep.player.needs.water).toBeCloseTo(84.6,6);
     expect(awake.sim.state.minutes).toBe(680);expect(asleep.sim.state.minutes).toBe(680);
   });
 
@@ -108,7 +110,7 @@ describe('persistent water need and carried drinks',()=>{
     player.needs.water=40;player.inventory={};
     sim.tick(3);
     expect(resident.inventory.water).toBe(0);expect(resident.needs.water).toBeGreaterThan(40);
-    expect(player.needs.water).toBeCloseTo(39.7,6);expect(player.inventory.water||0).toBe(0);
+    expect(player.needs.water).toBeCloseTo(39.85,6);expect(player.inventory.water||0).toBe(0);
   });
 
   it('stops a barista work commute while drinking, then replans the commute after hydrating',()=>{
@@ -147,7 +149,7 @@ describe('persistent water need and carried drinks',()=>{
     player.needs.water=40;player.inventory={};
     sim.tick(20);
     expect(resident.needs.water).toBeGreaterThan(40);
-    expect(player.needs.water).toBeCloseTo(38,6);
+    expect(player.needs.water).toBeCloseTo(39,6);
   });
 
   it('keeps water above zero and makes prolonged dehydration damage health',()=>{

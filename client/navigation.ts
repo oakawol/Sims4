@@ -1,9 +1,10 @@
 import type { Actor, Point, Prop, WorldState } from '../shared/types';
 import { building, TOWN } from '../shared/world';
 import { GANGS } from '../shared/gang-world';
-import { findPath, standAt } from '../shared/pathfinding';
+import { findPath, GPS_TURN_PENALTY, standAt } from '../shared/pathfinding';
 import { isWorkstation, workplaceStatus, workstationApproach } from '../shared/workplace';
 import { SECRET_ENTRANCE, nightLockState } from '../shared/underworld';
+import { flatForActor, isApartmentBuilding } from '../shared/flats';
 
 export interface Waypoint extends Point {
   zone?: string;
@@ -17,7 +18,7 @@ export interface Waypoint extends Point {
 export interface NavigationView {
   zone: string; title: string; width: number; height: number;
   player: Point & { facing: string }; props: Prop[];
-  residents: Point[]; vehicles: Point[];
+  residents: (Point & { police?: boolean; pursuing?: boolean })[]; vehicles: Point[];
   home?: Point; work?: Point; delivery?: Point; waypoint?: Point; waypointLabel?: string;
   route: Point[]; instruction: string; distance?: number; hasWaypoint: boolean;
   homeWaypoint?: Waypoint; workWaypoint?: Waypoint;
@@ -98,18 +99,95 @@ export function resolveWaypoint(input: Waypoint | undefined, state: WorldState, 
   return { ...waypoint, zone, label: waypoint.label || place(waypoint.buildingId || '')?.name || 'Marked pin' };
 }
 
-const routes = new Map<string, Point[]>();
-function walkingRoute(zone: string, from: Point, to: Point, props: Prop[]): Point[] {
-  const goal = standAt(zone, to, props);
-  const key = JSON.stringify([zone, from.x, from.y, goal.x, goal.y,
-    zone === 'town' ? '' : props.map(p => [p.id, p.kind, p.x, p.y, p.w, p.h])]);
-  let path = routes.get(key);
-  if (!path) {
-    path = findPath(zone, from, goal, props);
-    if (routes.size > 100) routes.clear();
-    routes.set(key, path);
+/**
+ * Sticky GPS route: one computed polyline per (player, leg zone, waypoint),
+ * trimmed from the player's progress along it. It is recomputed ONLY when
+ * the waypoint or leg zone changes (a new cache key), the interior floor
+ * plan changes, the target moved >8 tiles from the route end, or the player
+ * is >8 tiles off-route. Re-pathfinding from the exact player position on
+ * every snapshot made equal-cost A* legs flip sides (GPS flicker), and the
+ * minimap / full map / phone each flipped independently. All three surfaces
+ * call navigationView (town surfaces via townNavigationView), so in town
+ * they now share this exact trimmed route.
+ */
+export const ROUTE_REROUTE_OFF_ROUTE_TILES = 8;
+export const navigationRouteStats = { computations: 0 };
+interface StickyRoute { route: Point[]; target: Point; origin: Point; progress: number; propsKey: string }
+const stickyRoutes = new Map<string, StickyRoute>();
+export function resetNavigationRouteCache() {
+  stickyRoutes.clear(); navigationRouteStats.computations = 0;
+}
+
+/** Drop collinear grid steps so the polyline is corners only. */
+export function simplifyRoute(points: Point[]): Point[] {
+  const out: Point[] = [];
+  for (const p of points) {
+    const last = out[out.length - 1];
+    if (last && Math.hypot(p.x - last.x, p.y - last.y) < 1e-6) continue;
+    out.push({ x: p.x, y: p.y });
+    while (out.length >= 3) {
+      const [a, b, c] = out.slice(-3);
+      const cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+      if (Math.abs(cross) > 1e-6) break;
+      out.splice(out.length - 2, 1);
+    }
   }
-  return path.length ? [{ x: from.x, y: from.y }, ...path] : [];
+  return out;
+}
+
+/** Closest point on the route at/after `progress`; earliest segment within
+ * 2 tiles of the best distance wins, so a parallel return leg cannot steal
+ * the trim and skip most of the route. */
+export function trimRoute(route: Point[], from: Point, progress = 0):
+  { route: Point[]; offRoute: number; progress: number } {
+  if (route.length < 2) return { route: route.map(p => ({ ...p })), offRoute: route.length ? distance(from, route[0]) : Infinity, progress: 0 };
+  let best = { segment: 0, point: route[0], dist: Infinity };
+  const start = Math.max(0, Math.min(progress - 3, route.length - 2));
+  const candidates: typeof best[] = [];
+  for (let i = start; i < route.length - 1; i++) {
+    const a = route[i], b = route[i + 1], dx = b.x - a.x, dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((from.x - a.x) * dx + (from.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    const point = { x: a.x + dx * t, y: a.y + dy * t };
+    candidates.push({ segment: i, point, dist: distance(from, point) });
+  }
+  // Progress is monotonic: only a segment >2 tiles closer than every
+  // forward segment may move the trim backwards (real backtracking).
+  const forward = candidates.filter(c => c.segment >= progress);
+  const minForward = Math.min(...forward.map(c => c.dist));
+  const backward = candidates.filter(c => c.segment < progress && c.dist < minForward - 2)
+    .sort((a, b) => a.dist - b.dist)[0];
+  best = backward || forward.find(c => c.dist <= minForward + 2) || candidates[0];
+  const rest = route.slice(best.segment + 1).map(p => ({ ...p }));
+  const trimmed = simplifyRoute([{ x: from.x, y: from.y }, best.point, ...rest]);
+  return { route: trimmed, offRoute: best.dist, progress: best.segment };
+}
+
+function walkingRoute(zone: string, from: Point, to: Point, props: Prop[], cacheKey: string, facing: string): Point[] {
+  const goal = standAt(zone, to, props);
+  const propsKey = zone === 'town' ? '' : JSON.stringify(props.map(p => [p.id, p.kind, p.x, p.y, p.w, p.h]));
+  const cached = stickyRoutes.get(cacheKey);
+  if (cached && cached.propsKey === propsKey && !cached.route.length
+      && distance(cached.target, goal) <= ROUTE_REROUTE_OFF_ROUTE_TILES
+      && distance(cached.origin, from) <= ROUTE_REROUTE_OFF_ROUTE_TILES) return [];
+  if (cached && cached.propsKey === propsKey && cached.route.length
+      && distance(cached.target, goal) <= ROUTE_REROUTE_OFF_ROUTE_TILES) {
+    const trimmed = trimRoute(cached.route, from, cached.progress);
+    if (trimmed.offRoute <= ROUTE_REROUTE_OFF_ROUTE_TILES) {
+      cached.progress = trimmed.progress;
+      // Follow a slowly moving target without re-pathfinding.
+      const route = trimmed.route;
+      if (route.length && distance(route[route.length - 1], goal) > .01) route[route.length - 1] = { ...goal };
+      while (route.length > 1 && distance(route[route.length - 1], route[route.length - 2]) < .01) route.pop();
+      return route;
+    }
+  }
+  navigationRouteStats.computations++;
+  const path = findPath(zone, from, goal, props, false,
+    { turnPenalty: GPS_TURN_PENALTY, facing });
+  const route = path.length ? simplifyRoute([{ x: from.x, y: from.y }, ...path]) : [];
+  if (stickyRoutes.size > 64) stickyRoutes.clear();
+  stickyRoutes.set(cacheKey, { route, target: { ...goal }, origin: { x: from.x, y: from.y }, progress: 0, propsKey });
+  return route.map(p => ({ ...p }));
 }
 
 function workstation(state: WorldState, player: Actor, waypoint: Waypoint): Point | undefined {
@@ -125,7 +203,10 @@ function workstation(state: WorldState, player: Actor, waypoint: Waypoint): Poin
     const station=props.find(prop=>prop.id.endsWith(player.gangMission?.kind==='lab'?':lab':':stash'));
     return station?workstationApproach(state,player,station,player.zone):undefined;
   }
-  const stations = props.filter(p => isWorkstation(player, p, player.zone)).sort((a, b) => distance(a, player) - distance(b, player));
+  const ownFlat = isApartmentBuilding(player.zone) && player.home === player.zone
+    ? flatForActor(player, props, [...Object.values(state.npcs), ...Object.values(state.players)]) : undefined;
+  const stations = props.filter(p => isWorkstation(player, p, player.zone) && (!ownFlat || !p.flatId || p.flatId === ownFlat.id))
+    .sort((a, b) => distance(a, player) - distance(b, player));
   for (const station of stations) {
     const approach = workstationApproach(state, player, station, player.zone);
     if (approach) return approach;
@@ -149,7 +230,7 @@ export function navigationView(state: WorldState, player: Actor, input?: Waypoin
     width: indoors ? room?.interior.width || 24 : TOWN.width,
     height: indoors ? room?.interior.height || 18 : TOWN.height,
     player: { x: player.x, y: player.y, facing: player.facing }, props,
-    residents: [...Object.values(state.npcs), ...Object.values(state.players).filter(a => a.id !== player.id && a.online !== false)].filter(a => a.zone === player.zone),
+    residents: [...Object.values(state.npcs), ...Object.values(state.players).filter(a => a.id !== player.id && a.online !== false)].filter(a => a.zone === player.zone).map(a => ({ x: a.x, y: a.y, police: a.job === 'Police officer', pursuing: !!state.policeTeams?.some(t => t.officerIds.includes(a.id)) })),
     vehicles: state.vehicles.filter(v => v.zone === player.zone),
     home: localPlace(player.home), work: hasWork ? indoors && destination === player.zone
       ? workstation(state, player, buildingWaypoint(destination, 'work')!) : localPlace(destination) : undefined,
@@ -177,7 +258,13 @@ export function navigationView(state: WorldState, player: Actor, input?: Waypoin
   }
   if (!target) { view.instruction = sameBuilding ? 'No reachable workstation in this room' : 'Destination unavailable'; return view; }
   view.waypoint = { x: target.x, y: target.y };
-  view.route = walkingRoute(player.zone, player, target, props);
+  // Waypoint identity (not the moving player, and not a moving target's
+  // live coordinates) keys the sticky route; leg zone is in the key, so
+  // stepping indoors/outdoors is the zone-change reroute.
+  const routeKey = JSON.stringify([player.id, player.zone, waypoint.zone, waypoint.buildingId,
+    waypoint.kind, waypoint.targetId, waypoint.followJob ? 'job' : '',
+    waypoint.targetId || waypoint.followJob ? '' : `${waypoint.x.toFixed(2)},${waypoint.y.toFixed(2)}`]);
+  view.route = walkingRoute(player.zone, player, target, props, routeKey, player.facing);
   view.distance = view.route.length ? view.route.slice(1).reduce((sum, p, i) => sum + distance(p, view.route[i]), 0) : undefined;
   const near = distance(player, standAt(player.zone, target, props)) < 1.7;
   if (near) view.instruction = indoors && !sameBuilding && waypoint.zone !== player.zone ? 'E · Exit to street'
@@ -191,4 +278,12 @@ export function navigationView(state: WorldState, player: Actor, input?: Waypoin
   else if (near && !indoors && waypoint.buildingId && nightLockState(state,waypoint.buildingId,player).locked) view.instruction = 'Locked for the night · E to pick lock with a carried tool';
   if (waypoint.meetingPoint && player.zone === 'town') view.instruction = 'Street meeting point · recruitment 20:00–06:00';
   return view;
+}
+
+/** The town-leg view shared by the full-screen map and phone Indore Maps:
+ * an indoor player is projected to their building door. In town this is the
+ * identical sticky route the minimap draws. */
+export function townNavigationView(state: WorldState, player: Actor, input?: Waypoint): NavigationView {
+  const marker = townPoint(player) || { x: TOWN.width / 2, y: TOWN.height / 2 };
+  return navigationView(state, { ...player, ...marker, zone: 'town' }, input);
 }

@@ -1,28 +1,32 @@
 import Phaser from 'phaser';
 import type { Prop } from '../shared/types';
 import { vehicleTexture } from './vehicle-art';
+import { vehicleCatalogueModel } from '../shared/vehicle-catalogue';
+import { showroomDisplayModelId } from '../shared/showroom-display';
 
 type AddStatic = (object: Phaser.GameObjects.GameObject) => unknown;
 const TILE = 16;
-const nativeKinds = new Set(['desk', 'computer', 'laptop', 'counter', 'register', 'workstation', 'espresso', 'coffee', 'stove', 'kitchen', 'fridge', 'sink', 'toilet', 'shower', 'table', 'workbench', 'equipment', 'cell', 'vehicle', 'fountain', 'atm', 'sign', 'wall']);
+const nativeKinds = new Set(['desk', 'computer', 'laptop', 'counter', 'register', 'workstation', 'espresso', 'coffee', 'stove', 'kitchen', 'fridge', 'sink', 'toilet', 'shower', 'table', 'workbench', 'equipment', 'cell', 'vehicle', 'fountain', 'atm', 'sign', 'wall', 'shelf', 'shelves', 'wardrobe', 'cabinet']);
 
 /** Draws a prop against its occupied floor rectangle, with elevation above it. */
 export function drawPropArt(scene: Phaser.Scene, p: Prop, zone: string, addStatic: AddStatic): boolean {
   if (p.kind === 'door') return true; // The room renderer supplies the actual portal.
   if (zone === 'showroom' && p.kind === 'vehicle') {
-    const car = p.id.endsWith('display-car');
-    const kind = car ? 'hatchback' : p.id.endsWith('display-bike') ? 'motorcycle' : 'scooter';
-    const color = car ? 0x6e93bb : kind === 'motorcycle' ? 0xa34d43 : 0xd5b365;
+    const model = vehicleCatalogueModel(showroomDisplayModelId(p.id) || '');
+    const kind = model?.kind || (p.id.endsWith('display-bike') ? 'motorcycle' : p.id.endsWith('display-scooter') ? 'scooter' : 'hatchback');
+    const color = model?.color ?? 0x6e93bb;
     const texture = vehicleTexture(scene,{kind,color});
     const width = (p.w || 1) * TILE, height = (p.h || 1) * TILE;
     const group = scene.add.container((p.x + (p.w || 1)/2)*TILE,(p.y + (p.h || 1)/2)*TILE).setDepth((p.y + (p.h || 1))*TILE);
     const shadow = scene.add.ellipse(2, height*.35, width*.85, height*.25, 0x243932, .22);
-    const vehicle = scene.add.image(0,0,texture).setDisplaySize(width*.8,height*.86);
+    const vehicle = scene.add.image(0,0,texture).setDisplaySize(width*.8,height*.86).setAngle(p.rotation || 0);
     vehicle.setName(p.id);
     group.add([shadow,vehicle]); addStatic(group);
     return true;
   }
-  if (zone === 'cafe' && p.kind === 'chair') { drawDiningChair(scene, p, addStatic); return true; }
+  // Dining/table chairs face their table by rotation; the generic chair
+  // sprite rotated as a whole would lie on its side for east/west seats.
+  if (['cafe', 'poha', 'sarafa', 'bar', 'pub', 'nightclub'].includes(zone) && p.kind === 'chair') { drawDiningChair(scene, p, addStatic); return true; }
   const rotation = ((p.rotation || 0) % 360 + 360) % 360;
   const quarterTurn = rotation === 90 || rotation === 270;
   const occupiedWidth = (p.w || 1) * TILE, occupiedHeight = (p.h || 1) * TILE;
@@ -34,9 +38,12 @@ export function drawPropArt(scene: Phaser.Scene, p: Prop, zone: string, addStati
   if (['medical', 'hospital_bed', 'stretcher'].includes(p.kind)) frame = 'bed-hospital';
   if (p.kind === 'sofa' && zone !== 'town') frame = ['sofa-blue', 'sofa-tan', 'sofa-rose'][p.id.length % 3];
   if (p.kind === 'chair') frame = /office|police|hospital|bank/.test(zone) ? 'chair-office' : 'chair-wood';
-  if (p.kind === 'wardrobe' || p.kind === 'cabinet') frame = /police|firestation/.test(zone) ? 'locker' : 'wardrobe-wood';
+  // Storage must read as what it holds: bank vault, garment rails and staff
+  // lockers are not bedroom wardrobes; tailor/arms/petrol/garage/depot
+  // shelves are not bookcases. Those zones use the native art below.
+  if (p.kind === 'wardrobe' || p.kind === 'cabinet') frame = /police|firestation|gunshop|garage|petrol|utility|cleaner|road_depot/.test(zone) ? 'locker' : /bank|tailor/.test(zone) ? '' : 'wardrobe-wood';
   if (p.kind === 'plant') frame = w > 20 ? 'plant-palm' : 'plant-small';
-  if (['shelf', 'shelves'].includes(p.kind) && !medical) frame = zone === 'grocer' ? 'grocery-shelf' : 'bookshelf-gold';
+  if (['shelf', 'shelves'].includes(p.kind) && !medical) frame = zone === 'grocer' ? 'grocery-shelf' : /tailor|gunshop|petrol|garage|bank|utility|firestation|cleaner|road_depot/.test(zone) ? '' : 'bookshelf-gold';
   if (!nativeKinds.has(p.kind) && !frame && !(medical && ['shelf', 'shelves'].includes(p.kind)) && !(zone === 'town' && p.kind === 'sofa')) return false;
 
   const group = scene.add.container(p.x * TILE + occupiedWidth / 2, p.y * TILE + occupiedHeight / 2)
@@ -64,8 +71,8 @@ export function drawPropArt(scene: Phaser.Scene, p: Prop, zone: string, addStati
     return true;
   }
 
-  const kind = medical && ['shelf', 'shelves'].includes(p.kind) ? 'medical-shelf' : zone === 'town' && p.kind === 'sofa' ? 'bench' : p.kind === 'vehicle' && zone === 'cleaner' ? 'cleaning-cart' : p.kind === 'vehicle' && zone === 'utility' ? 'electrical-bay' : p.kind === 'vehicle' && zone === 'firestation' ? 'fire-bay' : p.kind;
-  const service = zone === 'cafe' ? 'restaurant' : /poha|sarafa/.test(zone) ? 'food' : /hospital|pharmacy/.test(zone) ? 'medical' : /police|bank|office/.test(zone) ? 'office' : /garage|utility|firestation|cleaner/.test(zone) ? 'workshop' : 'home';
+  const kind = medical && ['shelf', 'shelves'].includes(p.kind) ? 'medical-shelf' : zone === 'town' && p.kind === 'sofa' ? 'bench' : p.kind === 'vehicle' && zone === 'cleaner' ? 'cleaning-cart' : p.kind === 'vehicle' && zone === 'utility' ? 'electrical-bay' : p.kind === 'vehicle' && zone === 'firestation' ? 'fire-bay' : p.kind === 'vehicle' && zone === 'road_depot' ? 'road-bay' : (p.kind === 'wardrobe' || p.kind === 'cabinet') && zone === 'bank' ? 'vault' : (p.kind === 'wardrobe' || p.kind === 'cabinet') && zone === 'tailor' ? 'garment-rail' : p.kind;
+  const service = zone === 'cafe' ? 'restaurant' : /poha|sarafa/.test(zone) ? 'food' : /hospital|pharmacy/.test(zone) ? 'medical' : /police|bank|office|community_aid/.test(zone) ? 'office' : /garage|utility|firestation|cleaner|road_depot/.test(zone) ? 'workshop' : zone === 'tailor' ? 'tailor' : zone === 'gunshop' ? 'arms' : zone === 'petrol' ? 'petrol' : zone === 'grocer' ? 'grocer' : 'home';
   const key = `prop-art-${kind}-${w}-${h}-${service}`;
   if (!scene.textures.exists(key)) makePropTexture(scene, key, kind, w, h, service);
   group.add(scene.add.image(0, h / 2 + 2, key).setOrigin(.5, 1));
@@ -103,7 +110,7 @@ function drawDiningChair(scene: Phaser.Scene, p: Prop, addStatic: AddStatic) {
 /** Native pixel equipment is shared between identical props, with one GPU upload. */
 function makePropTexture(scene: Phaser.Scene, key: string, kind: string, w: number, h: number, service: string) {
   const food = service === 'food' || service === 'restaurant';
-  const rise = ['fridge', 'medical-shelf', 'shower', 'atm'].includes(kind) ? 28 : ['wall', 'sign', 'espresso', 'coffee'].includes(kind) ? 20 : 18;
+  const rise = ['fridge', 'medical-shelf', 'shower', 'atm', 'shelf', 'shelves', 'vault', 'garment-rail'].includes(kind) ? 28 : ['wall', 'sign', 'espresso', 'coffee'].includes(kind) ? 20 : 18;
   const texture = scene.textures.createCanvas(key, w + 4, h + rise + 4)!;
   const ctx = texture.getContext();
   const r = (x: number, y: number, width: number, height: number, color: string) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x) + 2, Math.round(y) + rise + 2, Math.max(1, Math.round(width)), Math.max(1, Math.round(height))); };
@@ -126,7 +133,7 @@ function makePropTexture(scene: Phaser.Scene, key: string, kind: string, w: numb
       break;
     }
     case 'counter': case 'register': case 'workstation': {
-      cabinet(service === 'medical' ? '#cee0d5' : '#dfd0af', service === 'medical' ? '#83a99c' : wood);
+      cabinet(service === 'medical' ? '#cee0d5' : service === 'arms' ? '#b9c4bb' : service === 'tailor' ? '#e3ccd4' : service === 'petrol' ? '#e8cdb4' : '#dfd0af', service === 'medical' ? '#83a99c' : service === 'arms' ? '#54655c' : service === 'tailor' ? '#9c728b' : service === 'petrol' ? '#a86a4e' : service === 'grocer' ? '#7d8c5a' : wood);
       const tx = Math.max(4, w - 25);
       r(tx, -16, 16, 9, '#39595c'); r(tx + 2, -15, 12, 5, '#8db7aa'); r(tx + 1, -7, 17, 4, '#5b7471'); r(tx + 3, -6, 9, 1, '#d4d3bb');
       if (food) { cup(7, -11); cup(17, -11); if (w > 65) { r(31, -9, 24, 4, '#a78e6a'); for (let x = 34; x < 53; x += 6) e(x, -12, 5, 5, '#e8b260'); } }
@@ -183,6 +190,47 @@ function makePropTexture(scene: Phaser.Scene, key: string, kind: string, w: numb
       r(6, -7, 11, 8, '#3f6872'); r(8, -10, 7, 4, '#7c9b94'); r(8, -1, 9, 2, '#223f4b'); if (w > 35) { r(w - 17, -9, 12, 6, '#bb9b55'); r(w - 13, -4, 5, 5, '#4f6059'); }
       break;
     }
+    case 'shelf': case 'shelves': {
+      // Contents by trade, so stock reads correctly from the shop floor:
+      // fabric bolts, locked arms cases, oil bottles, parts, bank forms.
+      const frameColor = service === 'arms' ? '#46524e' : service === 'workshop' ? '#5d6a63' : '#7a5c40';
+      r(0, -27, w, h + 26, frameColor); r(2, -25, w - 4, h + 21, service === 'arms' ? '#39443f' : '#e6dcc2');
+      const palette = service === 'tailor' ? ['#b5526d','#4f7d8c','#c9973f','#6d8c5a','#7a5a8c']
+        : service === 'petrol' ? ['#c2543a','#3f6d8c','#c9973f','#5a7d5a']
+        : service === 'workshop' ? ['#8c6a4a','#5d6a63','#a8895a','#46524e']
+        : service === 'office' ? ['#7d8c99','#a8b5ad','#c9c2a8','#5d7370']
+        : ['#a85a4a','#4f7d6d','#c9973f','#5d6d8c'];
+      for (let y = -20, row = 0; y < h - 5; y += 13, row++) {
+        r(2, y + 8, w - 4, 2, frameColor);
+        for (let x = 5, i = 0; x < w - 8; x += service === 'arms' ? 15 : 8, i++) {
+          const color = palette[(i + row) % palette.length];
+          if (service === 'arms') { r(x, y + 1, 12, 6, '#2e3833'); r(x + 2, y + 3, 8, 1, '#9db3a8'); r(x + 5, y + 2, 2, 4, '#c9b269'); }
+          else if (service === 'tailor') { r(x, y - 1, 5, 9, color); r(x + 1, y - 1, 1, 9, '#e8dcc2'); }
+          else if (service === 'petrol') { r(x, y, 5, 8, color); r(x + 1, y - 2, 3, 2, '#344d51'); r(x + 1, y + 3, 3, 2, '#eeeeda'); }
+          else if (service === 'workshop') { r(x, y, 6, 8, color); r(x + 1, y + 2, 4, 1, '#2e3833'); }
+          else { r(x, y, 5, 8, color); r(x + 1, y + 1, 3, 1, '#eeeeda'); }
+        }
+      }
+      if (service === 'arms') { r(2, -25, w - 4, 3, '#c9b269'); for (let x = 6; x < w - 4; x += 10) r(x, -24, 2, 2, '#39443f'); }
+      break;
+    }
+    case 'vault': {
+      r(0, -25, w, h + 24, '#3c4a4c'); r(2, -23, w - 4, h + 20, '#5d7370'); r(4, -21, w - 8, h + 16, '#465e5a');
+      e(w / 2 - 8, -14, 16, 16, '#2e3c3e'); e(w / 2 - 6, -12, 12, 12, '#8fa8a0'); e(w / 2 - 2, -8, 4, 4, '#344d51');
+      for (let n = 0; n < 4; n++) r(w / 2 - 1, -13 + n * 4, 2, 2, '#344d51');
+      r(4, h - 6, w - 8, 2, '#c9b269'); r(w - 7, -20, 3, 8, '#c9b269');
+      break;
+    }
+    case 'garment-rail': {
+      r(1, -24, 3, h + 23, '#6d5a4a'); r(w - 4, -24, 3, h + 23, '#6d5a4a'); r(1, -25, w - 2, 3, '#8c7460');
+      const palette = ['#b5526d','#4f7d8c','#c9973f','#6d8c5a','#7a5a8c','#c47a4a'];
+      for (let x = 5, i = 0; x < w - 9; x += 8, i++) {
+        const color = palette[i % palette.length];
+        r(x + 2, -22, 2, 3, '#d8cdb2'); r(x, -19, 7, 15, color); r(x + 1, -19, 2, 15, '#e8dcc2'); r(x, -6, 7, 2, '#5d4a3a');
+      }
+      r(1, h - 3, w - 2, 3, '#6d5a4a');
+      break;
+    }
     case 'medical-shelf': {
       r(0, -27, w, h + 26, '#6d8b82'); r(2, -25, w - 4, h + 21, '#e0e4d2');
       for (let y = -20; y < h - 5; y += 13) { r(2, y + 8, w - 4, 2, '#a2b7a8'); for (let x = 5; x < w - 6; x += 8) { r(x, y, 5, 8, '#c4dcd1'); r(x + 1, y - 1, 3, 2, '#5b8b81'); r(x + 1, y + 3, 3, 3, '#b96858'); } }
@@ -199,7 +247,12 @@ function makePropTexture(scene: Phaser.Scene, key: string, kind: string, w: numb
       r(0, -13, 3, h + 13, '#a7b5a8'); r(w - 3, -13, 3, h + 13, '#a7b5a8');
       break;
     }
-    case 'vehicle': case 'fire-bay': case 'cleaning-cart': case 'electrical-bay': {
+    case 'shelf': {
+      r(0, -20, w, h + 19, '#5d6d63'); r(2, -18, w - 4, h + 15, '#93a294');
+      for (let y = -14; y < h - 4; y += 13) { r(2, y + 8, w - 4, 2, '#5d6d63'); for (let x = 5; x < w - 7; x += 11) { r(x, y, 8, 8, x % 22 ? '#b08a58' : '#7d9b8a'); r(x + 1, y + 1, 6, 2, '#e3d3a8'); } }
+      break;
+    }
+    case 'vehicle': case 'fire-bay': case 'cleaning-cart': case 'electrical-bay': case 'road-bay': {
       r(1, 1, w - 2, h - 2, '#5a6b65'); for (let y = 4; y < h - 3; y += 10) { r(2, y, 3, 6, '#d2b16c'); r(w - 5, y, 3, 6, '#d2b16c'); }
       if (kind === 'cleaning-cart') {
         r(12, 14, w - 24, h - 31, '#788b75'); r(13, 15, w - 26, 3, '#c6d1b2');
@@ -225,6 +278,14 @@ function makePropTexture(scene: Phaser.Scene, key: string, kind: string, w: numb
         r(x + 2, 35, width - 4, h - 52, '#c7c6a8'); r(x + 6, 38, 3, h - 59, '#6c7e77'); r(x + width - 9, 38, 3, h - 59, '#6c7e77');
         for (let y = 40; y < h - 20; y += 6) r(x + 8, y, width - 16, 2, '#7f9185');
         r(x + 3, 4, 7, 3, '#90c0ca'); r(x + width - 10, 4, 7, 3, '#db9a64');
+        break;
+      }
+      if (kind === 'road-bay') {
+        // Road roller, cones and barriers — not a parked car indoors.
+        e(14, h - 34, w - 28, 22, '#8a8f8c'); e(18, h - 30, w - 36, 14, '#c8cbc2');
+        r(20, 12, w - 40, 26, '#c47b3a'); r(24, 16, w - 48, 10, '#416a73'); r(24, 30, w - 48, 4, '#e8dcc0');
+        for (const x of [10, w - 18]) { r(x, h - 24, 8, 3, '#d97b3f'); r(x + 2, h - 32, 4, 8, '#e08a4a'); r(x + 2, h - 28, 4, 2, '#f3ead2'); }
+        r(12, 44, w - 24, 5, '#e3e0d2'); for (let x = 14; x < w - 16; x += 12) r(x, 44, 6, 5, '#c4553b');
         break;
       }
       const cw = Math.min(34, w - 16), cx = (w - cw) / 2; r(cx - 3, h * .22, cw + 6, h * .5, '#293b40'); r(cx, h * .1, cw, h * .74, service === 'workshop' ? '#b8664e' : '#558b91'); r(cx + 3, h * .23, cw - 6, h * .22, '#355865'); r(cx + 4, h * .24, cw - 8, 3, '#90b4b1'); r(cx + 4, h * .67, cw - 8, 7, '#42636b');

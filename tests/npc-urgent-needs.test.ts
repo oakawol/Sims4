@@ -4,6 +4,7 @@ import { Simulation } from '../shared/sim';
 import type { Actor, Vehicle } from '../shared/types';
 import { assignedCompanyVehicle } from '../shared/vehicle-economy';
 import { building } from '../shared/world';
+import { pinOnDuty } from './helpers/roster';
 
 function town(at = 660) {
   const sim = new Simulation();
@@ -207,7 +208,7 @@ describe('NPC urgent needs override ordinary routines', () => {
     expect(sim.command(player.id, { type: 'restaurantSeat', seatId: seat.id })).toContain('Seated');
     expect(sim.command(player.id, { type: 'restaurantOrder', item: 'poha' })).toContain('ordered');
     const waiter = sim.state.npcs.restaurant_server_day2, order = sim.state.dineInOrders![0];
-    delete waiter.diningUntil;
+    delete waiter.diningUntil;pinOnDuty(waiter,[360,960]);pinOnDuty(sim.state.npcs.priya,[360,960]);
     Object.assign(waiter, { zone: 'cafe', x: 16, y: 24, inventory: { water: 1 } });
     order.waiterId = waiter.id;
     Object.assign(sim.state.npcs.priya, { zone: 'cafe', x: 7, y: 4.5 });
@@ -232,7 +233,7 @@ describe('NPC urgent needs override ordinary routines', () => {
       createdAt: sim.state.minutes, updatedAt: sim.state.minutes,
     });
     const order = sim.state.dineInOrders![0];
-    Object.assign(sim.state.npcs.restaurant_server_day2, { zone: 'cafe', x: 16, y: 24 });
+    pinOnDuty(sim.state.npcs.restaurant_server_day2,[360,960]);pinOnDuty(sim.state.npcs.priya,[360,960]);Object.assign(sim.state.npcs.restaurant_server_day2, { zone: 'cafe', x: 16, y: 24 });
     Object.assign(sim.state.npcs.priya, { zone: 'cafe', x: 7, y: 4.5 });
     for (let step = 0; step < 1000 && order.eatenAt === undefined; step++) {
       sim.tick(.1);
@@ -248,7 +249,7 @@ describe('NPC urgent needs override ordinary routines', () => {
   it('hydrates a working delivery rider without replacing the order, payment or assigned scooter', () => {
     const sim = town(500), player = sim.state.players.observer;
     const rider = sim.state.npcs.food_courier, scooter = assignedCompanyVehicle(sim.state, rider)!;
-    delete rider.diningUntil;
+    delete rider.diningUntil;pinOnDuty(rider,[360,960]);pinOnDuty(sim.state.npcs.sunita,[360,960]);
     Object.assign(rider, { zone: 'cafe', x: 6, y: 7.8, inventory: { water: 1 } });
     Object.assign(sim.state.npcs.sunita, { zone: 'cafe', x: 5, y: 5 });
     expect(sim.command(player.id, { type: 'foodOrder', item: 'dosa', quantity: 1 })).toContain('Order placed');

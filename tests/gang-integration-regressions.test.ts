@@ -95,13 +95,15 @@ describe('gang integration regressions', () => {
     Object.assign(buyer, { zone: 'town', x: 98, y: 44, cash: 1000, needs: freshNeeds() });
     sim.state.npcs = { [buyer.id]: buyer }; supply(sim, player);
     sim.command(player.id, { type: 'gangJob', action: 'accept', kind: 'sale' });
+    // East of the sleeping-quarters partition (x=12) on clear floor:
+    // x=13,y=6 is inside the crew wardrobe, so use x=16.
     Object.assign(player, { zone: 'gang_malwa', x: 11.3, y: 6 });
-    Object.assign(buyer, { zone: 'gang_malwa', x: 13, y: 6 });
+    Object.assign(buyer, { zone: 'gang_malwa', x: 16, y: 6 });
     expect(lineOfSight(player.zone, player, buyer, sim.state.furniture[player.zone])).toBe(false);
     const cash = player.cash;
     expect(sim.command(player.id, { type: 'gangJob', action: 'complete' })).toContain('Meet your marked buyer');
     expect(player.cash).toBe(cash); expect(player.inventory.gang_drugs).toBe(1);
-    player.x = 13; player.y = 7.5;
+    player.x = 16; player.y = 7.5;
     expect(sim.command(player.id, { type: 'gangJob', action: 'complete' })).toContain('Earned ₹450');
     expect(player.cash).toBe(cash + 450); expect(player.inventory.gang_drugs).toBe(0);
   });

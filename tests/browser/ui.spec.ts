@@ -39,9 +39,9 @@ test('phone stays inside the viewport, omits Emotes and starts with an empty war
   expect(bounds!.height).toBeGreaterThan(bounds!.width);
   expect(await handset.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('linear-gradient');
   const appTitles = {
-    work: 'WorkPlace', contacts: 'Contacts', chats: 'Messages', map: 'Town map',
+    work: 'WorkPlace', contacts: 'Contacts', chats: 'Messages', map: 'Indore Maps',
     news: 'Indore Post', underworld: 'Underworld', house: 'My home', bank: 'Paisa',
-    settings: 'Town controls', shops: 'Local shops', travel: 'Travel', food: 'Food', inventory: 'Inventory',
+    settings: 'Settings', shops: 'Local shops', travel: 'Travel', food: 'Food', inventory: 'Inventory',
     mail: 'Work email', bills: 'Bills', police: 'Police', wardrobe: 'Wardrobe', pets: 'Pets', car: 'Car',
   };
   const tiles = page.locator('.app-grid > .app-tile');

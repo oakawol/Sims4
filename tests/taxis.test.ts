@@ -3,6 +3,7 @@ import type { Actor, WorldState } from '../shared/types';
 import { TaxiService, activeTaxiRide, taxiQuote, type TaxiHooks, type TaxiRide } from '../shared/taxis';
 import { building, createState, freshNeeds } from '../shared/world';
 import { isOpen } from '../shared/pathfinding';
+import { renderTaxi } from '../client/taxi-ui';
 
 function fixture() {
   let state = createState(); state.minutes = 720; state.eventsEnabled = false;
@@ -37,6 +38,7 @@ function fixture() {
 }
 
 describe('physical town taxis', () => {
+  it('refuses a taxi to the current location',()=>{const town=fixture();const q=taxiQuote(town.state,town.state.players.passenger,'playerhome');expect(q.ready).toBe(false);expect(q.reason).toContain('already here');});
   it('physically collects and drives players and NPCs, resumes a saved passenger journey, and refunds a missed pickup once', () => {
     const town = fixture();
     let passenger = town.state.players.passenger;
@@ -68,11 +70,11 @@ describe('physical town taxis', () => {
     passenger = town.state.players.passenger; ride = town.state.taxiRides![0];
     const restoredCar = town.state.vehicles.find(car => car.id === ride.vehicleId)!;
     expect(restoredCar).toMatchObject(position); expect(passenger.ridingVehicleId).toBe(restoredCar.id);
-    expect(passenger.bank).toBe(paidBank); expect(town.state.vehicles.filter(car => car.companyId === 'taxi')).toHaveLength(2);
+    expect(passenger.bank).toBe(paidBank); expect(town.state.vehicles.filter(car => car.companyId === 'taxi')).toHaveLength(6);
     town.wait(() => ride.stage === 'completed');
     expect(restoredCar.parking).toMatchObject(ride.dropoff);
     expect(passenger.zone).toBe('town'); expect(passenger.ridingVehicleId).toBeUndefined(); expect(passenger.taxiRideId).toBeUndefined();
-    expect(restoredCar.driver).toBeUndefined(); expect(ride.settledAt).toBeDefined(); expect(ride.refundedAt).toBeUndefined();
+    expect(restoredCar.driver).toBe(driver.id); expect(town.state.npcs[driver.id].vehicle).toBe(restoredCar.id); expect(town.state.npcs[driver.id].activity).toBe('Returning taxi to Patel Motors'); expect(ride.settledAt).toBeDefined(); expect(ride.refundedAt).toBeUndefined();
     expect(passenger.bank).toBe(paidBank);
 
     // A missed pickup refunds precisely the reserved cash/bank, including on reload.
@@ -98,5 +100,23 @@ describe('physical town taxis', () => {
     town.wait(() => npcRide.stage === 'completed');
     expect(npcRide.boardedAt).toBeDefined(); expect(npc.zone).toBe('town');
     expect(npc.ridingVehicleId).toBeUndefined(); expect(npc.vehicle).toBeUndefined();
+  });
+  it('records why a taxi ended so Taxi can show it after the toast', () => {
+    const town = fixture();
+    const passenger = town.state.players.passenger;
+    expect(town.service.command(passenger, { type: 'bookTaxi', destinationId: 'office' })).toContain('Taxi booked');
+    const ride = town.state.taxiRides![0];
+    // Queued/en-route rides no longer expire; only a missed pickup ends one.
+    town.state.minutes = ride.deadline + 1;
+    town.service.tick(.25);
+    expect(activeTaxiRide(ride)).toBe(true);
+    ride.stage = 'waiting_pickup'; ride.deadline = town.state.minutes - 1;
+    passenger.zone = 'office'; Object.assign(passenger, building('office')!.interior.spawn);
+    town.service.tick(.25);
+    expect(ride.stage).toBe('failed');
+    expect(ride.failure).toContain('Missed pickup');
+    expect(ride.refundedAt).toBeDefined();
+    expect(renderTaxi(town.state, passenger)).toContain('data-taxi-outcome');
+    expect(renderTaxi(town.state, passenger)).toContain('refunded');
   });
 });

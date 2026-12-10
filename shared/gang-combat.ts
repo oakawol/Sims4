@@ -7,10 +7,12 @@ import { residentAssigned } from './resident-life';
 import { lineOfSight } from './pathfinding';
 import { npcNeedsRecovery } from './npc-needs';
 import { onShift } from './work';
+import { pruneGunfire, recordBurst } from './gunfire';
+import { dispatchPolice, releasePoliceDispatch, backfillPoliceWeapons } from './police-dispatch';
 
 export const GANG_PATROL_HEAT=30;
 export const GANG_RAID_HEAT=60;
-const sites:Point[]=[{x:79,y:43.8},{x:68,y:55.5},{x:95,y:59}];
+const sites:Point[]=[{x:170,y:76},{x:119,y:74},{x:180,y:102}];
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const living=(a:Actor,at:number)=>a.needs.health>25&&a.jailUntil<=at&&a.hospitalUntil<=at&&a.online!==false;
 let sequence=0;
@@ -23,10 +25,13 @@ interface CombatHooks {
   visible(observer:Actor,target:Actor):boolean;
   news(title:string,body:string):void;
   notify?(text:string):void;
+  fatalBlow?(attacker:Actor,target:Actor):boolean;
+  say?(id:string,text:string):void;
 }
 
 /** Saved clashes and physical police activity share the ordinary town clock. */
 export class GangCombat {
+  private fatalRolled=new Set<string>();
   constructor(private state:WorldState,private hooks:CombatHooks){ensureGangState(state);}
   private get data(){return this.state.gangs!;}
   private actors(){return [...Object.values(this.state.players),...Object.values(this.state.npcs)];}
@@ -42,12 +47,12 @@ export class GangCombat {
     return this.assigned(actor);
   }
   private assigned(actor:Actor,ownPatrol?:GangId):boolean{
-    return !!this.data.clashes?.some(clash=>clash.status!=='resolved'&&clash.actorIds.includes(actor.id))
+    return !!this.data.clashes?.some(clash=>clash.status!=='resolved'&&(clash.actorIds.includes(actor.id)||clash.policeResponderIds?.includes(actor.id)))
       ||Object.entries(this.data.factions).some(([id,faction])=>id!==ownPatrol&&faction.patrolOfficerId===actor.id&&(faction.patrolUntil??0)>this.state.minutes)
       ||Object.values(this.data.factions).some(faction=>faction.raid&&faction.raid.status!=='resolved'&&faction.raid.officerIds.includes(actor.id));
   }
   private officerAvailable(a:Actor,ownPatrol?:GangId){
-    return a.job==='Police officer'&&living(a,this.state.minutes)&&!a.vehicle&&!npcNeedsRecovery(a)&&!residentAssigned(this.state,a.id)&&!this.assigned(a,ownPatrol)
+    return a.job==='Police officer'&&!a.activity.includes('Constable duty')&&!a.activity.includes('Station duty')&&living(a,this.state.minutes)&&!a.vehicle&&!npcNeedsRecovery(a)&&!residentAssigned(this.state,a.id)&&!this.assigned(a,ownPatrol)
       &&onShift(a,this.state.minutes,Object.keys(this.state.npcs).indexOf(a.id))
       &&!this.state.incidents.some(incident=>incident.responderId===a.id&&!['resolved','treated','extinguished'].includes(incident.status));
   }
@@ -57,15 +62,17 @@ export class GangCombat {
   }
   private announce(title:string,body:string){this.hooks.news(title,body);this.hooks.notify?.(`${title}: ${body}`);}
   private availableEnforcer(a:Actor):boolean {
-    return a.gangResident?.duty==='enforcer'&&onShift(a,this.state.minutes)&&living(a,this.state.minutes)
+    return !!a.gangResident&&a.gangResident.duty!=='leader'&&onShift(a,this.state.minutes)&&living(a,this.state.minutes)
       &&!a.wanted&&!a.gangMission&&!npcNeedsRecovery(a)&&!residentAssigned(this.state,a.id)&&!this.busy(a)
       &&(this.state.clashCooldowns?.[a.id]||0)<=this.state.minutes;
   }
   private pairKey(a:string,b:string){return [a,b].sort().join(':');}
   private pairAvailable(a:Actor,b:Actor){return (this.state.clashCooldowns?.[this.pairKey(a.id,b.id)]||0)<=this.state.minutes;}
-  startClash(actor?:Actor,encounter?:{actorIds:string[];point?:Point;immediate?:boolean}):{id:string;targetId:string;point:Point}|undefined {
+  startClash(actor?:Actor,encounter?:{actorIds:string[];point?:Point;immediate?:boolean},explicit=false):{id:string;targetId:string;point:Point}|undefined {
     const at=this.state.minutes;
-    if(!gangNight(at)||!actor&&!this.state.eventsEnabled)return;
+    // eventsEnabled gates autonomous clashes; an explicitly proposed
+    // event (proposeEvent) or a player contract still goes ahead.
+    if(!gangNight(at)||!actor&&!explicit&&!this.state.eventsEnabled)return;
     const active=(this.data.clashes||[]).filter(clash=>clash.status!=='resolved');
     // Player contracts can join a current encounter even when both slots are occupied.
     if(actor){
@@ -92,7 +99,7 @@ export class GangCombat {
     const clash:GangClash={id:`clash-${night}-${Math.floor(at)}-${++sequence}`,night,point:{...point},actorIds:members.map(a=>a.id),startedAt:at,expiresAt:at+35,status:encounter?.immediate?'fighting':'travelling',participants:{},lastStrikeAt:at};
     (this.data.clashes||=[]).push(clash);
     if(encounter?.immediate){clash.startNotified=true;this.announce('Nighttime gang clash starts',`Rivals have met near ${this.location(point)}.`);}
-    for(const a of members){const offset=this.faction(a)==='malwa'?-1:1;this.hooks.goal(a,'town',{x:point.x+offset,y:point.y},encounter?.immediate?'Gang fight � approaching rival':'Travelling to rival gang confrontation');}
+    for(const a of members){a.inventory.pistol=Math.max(1,a.inventory.pistol||0);a.inventory.ammo=Math.max(30,a.inventory.ammo||0);const offset=this.faction(a)==='malwa'?-1:1;this.hooks.goal(a,'town',{x:point.x+offset,y:point.y},encounter?.immediate?'Gang fight · approaching rival':'Travelling to rival gang confrontation');}
     const enemy=members.find(other=>!actor||this.faction(other)!==this.faction(actor))!;
     return{id:clash.id,targetId:enemy.id,point:clash.point};
   }
@@ -116,6 +123,7 @@ export class GangCombat {
   tick(minutes:number){
     if(minutes<=0||this.state.speed<=0)return;
     const at=this.state.minutes;
+    pruneGunfire(this.state);
     this.data.lastHeatTick=at;
     // Expired patrol markers cannot reclaim officers already attending another
     // case, recovering, or assigned to the other gang's investigation.
@@ -153,12 +161,18 @@ export class GangCombat {
   private discover(id:GangId){
     const faction=this.data.factions[id];if(faction.discovered)return;
     const gang=GANGS[id];
-    const officers=Object.values(this.state.npcs).filter(a=>a.job==='Police officer'&&living(a,this.state.minutes));
     // Officers need to see an actual crew member using the hatch, or follow a
     // wanted gang suspect underground. Heat alone never reveals a secret room.
-    for(const member of this.actors().filter(a=>this.faction(a)===id&&a.online!==false)){
-      const followed=member.zone===gang.roomId&&member.wanted>0&&officers.some(officer=>officer.zone===gang.roomId);
-      if(followed){faction.discovered=true;this.hooks.news('Police discover a concealed gang entrance',`Officers followed an identified suspect into the ${gang.name} hideout.`);return;}
+    let wantedMemberInside=false,officerInside=false;
+    for(const a of Object.values(this.state.npcs)){
+      if(a.zone!==gang.roomId)continue;
+      if(a.job==='Police officer'&&living(a,this.state.minutes))officerInside=true;
+      if(this.faction(a)===id&&a.online!==false&&a.wanted>0)wantedMemberInside=true;
+    }
+    if(!wantedMemberInside)for(const a of Object.values(this.state.players))
+      if(a.zone===gang.roomId&&this.faction(a)===id&&a.online!==false&&a.wanted>0)wantedMemberInside=true;
+    if(wantedMemberInside&&officerInside){
+      faction.discovered=true;this.hooks.news('Police discover a concealed gang entrance',`Officers followed an identified suspect into the ${gang.name} hideout.`);
     }
   }
   private pressure(id:GangId){
@@ -193,6 +207,22 @@ export class GangCombat {
       const suspects=this.actors().filter(a=>a.id!==officer.id&&a.zone===gang.roomId&&a.online!==false&&living(a,at));
       const suspect=suspects.filter(a=>((a.inventory.gang_drugs||0)>0||a.gangMission?.kind==='lab'&&a.gangMission.progress>0||a.wanted>0)
         &&this.hooks.visible(officer,a)).sort((a,b)=>distance(officer,a)-distance(officer,b))[0];
+      if(suspect&&suspect.inventory.pistol>0&&suspect.inventory.ammo>0&&distance(officer,suspect)>=2&&at-(raid.lastShotAt??-99)>=4){
+        // Armed gang member opens fire inside the base; police shoot back
+        // instead of politely handcuffing through gunfire.
+        raid.lastShotAt=at;
+        const shots=Math.min(3,suspect.inventory.ammo);suspect.inventory.ammo-=shots;
+        suspect.activity='Gang fight - firing at police';suspect.facing=Math.abs(officer.x-suspect.x)>Math.abs(officer.y-suspect.y)?officer.x>suspect.x?'right':'left':officer.y>suspect.y?'down':'up';
+        recordBurst(this.state,suspect,officer,{shots,hits:1,damagePerHit:4,side:'gang',zone:gang.roomId});
+        this.hooks.injure(officer,4,'gang gunfire during police raid');
+        this.hooks.crime(suspect,'gang gun assault',officer.id);
+        officer.speech={text:'Police! Hathiyaar phenko!',until:at+3};this.hooks.say?.(officer.id,'Police! Hathiyaar phenko!');
+        officer.activity='Police - firing back from cover';this.hooks.stop(officer.id);
+        officer.inventory.pistol=Math.max(1,officer.inventory.pistol||0);officer.inventory.ammo=Math.max(9,officer.inventory.ammo||0)-3;
+        recordBurst(this.state,officer,suspect,{shots:3,hits:2,damagePerHit:3,side:'police',zone:gang.roomId,delayBaseMs:420});
+        this.hooks.injure(suspect,6,'police return fire');
+        continue;
+      }
       if(suspect){
         this.hooks.goal(officer,gang.roomId,suspect,'Searching gang hideout · approaching suspect');
         if(!suspect.wanted)this.hooks.crime(suspect,'gang contraband possession');
@@ -215,13 +245,71 @@ export class GangCombat {
     const raid=this.data.factions[id].raid!;raid.status='resolved';
     for(const officerId of raid.officerIds){const officer=this.state.npcs[officerId];if(officer&&living(officer,this.state.minutes))this.hooks.goal(officer,'police',building('police')!.interior.spawn,'Returning from gang raid');}
   }
+
+  /** Police dispatched the moment a clash turns to gunfire: nearest officers
+   *  race in with sirens while the fight is still on. */
+  private dispatchPoliceToClash(clash:GangClash){
+    const at=this.state.minutes;
+    clash.policeResponderIds=(clash.policeResponderIds||[]).filter(id=>{const o=this.state.npcs[id];return o&&living(o,at);});
+    if(clash.policeResponderIds.length<4){
+      const picked=dispatchPolice(this.state,{incidentId:clash.id,point:clash.point,severity:'severe',
+        onDuty:o=>living(o,at)&&onShift(o,at,Object.keys(this.state.npcs).indexOf(o.id)),
+        available:o=>!npcNeedsRecovery(o)&&!this.state.incidents.some(i=>i.responderId===o.id&&!['resolved','treated','extinguished'].includes(i.status)),
+        already:clash.policeResponderIds});
+      for(const officer of picked)clash.policeResponderIds.push(officer.id);
+      if(clash.policeResponderIds.length&&!clash.policeDispatchedAt){
+        clash.policeDispatchedAt=at;
+        this.announce('Police rushing to gang clash',clash.policeResponderIds.length+' officers dispatched with sirens to '+this.location(clash.point)+'.');
+      }
+    }
+    clash.policeResponderIds.forEach((id,index)=>{
+      const officer=this.state.npcs[id];if(!officer||!living(officer,at))return;
+      if(officer.vehicle){const v=this.state.vehicles.find(v=>v.id===officer.vehicle);if(v)v.pursuit=true;}
+      if(officer.zone==='town'&&distance(officer,clash.point)<=10)return;
+      const angle=index*Math.PI/2+0.6;
+      this.hooks.goal(officer,'town',{x:clash.point.x+Math.cos(angle)*6,y:clash.point.y+Math.sin(angle)*6},'Police responding to gang clash - sirens on');
+    });
+  }
+  /** Police visibly answer gang gunfire: warning shout, cover, then a
+   *  3-round burst with tracers/audio recorded for the client. */
+  private policeReturnFire(clash:GangClash,crew:Actor[]){
+    const at=this.state.minutes;
+    const shooters=crew.filter(a=>a.zone==='town'&&living(a,at)&&a.inventory.pistol>0&&a.activity.includes('firing'));
+    if(!shooters.length)return;
+    const officers=Object.values(this.state.npcs).filter(o=>o.job==='Police officer'&&o.zone==='town'&&living(o,at)&&!o.vehicle&&distance(o,clash.point)<=12)
+      .sort((a,b)=>distance(a,clash.point)-distance(b,clash.point)).slice(0,3);
+    for(const officer of officers){
+      const target=shooters.filter(a=>distance(officer,a)<=9&&lineOfSight('town',officer,a)).sort((a,b)=>distance(officer,a)-distance(officer,b))[0];
+      if(!target)continue;
+      officer.facing=Math.abs(target.x-officer.x)>Math.abs(target.y-officer.y)?target.x>officer.x?'right':'left':target.y>officer.y?'down':'up';
+      if(distance(officer,target)<4){
+        const away={x:officer.x+(officer.x-target.x)*1.6,y:officer.y+(officer.y-target.y)*1.6};
+        this.hooks.goal(officer,'town',away,'Police - taking cover from gang gunfire');
+        continue;
+      }
+      this.hooks.stop(officer.id);
+      if(!clash.policeWarnedAt){
+        clash.policeWarnedAt=at;
+        officer.speech={text:'Police! Hathiyaar phenko!',until:at+3};
+        this.hooks.say?.(officer.id,'Police! Hathiyaar phenko!');
+      }
+      officer.activity='Police - firing back from cover';
+      officer.inventory.pistol=Math.max(1,officer.inventory.pistol||0);
+      officer.inventory.ammo=Math.max(9,officer.inventory.ammo||0)-3;
+      const hits=distance(officer,target)<=6?2:1;
+      recordBurst(this.state,officer,target,{shots:3,hits,damagePerHit:3,side:'police',delayBaseMs:420});
+      clash.policeShots=(clash.policeShots||0)+3;
+      clash.lastGunfireAt=at;
+      this.hooks.injure(target,hits*3,'police return fire');
+    }
+  }
   private fight(clash:GangClash,minutes:number){
     // A resident's urgent need owns its complete recovery route. Do not send
     // thirsty or exhausted crew back into combat after the ordinary AI helps them.
     const at=this.state.minutes,crew=clash.actorIds.map(id=>this.actor(id)).filter((a):a is Actor=>!!a&&living(a,at)&&(!a.gangResident||onShift(a,at)&&!npcNeedsRecovery(a)));
-    for(const id of clash.actorIds){const actor=this.actor(id);if(actor?.gangResident&&!onShift(actor,at)){this.hooks.stop(id);actor.activity='Leaving the gang confrontation';}}
+    for(const id of clash.actorIds){const actor=this.actor(id);if(actor&&actor.needs.health<=25&&actor.zone==='town'){actor.activity='Surrendered - awaiting ambulance to hospital';this.hooks.stop(id);}if(actor?.gangResident&&!onShift(actor,at)){this.hooks.stop(id);actor.activity='Leaving the gang confrontation';}}
     if(at>=clash.expiresAt||!gangNight(at)||!crew.some(a=>this.faction(a)==='malwa')||!crew.some(a=>this.faction(a)==='sarafa')){
-      clash.status='resolved';const cooldowns=this.state.clashCooldowns||={};
+      clash.status='resolved';releasePoliceDispatch(this.state,clash.id);const cooldowns=this.state.clashCooldowns||={};
       const participants=[...new Set([...clash.actorIds,...this.actors().filter(a=>a.gangMission?.clashId===clash.id).map(a=>a.id)])];
       for(const id of participants)cooldowns[id]=at+30;
       cooldowns[clash.actorIds.slice().sort().join(':')]=at+60;
@@ -241,22 +329,37 @@ export class GangCombat {
       const officers=Object.values(this.state.npcs).filter(officer=>officer.job==='Police officer'&&officer.zone==='town'&&distance(officer,clash.point)<8&&living(officer,at));
       const enemy=[...crew.filter(other=>this.faction(other)!==this.faction(a)),...officers,...players].filter(other=>other.zone==='town').sort((left,right)=>distance(a,left)-distance(a,right))[0];
       if(!enemy){if(a.zone!=='town')this.hooks.goal(a,'town',clash.point,'Travelling to rival gang confrontation');continue;}
-      if(a.zone!=='town'||distance(a,enemy)>(a.inventory.pistol>0&&a.inventory.ammo>0?8:2)){this.hooks.goal(a,'town',enemy,'Pursuing rival during gang clash');continue;}
+      a.inventory.pistol=Math.max(1,a.inventory.pistol||0);a.inventory.ammo=Math.max(12,a.inventory.ammo||0);
+      if(a.zone!=='town'||distance(a,enemy)>10){this.hooks.goal(a,'town',enemy,'Pursuing rival during gang clash');continue;}
       if(!lineOfSight('town',a,enemy))continue;
-      clash.status='fighting';if(!clash.startNotified){clash.startNotified=true;clash.point={x:(a.x+enemy.x)/2,y:(a.y+enemy.y)/2};this.announce('Nighttime gang clash starts',`Rivals have met near ${this.location(clash.point)}.`);}this.hooks.stop(a.id);a.activity=a.inventory.pistol>0&&a.inventory.ammo>0?'Gang fight - firing at rivals':'Gang fight - fists';
+      clash.status='fighting';clash.expiresAt=Math.max(clash.expiresAt,at+25);if(!clash.startNotified){clash.startNotified=true;clash.point={x:(a.x+enemy.x)/2,y:(a.y+enemy.y)/2};this.announce('Nighttime gang clash starts',`Rivals have met near ${this.location(clash.point)}.`);}a.inventory.pistol=Math.max(1,a.inventory.pistol||0);a.inventory.ammo=Math.max(12,a.inventory.ammo||0);
+      clash.coverPoints||={};const slot=clash.actorIds.indexOf(a.id);const side=this.faction(a)==='malwa'?-1:1;
+      const cover=clash.coverPoints[a.id]||={x:clash.point.x+side*3.5,y:clash.point.y+(slot%2?2.2:-2.2)};
+      if(distance(a,cover)>1.4&&distance(a,enemy)>3.5)this.hooks.goal(a,'town',cover,'Gang fight - taking cover');
+      else{this.hooks.stop(a.id);a.activity='Gang fight - firing at rivals from cover';}
       a.facing=Math.abs(enemy.x-a.x)>Math.abs(enemy.y-a.y)?enemy.x>a.x?'right':'left':enemy.y>a.y?'down':'up';
     }
-    if(clash.status!=='fighting'||at-clash.lastStrikeAt<4)return;
+    if(clash.status==='fighting')this.dispatchPoliceToClash(clash);
+    if(clash.status!=='fighting'||at-clash.lastStrikeAt<2)return;
     clash.lastStrikeAt=at;
-    for(const a of crew.filter(member=>member.zone==='town'&&member.activity.startsWith('Gang fight'))){
+    for(const a of crew.filter(member=>this.state.npcs[member.id]&&member.zone==='town'&&member.activity.includes('Gang fight'))){
       // Earlier shots in this volley may already have incapacitated a shooter.
       if(!living(a,at))continue;
-      const target=[...crew.filter(other=>this.faction(other)!==this.faction(a)),...Object.values(this.state.players).filter(p=>p.online&&p.gangMission?.clashId===clash.id&&this.faction(p)!==this.faction(a)),
-        ...Object.values(this.state.npcs).filter(n=>n.job==='Police officer')].find(other=>other.zone==='town'&&living(other,at)&&distance(a,other)<=(a.inventory.pistol>0&&a.inventory.ammo>0?8:2)&&lineOfSight('town',a,other));
+      const inRange=(other:Actor)=>other.zone==='town'&&living(other,at)&&distance(a,other)<=10&&lineOfSight('town',a,other);
+      const target=crew.filter(other=>this.faction(other)!==this.faction(a)&&inRange(other)).sort((x,y)=>distance(a,x)-distance(a,y))[0]
+        ||Object.values(this.state.players).filter(p=>p.online&&p.gangMission?.clashId===clash.id&&this.faction(p)!==this.faction(a)&&inRange(p))[0]
+        ||Object.values(this.state.npcs).filter(n=>n.job==='Police officer'&&inRange(n)).sort((x,y)=>distance(a,x)-distance(a,y))[0];
       if(!target)continue;
-      const armed=a.inventory.pistol>0&&a.inventory.ammo>0;if(armed){a.inventory.ammo--;clash.lastGunfireAt=at;if(!clash.gunfireNotified){clash.gunfireNotified=true;this.announce('Gang clash gunfire',`Shots fired near ${this.location(clash.point)}.`);}}this.recordHit(a,target,5);this.hooks.injure(target,5,armed?'gang gunfire':'gang fight');this.hooks.crime(a,armed?'gang gun assault':'gang assault',target.id);this.heat(this.faction(a)!,2);
+      const armed=a.inventory.pistol>0&&a.inventory.ammo>0;
+      if(armed){
+        const shots=Math.min(3,a.inventory.ammo);a.inventory.ammo-=shots;clash.lastGunfireAt=at;
+        recordBurst(this.state,a,target,{shots,hits:shots>=2?2:1,damagePerHit:2.5,side:'gang'});
+        if(!clash.gunfireNotified){clash.gunfireNotified=true;this.announce('Gang clash gunfire',`Shots fired near ${this.location(clash.point)}.`);}
+      }
+      this.recordHit(a,target,5);this.hooks.injure(target,5,armed?'gang gunfire':'gang fight');this.hooks.crime(a,armed?'gang gun assault':'gang assault',target.id);this.heat(this.faction(a)!,2);if(target.needs.health<=25&&this.state.npcs[target.id]&&!this.fatalRolled.has(clash.id+':'+target.id)){this.fatalRolled.add(clash.id+':'+target.id);this.hooks.fatalBlow?.(a,target);}
       const bystanders=Object.values(this.state.npcs).filter(n=>!n.gangResident&&n.job!=='Police officer'&&n.zone==='town'&&distance(n,target)<4&&living(n,at));
       for(const bystander of bystanders){if(!armed)continue;bystander.gangFleeUntil=at+30;this.hooks.injure(bystander,2,'stray gunfire during gang violence');this.flee(bystander);}
     }
+    this.policeReturnFire(clash,crew);
   }
 }

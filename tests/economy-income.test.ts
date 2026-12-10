@@ -25,21 +25,23 @@ function wages(sim: Simulation, actor: Actor) {
 }
 
 describe('resident daily income', () => {
-  it('gives unemployed residents exactly ₹200 per game day through reloads, without a job or player windfall', () => {
+  it('gives unemployed residents exactly ₹400 per game day in bank through reloads, without a job or player windfall', () => {
     let { sim, actor } = town('chetan'); actor.job = 'Unemployed'; actor.workplace = '';
     const playerCash = sim.state.players.observer.cash;
     advance(sim, 30);
-    expect(actor.cash).toBe(400); expect(actor.lastSupportDay).toBe(0);
+    // Current design: ₹400/day Community Aid, credited to bank (midnight
+    // credit / catch-up sweep), never cash in hand.
+    expect(actor.bank).toBe(400); expect(actor.cash).toBe(0); expect(actor.lastSupportDay).toBe(0);
     expect(actor.workplace).toBe(''); expect(actor.job).toBe('Unemployed'); expect(wages(sim, actor)).toHaveLength(0);
     const snapshot = structuredClone(sim.state); sim = new Simulation(snapshot);
     actor = sim.state.npcs.chetan; sim.state.npcs = { [actor.id]: actor };
-    advance(sim, 30); expect(actor.cash).toBe(400);
+    advance(sim, 30); expect(actor.bank).toBe(400); expect(actor.cash).toBe(0);
     sim.state.minutes = DAY; advance(sim, 1);
-    expect(actor.cash).toBe(800); expect(actor.lastSupportDay).toBe(1);
+    expect(actor.bank).toBe(800); expect(actor.cash).toBe(0); expect(actor.lastSupportDay).toBe(1);
     expect(sim.state.players.observer.cash).toBe(playerCash);
-    expect(sim.state.ledger.filter(row => row.actor === actor.id && row.reason === 'Daily unemployment support')).toHaveLength(2);
-    sim.state.speed = 0; advance(sim, 30); expect(actor.cash).toBe(800);
-    sim.state.speed = 1; sim.setOnline('observer', false); advance(sim, 30); expect(actor.cash).toBe(800);
+    expect(sim.state.ledger.filter(row => row.actor === actor.id && row.reason.startsWith('Daily unemployment support'))).toHaveLength(2);
+    sim.state.speed = 0; advance(sim, 30); expect(actor.bank).toBe(800);
+    sim.state.speed = 1; sim.setOnline('observer', false); advance(sim, 30); expect(actor.bank).toBe(800);
   });
 
   it('pays a full assigned salary after real duty and never stacks pay in the same shift or after reload', () => {
@@ -77,12 +79,18 @@ describe('resident daily income', () => {
     if (ride) ride.fuel = 0;
     advance(sim, 120);
     expect(actor.zone).not.toBe('cafe'); expect(wages(sim, actor)).toHaveLength(1);
-    expect(actor.cash).toBe(actor.salary);
+    // Salary design: the daily wage is exactly the assigned salary, and
+    // the rider who did the delivery also keeps its ₹7 completion tip.
+    expect(wages(sim, actor)[0].amount).toBe(actor.salary);
+    expect(sim.state.ledger.filter(row => row.actor === actor.id && row.reason === 'Restaurant delivery completed')).toEqual([
+      expect.objectContaining({ amount: 7, incomeKind: 'tip' }),
+    ]);
+    expect(actor.cash).toBe(actor.salary! + 7);
   });
 
   it('keeps overnight attendance in one shift across midnight and pays it once', () => {
     let { sim, actor } = town('imtiyaz', 1380);
-    Object.assign(actor, { zone: 'town', x: 57, y: 27, activity: 'Patrolling the neighbourhood', shift: [1320, 1800] });
+    Object.assign(actor, { zone: 'town', x: 57, y: 27, activity: 'Patrolling the neighbourhood', shift: [1320, 1800], npcRoster: Array.from({length:7},()=>[1320,1800] as [number,number]) });
     advance(sim, 90); expect(actor.npcWork?.day).toBe(0); expect(actor.cash).toBe(0);
     const snapshot = structuredClone(sim.state); sim = new Simulation(snapshot);
     actor = sim.state.npcs.imtiyaz; sim.state.npcs = { [actor.id]: actor };

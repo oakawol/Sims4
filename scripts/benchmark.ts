@@ -142,7 +142,7 @@ function benchmark(label: string, source: WorldState, peers: number) {
   const { simulation } = prepare(source, peers), state = simulation.state;
   console.log(`\n${label}: ${Object.keys(state.npcs).length} NPCs, ${state.vehicles.length} vehicles, ${Object.values(state.furniture).reduce((sum, props) => sum + props.length, 0)} props; ${peers} online peer(s).`);
   const rows = [];
-  for (const speed of [1, 5, 20]) {
+  for (const speed of [1, 3, 5]) {
     // Warm a separate clone so every recorded speed starts from the same game state.
     const warm = prepare(source, peers, speed).simulation;
     for (let i = 0; i < TICK_WARMUP; i++) warm.tick(TICK_SECONDS);

@@ -1,6 +1,8 @@
 import { WebSocket } from 'ws';
 import { npcDeliverySummary } from '../shared/delivery-status.js';
 import type { Actor, RestaurantDeliverySummary, WorldSnapshot, WorldState } from '../shared/types.js';
+import { rangdariSummary } from '../shared/rangdari.js';
+import { getActiveOrderTracking } from '../shared/restaurant.js';
 
 type SnapshotSocket = Pick<WebSocket, 'readyState' | 'bufferedAmount' | 'send'>;
 type AIStatus = WorldSnapshot['ai'];
@@ -12,24 +14,97 @@ export function canSendSnapshot(socket: Pick<SnapshotSocket, 'readyState' | 'buf
 /**
  * A read-only view for immediate serialization. Unchanged branches share live data;
  * copy every branch that needs redaction instead of cloning private server memories.
+ *
+ * Deliberately NOT held to the 12 KB WebSocket budget: that cap applies to
+ * the 20 Hz movement channel only (MOVEMENT_PACKET_MAX_BYTES in
+ * shared/movement-sync.ts, viewport-prioritized per viewer). This full
+ * snapshot carries furniture, phone, economy and every resident record —
+ * hundreds of KB that cannot fit 12 KB without dropping state the client
+ * needs — so it stays complete (with the privacy redactions and list
+ * trims below) and drops to ~1 Hz instead, while movement tuples keep
+ * positions smooth between snapshots.
  */
 export function createSnapshot(state: WorldState, playerId: string, ai: AIStatus, summary = npcDeliverySummary(state)) {
   const view = { ...state };
   view.invitations = state.invitations?.filter(v=>v.fromId===playerId||v.toId===playerId);
   view.dates = state.dates?.filter(v=>v.participantIds.includes(playerId));
+  view.obituaries = (state.obituaries||[]).slice(-30);
+  view.jobOpenings = (state.jobOpenings||[]).filter(o=>!o.status||o.status==='open'||state.minutes-o.closesAt<1440).slice(-12).map(o=>({...o,applicants:o.applicants.slice(0,25)}));
+  view.weddings = (state.weddings||[]).filter(v=>v.phase!=='finished'||state.minutes-v.endsAt<1440).slice(-5);
+  view.activeWedding = view.weddings.find(v=>v.phase!=='finished');
+  view.socialPlans = state.socialPlans?.filter(v=>v.hostId===playerId||v.guestId===playerId);
   view.households = Object.fromEntries(Object.entries(state.households||{}).filter(([,v])=>v.memberIds.includes(playerId)));
   view.jointAccounts = Object.fromEntries(Object.entries(state.jointAccounts||{}).filter(([,v])=>v.memberIds.includes(playerId)));
   view.socialCommandReceipts = state.socialCommandReceipts?.filter(v=>v.actorId===playerId);
   view.appointments = state.appointments.filter(v=>v.playerId===playerId);
   view.ledger = state.ledger.filter(v=>v.actor===playerId).slice(-60); if((view as any).communityAid)(view as any).communityAid={...(view as any).communityAid,ledger:((view as any).communityAid.ledger||[]).slice(-20)};
   const redact = (actor:Actor) => {
-    const {crimeMemory,approachNights,jointAccountId,householdId,rental,rentDue,ownedHomes,bills,employment,previousEmployment,careerProgress,npcCareer,careerSummary,workplaceMessages,...publicActor}=actor;
-    return {...publicActor,x:Math.round(publicActor.x*100)/100,y:Math.round(publicActor.y*100)/100,cash:0,bank:0,debt:0,earnedIncome:0,contacts:[],inventory:{}};
+    // Everything personal stays server-side: finances (loan, credit
+    // score, bills), gang/underworld involvement and app invitation
+    // codes, driving offences, leave and remote-work records. Only the
+    // viewer's own actor is sent whole (below).
+    const {pfBalance,crimeMemory,approachNights,leaveBalance,jointAccountId,householdId,rental,rentDue,ownedHomes,bills,employment,previousEmployment,careerProgress,npcCareer,careerSummary,workplaceMessages,loan,creditScore,electricityDue,workplaceFinesAccounted,underworldAccess,gangRecruitment,discoveredGangs,gangQuota,gangMission,gangFleeUntil,dui,remoteWork,workLeave,emergencyCooldowns,lastSupportDay,npcFoodBudget,freelance,...publicActor}=actor;
+    for (const key of ['gangApp','lastHeistDay','lastHeistInviteDay','lastPrayerAt','lastCrime']) delete (publicActor as unknown as Record<string,unknown>)[key];
+    return {...publicActor,x:Math.round(publicActor.x*100)/100,y:Math.round(publicActor.y*100)/100,cash:0,bank:0,debt:0,earnedIncome:0,contacts:[],contactSources:{},inventory:{}};
   };
   view.messages = state.messages.filter(message => message.from === playerId || message.to === playerId || message.to === '*').slice(-60);
-  view.workEmails = state.workEmails?.filter(email => email.playerId === playerId);
+  view.workEmails = state.workEmails?.filter(email => email.playerId === playerId)
+    .map(email => ({ ...email, replies: email.replies?.map(reply => reply.from === 'boss' && reply.pending
+      ? { ...reply, text: '', fallback: undefined, decision: undefined }
+      : { ...reply, fallback: undefined, decision: undefined }) }));
+  if (state.indoreGram) {
+    const gram = state.indoreGram;
+    // DM privacy: a player only ever receives their own threads,
+    // latest 25 messages per thread. Activity is viewer-scoped.
+    const perThread = new Map<string, number>();
+    const dms = [...(gram.dms || [])].reverse().filter(m => {
+      if (m.fromId !== playerId && m.toId !== playerId) return false;
+      const key = [m.fromId, m.toId].sort().join('|');
+      const n = perThread.get(key) || 0;
+      if (n >= 25) return false;
+      perThread.set(key, n + 1);
+      return true;
+    }).reverse().map(dm => dm.aiPending ? { ...dm, text: '' } : dm);
+    view.indoreGram = {
+      ...gram,
+      posts: gram.posts.slice(0, 30),
+      stories: gram.stories.filter(story => state.minutes < story.expiresAt).slice(0, 15),
+      profiles: Object.fromEntries(Object.entries(gram.profiles || {}).map(([id, profile]) => [id, {
+        ...profile, followers: (profile.followers || []).slice(0, 60), following: (profile.following || []).slice(0, 60),
+      }])),
+      dms,
+      activityLog: (gram.activityLog || []).filter(e => e.targetId === playerId).slice(-20),
+    };
+  }
+  if (state.dating) {
+    // DilSe privacy: public opted-in profiles only; own swipes/matches only.
+    // Other players' matches, messages, swipes, blocks and reports never leave the server.
+    // NPC authored profiles are deterministic, so the client regenerates
+    // them locally; only send profiles that differ (AI-refreshed), opted-in
+    // players, and people matched/pending with the viewer. Keeps snapshots lean.
+    const relevant = new Set<string>([playerId]);
+    for (const match of state.dating.matches) if (match.participantIds.includes(playerId)) match.participantIds.forEach(id => relevant.add(id));
+    for (const swipe of state.dating.swipes) if (swipe.fromId === playerId || swipe.toId === playerId) { relevant.add(swipe.fromId); relevant.add(swipe.toId); }
+    const publicProfiles = Object.fromEntries(Object.entries(state.dating.profiles)
+      .filter(([id, profile]) => relevant.has(id) || (profile.isPlayer && profile.optIn) || profile.updatedAt > 0)
+      .map(([id, profile]) => [id, id === playerId ? profile
+        : { ...profile, blockedIds: [], reportedIds: [], accountWarnings: undefined, lastPassId: undefined, superLikesUsed: 0, rewindsUsed: 0 }]));
+    view.dating = {
+      ...state.dating,
+      profiles: publicProfiles,
+      swipes: state.dating.swipes.filter(swipe => swipe.fromId === playerId || swipe.toId === playerId).slice(-60),
+      matches: state.dating.matches
+        .filter(match => match.participantIds.includes(playerId))
+        .map(match => ({ ...match, messages: match.messages.slice(-30).map(m => m.aiPending ? { ...m, text: '', kind: undefined, photo: undefined, instaHandle: undefined, phoneNumber: undefined } : m) })),
+    };
+  }
+  if ((view as any).townLife?.festival) (view as any).townLife = { ...(view as any).townLife, festival: { ...(view as any).townLife.festival, participants: ((view as any).townLife.festival.participants || []).slice(0, 24) } };
+  view.jobOpenings = (state.jobOpenings || []).slice(-30);
   view.restaurantDeliverySummary = summary;
   view.foodOrders = state.foodOrders?.filter(order => order.customerId === playerId);
+  // Compact rider telemetry rides along even when the rider is far
+  // outside the player's viewport culling radius.
+  view.foodOrderTracking = state.players[playerId] ? getActiveOrderTracking(state, state.players[playerId]) : undefined;
   view.taxiRides = state.taxiRides?.map(ride => ride.passengerId === playerId ? ride : { ...ride, paidCash: 0, paidBank: 0 });
   view.npcs = Object.fromEntries(Object.entries(state.npcs).map(([id, npc]) => {
     const publicNpc = redact(npc);
@@ -41,6 +116,11 @@ export function createSnapshot(state: WorldState, playerId: string, ai: AIStatus
     const publicPlayer = redact(player);
     return [id, { ...publicPlayer, relationships: {} }];
   }));
+  // Undiscovered/reporting theft: only owner and thief see the case;
+  // once reported it is public police record.
+  view.vehicleTheftCases = state.vehicleTheftCases?.filter(c =>
+    c.status === 'reported' || c.status === 'recovered' || c.status === 'returned'
+    || c.ownerId === playerId || c.thiefId === playerId);
   view.incidents = state.incidents.map(incident => {
     if (incident.identified) return incident;
     const { suspectId, crimeMemoryId, ...anonymous } = incident;
@@ -58,7 +138,7 @@ export function createSnapshot(state: WorldState, playerId: string, ai: AIStatus
       deliveries: state.underworld.deliveries.filter(delivery => delivery.playerId === playerId),
     };
   }
-  if((view as any).gangs){const g=(view as any).gangs;const factions:any={};for(const [id,f] of Object.entries<any>(g.factions??{}))factions[id]={heat:f.heat??0};(view as any).gangs={factions,clashes:g.clashes??[]};}delete (view as any).businessRevenue;if((view as any).stock){(view as any).stock=Object.fromEntries(Object.entries<any>((view as any).stock).map(([k,st])=>{const c={...st};delete c.cash;return [k,c];}));}const og=(view.players?.[playerId] as any)?.gangCareer?.gang; const ou=((view.players?.[playerId] as any)?.gangApp?.unlocked??[]).length>0; if(og&&ou){const f=(state as any).gangs?.factions?.[og]??{}; (view as any).ownGang={gang:og,budget:f.budget??0,stock:f.stock??0,ingredients:f.ingredients??0,heat:f.heat??0,members:8,productionTarget:f.productionTarget??null};}
+  if((view as any).gangs){const g=(view as any).gangs;const factions:any={};for(const [id,f] of Object.entries<any>(g.factions??{}))factions[id]={heat:f.heat??0};(view as any).gangs={factions,clashes:g.clashes??[]};}delete (view as any).businessRevenue;if((view as any).stock){(view as any).stock=Object.fromEntries(Object.entries<any>((view as any).stock).map(([k,st])=>{const c={...st};delete c.cash;return [k,c];}));}const og=(view.players?.[playerId] as any)?.gangCareer?.gang; const ou=((view.players?.[playerId] as any)?.gangApp?.unlocked??[]).length>0; if(og&&ou){const f=(state as any).gangs?.factions?.[og]??{}; (view as any).ownGang={gang:og,budget:f.budget??0,stock:f.stock??0,ingredients:f.ingredients??0,heat:f.heat??0,members:8,productionTarget:f.productionTarget??null,rangdari:rangdariSummary(state,og)};}
 return { type: 'snapshot' as const, state: view, playerId, ai };
 }
 

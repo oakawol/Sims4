@@ -28,7 +28,15 @@ describe('night locks and persistent burglary',()=>{
     const h=fixture();
     expect(isNight(1319)).toBe(false);expect(isNight(1320)).toBe(true);expect(isNight(359)).toBe(true);expect(isNight(360)).toBe(false);
     expect(nightId(1439)).toBe(nightId(1441));
+    // Intentional hours: restaurant (cafe) serves until midnight and
+    // bar/pub/nightclub keep nightlife hours; everything else locks at 22:00.
+    const lateOpen=['cafe','bar','pub','nightclub'];
+    for(const id of Object.keys(h.state.furniture))expect(nightLockState(h.state,id).locked,id).toBe(!lateOpen.includes(id));
+    h.state.minutes=30; // 00:30: cafe and bar closed, pub/nightclub still open
+    for(const id of Object.keys(h.state.furniture))expect(nightLockState(h.state,id).locked,id).toBe(!['pub','nightclub'].includes(id));
+    h.state.minutes=4*60; // 04:00: every building locked
     for(const id of Object.keys(h.state.furniture))expect(nightLockState(h.state,id).locked,id).toBe(true);
+    h.state.minutes=23*60;
     expect(h.service.entryDenied(h.player,'grocer')).toContain('locked');
     expect(h.service.entryDenied(h.player,h.player.home)).toBeUndefined();
     h.player.workplace='hospital';expect(h.service.entryDenied(h.player,'hospital')).toBeUndefined();

@@ -102,6 +102,25 @@ export function settleRent(state: WorldState, actor: Actor, hooks: RentalHooks):
   const lease = ensureRental(state, actor);
   const due = actor.rentDue;
   const amount = player ? PLAYER_WEEKLY_RENT : NPC_WEEKLY_RENT;
+  // Married joint household: rent/bills split half-half between spouses.
+  const household = actor.householdId ? state.households?.[actor.householdId] : undefined;
+  const spouse = household?.married && household.billsSplit && actor.marriedTo
+    ? (state.players[actor.marriedTo] || state.npcs[actor.marriedTo]) : undefined;
+  if (spouse && spouse.id !== actor.id && spouse.home === actor.home) {
+    const half = Math.round(amount / 2), otherHalf = amount - half;
+    const payShare = (who: Actor, share: number) => {
+      if (who.cash + who.bank < share) { who.debt = (who.debt || 0) + share; return false; }
+      const fromBank = Math.min(who.bank, share); who.bank -= fromBank;
+      const fromCash = share - fromBank;
+      if (fromCash) hooks.transaction(who, -fromCash, 'Shared household rent (half share)');
+      if (fromBank) state.ledger.push({ at: state.minutes, actor: who.id, amount: -fromBank, reason: 'Shared household rent (half share, bank)' });
+      return true;
+    };
+    const paidA = payShare(actor, half), paidB = payShare(spouse, otherHalf);
+    if (lease) { state.npcs[lease.landlordId].bank += (paidA ? half : 0) + (paidB ? otherHalf : 0); lease.lastBill = { at: due, amount, status: paidA && paidB ? 'paid' : 'missed' }; }
+    if (player) { hooks.say(actor.id, `Shared rent: tumne ₹${half} aur ${spouse.name} ne ₹${otherHalf} diya.`); recordRentSettlement(state, actor, due, amount, paidA && paidB); }
+    actor.rentDue += WEEK; state.ledger = state.ledger.slice(-500); return;
+  }
   const paid = actor.cash + actor.bank >= amount;
   if (paid) {
     const fromBank = Math.min(actor.bank, amount);

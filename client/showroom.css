@@ -16,3 +16,4 @@
 .game-ui #phone-wrap .showroom-model-status { display:block;color:#c3acce;font-size:10px;line-height:1.6;margin-top:9px; }
 .game-ui #phone-wrap .vehicle-ownership { display:block;color:#d7c9a5;font-size:10px;margin-top:4px; }
 .game-ui #phone-wrap .vehicle-card-title .showroom-vehicle-art { flex-shrink:0;width:62px;height:48px; }
+.game-ui #phone-wrap .showroom-group { color:#efdcf9;font-size:13px;letter-spacing:1.2px;text-transform:uppercase;margin:8px 0 0; }

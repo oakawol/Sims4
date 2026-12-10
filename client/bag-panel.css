@@ -1,0 +1,59 @@
+/* Standalone bag: inventory is NOT a phone app. Bag / Map / Phone are
+   three distinct HUD actions with separate panels and shortcuts. */
+.game-ui .game-footer { z-index: 80; pointer-events: none; }
+.game-ui .game-footer > button { pointer-events: auto; position: relative; }
+.game-ui .inventory-toggle[aria-expanded="true"],
+.game-ui .phone-toggle[aria-expanded="true"] { background: #385043; border-color: #cfb77d; }
+
+.game-ui .bag-panel {
+  position: absolute; inset: auto 24px 77px auto; z-index: 65;
+  width: 410px; max-width: min(410px, calc(100vw - 28px));
+  height: min(740px, calc(100dvh - 104px));
+  display: flex; flex-direction: column; overflow: hidden;
+  color: #f0ecd9; background: #22342e;
+  border: 1px solid #88785a; border-radius: 13px;
+  box-shadow: 0 4px 0 #111b18a8, 0 12px 28px #101b17a8;
+  pointer-events: auto; isolation: isolate;
+  font-family: "Noto Sans", "Noto Sans Devanagari", Arial, sans-serif;
+  animation: panel-in .18s ease-out;
+}
+.game-ui .bag-panel[hidden] { display: none !important; }
+.game-ui .bag-panel-header {
+  min-height: 52px; padding: 8px 14px; display: flex; align-items: center; gap: 10px;
+  border-bottom: 1px solid #88775566; color: #f1ebd8; background: #304238;
+}
+.game-ui .bag-panel-header > strong { flex: 1; font: 700 15px/1.35 Georgia, "Noto Serif", serif; }
+.game-ui .bag-panel-header > .icon-button {
+  width: 34px; height: 34px; min-width: 34px; min-height: 34px; flex-shrink: 0;
+  border: 1px solid #958768; border-radius: 6px; background: #3b4d40; color: #dfcfaa;
+}
+.game-ui .bag-panel-content {
+  flex: 1; min-height: 0; padding: 17px 18px; overflow-y: auto;
+  overscroll-behavior: contain; touch-action: pan-y;
+  scrollbar-width: thin; scrollbar-color: #9a876155 transparent;
+  font-size: 13px; line-height: 1.55;
+}
+.game-ui .bag-panel .app-hero { padding: 17px; border: 1px solid #d6c2a33b; background: #624f31; border-radius: 10px; }
+.game-ui .bag-panel .app-hero h2 { font: 800 27px/1.12 inherit; letter-spacing: -.6px; color: #fff; margin: 6px 0; }
+.game-ui .bag-panel .app-hero p { color: #d7c9b2; font-size: 12px; line-height: 1.6; margin: 0; }
+.game-ui .bag-panel .inventory-summary { display: flex; justify-content: space-between; gap: 12px; margin: 16px 0; padding: 12px; border: 1px solid #d8c6a936; border-radius: 6px; color: #d0c0a7; font-size: 11px; }
+.game-ui .bag-panel .inventory-summary strong { display: block; color: #f2ece3; font-size: 16px; }
+.game-ui .bag-panel .product-card { border-color: #d9c8ac26; padding: 14px 0; gap: 11px; }
+.game-ui .bag-panel .product-icon { background: #cc9c6a20; color: #e0b97e; width: 37px; height: 40px; }
+.game-ui .bag-panel .product-card strong { color: #f2ece3; font-size: 13px; }
+.game-ui .bag-panel .product-card small { color: #c8b89f; font-size: 10px; }
+.game-ui .bag-panel .buy-button { color: #f3d197; font-size: 12px; min-width: 53px; }
+.game-ui .bag-panel .inventory-item > div { min-width: 0; }
+.game-ui .bag-panel .inventory-item strong { overflow-wrap: anywhere; }
+.game-ui .bag-panel .inventory-item .inventory-quantity { color: #e8cb9a; font-weight: 700; }
+.game-ui .bag-panel .inventory-actions { display: flex; flex-direction: column; gap: 6px; max-width: 110px; }
+.game-ui .bag-panel .inventory-actions .btn { max-width: 100%; white-space: normal; line-height: 1.35; }
+.game-ui .bag-panel .section-heading h3 { color: #f2ece3; }
+.game-ui .bag-panel .muted { color: #c8b89f; }
+
+.town-overview .bag-panel { display: none !important; }
+@media (max-width: 760px) {
+  .game-ui .bag-panel { right: 10px; bottom: 65px; width: 323px; max-width: calc(100vw - 20px); height: min(675px, calc(100dvh - 88px)); }
+  /* Bag stays reachable while the phone is open; tapping it swaps panels. */
+  .phone-open .game-ui .inventory-toggle { visibility: visible; }
+}

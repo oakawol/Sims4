@@ -105,7 +105,7 @@ test('the carried lockpick acts at a real night lock and the map marks the secre
   await page.getByRole('button',{name:'Cancel attempt',exact:true}).click();
   expect(await page.evaluate(()=>{const t=(window as any).__UNDERWORLD_UI__;return t.sim.state.underworld.attempts[t.player.id];})).toBeUndefined();
   await page.getByRole('button',{name:'Back to phone home',exact:true}).click();
-  await page.getByRole('button',{name:'Town map',exact:true}).click();
+  await page.getByRole('button',{name:'Indore Maps',exact:true}).click();
   await expect(page.locator('[data-map-underworld]')).toHaveText('💀');
 });
 

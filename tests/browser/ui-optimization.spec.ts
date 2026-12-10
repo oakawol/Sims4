@@ -69,12 +69,12 @@ test('HUD portraits stay visible across snapshots and update appearance, time an
   await page.evaluate(() => {
     const t = (window as any).__DIRTY_UI__;
     t.player.color = 0xd1a644; t.player.name = 'Aviral Sharma'; t.player.cash = 1234;
-    t.player.needs.water = 12; t.player.job = 'Senior developer'; t.state.minutes = 1200; t.state.speed = 20; t.emit();
+    t.player.needs.water = 12; t.player.job = 'Senior developer'; t.state.minutes = 1200; t.state.speed = 5; t.emit();
   });
   await expect(portrait).toBeVisible(); await expect(portrait).not.toHaveAttribute('src', original!);
   await expect(page.locator('#player-avatar .avatar')).toHaveAttribute('aria-label', 'Aviral Sharma');
   await expect(page.locator('#cash')).toHaveText('₹1,234'); await expect(page.locator('#world-time')).toHaveText('20:00');
-  await expect(page.locator('#world-speed')).toHaveText('20×'); await expect(page.locator('#player-role')).toHaveText('Senior developer');
+  await expect(page.locator('#world-speed .time-speed')).toHaveText(['1×', '3×', '5×']); await expect(page.locator('#world-speed [data-speed="5"]')).toHaveClass(/active/); await expect(page.locator('#player-role')).toHaveText('Senior developer');
   await expect(page.locator('[data-need=water]')).toHaveClass(/need-critical/);
   await expect(page.locator('[data-need=water] small')).toHaveText('12');
   expect(await page.evaluate(() => {

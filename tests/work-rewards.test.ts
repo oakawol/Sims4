@@ -218,11 +218,14 @@ describe('workplace bonuses and hard earned promotions', () => {
     expect(p.employment!.day).toBe(returnDay);expect(p.employment!.reviewEligible).toBe(false);
     expect(p.employment!.misses).toBe(0);expect(p.employment!.fines).toBe(0);
     expect(sim.state.workEmails!.filter(email=>email.kind==='warning'||email.kind==='fine')).toHaveLength(0);
-    const after=structuredClone({cash:p.cash,promotion:promotionStatus(p),ledger:sim.state.ledger,week:p.employment!.rewards!.week});
+    // Scope the ledger to this worker: reloading legitimately catches up
+    // unrelated NPC Community Aid (₹400/day bank credit for missed
+    // midnights), which this employment-clock fixture excludes.
+    const after=structuredClone({cash:p.cash,promotion:promotionStatus(p),ledger:sim.state.ledger.filter(row=>row.actor===p.id),week:p.employment!.rewards!.week});
     sim=new Simulation(structuredClone(sim.state));p=worker(sim);
     sim.setOnline(p.id,false);sim.setOnline(p.id,true);employmentTick(sim.state,1,hooks(sim));
     expect(p.cash).toBe(after.cash);expect(promotionStatus(p)).toEqual(after.promotion);
-    expect(sim.state.ledger).toEqual(after.ledger);expect(p.employment!.rewards!.week).toEqual(after.week);
+    expect(sim.state.ledger.filter(row=>row.actor===p.id)).toEqual(after.ledger);expect(p.employment!.rewards!.week).toEqual(after.week);
     expect(sim.state.ledger.filter(row=>row.actor===p.id&&row.reason==='Perfect workday bonus')).toHaveLength(1);
   });
 
@@ -252,12 +255,12 @@ describe('workplace bonuses and hard earned promotions', () => {
     let p = worker(sim), status = workRewardStatus(p,sim.state.minutes);
     expect(status.lastReview).toMatchObject({day:5,perfect:true,weekBonus:Math.floor(p.salary!*.5)});
     expect(status.perfectDaysThisWeek).toBe(6);
-    const before = p.cash, ledgerCount = sim.state.ledger.length;
+    const before = p.cash, ledgerCount = sim.state.ledger.filter(row=>row.actor===p.id).length; // worker only; reload aid catch-up is unrelated NPC income
     sim = new Simulation(structuredClone(sim.state));p = worker(sim);
     employmentTick(sim.state,1,hooks(sim));
     sim.state.minutes = 6*1440+p.shift![1];
     employmentTick(sim.state,1,hooks(sim));
-    expect(p.cash).toBe(before);expect(sim.state.ledger).toHaveLength(ledgerCount);
+    expect(p.cash).toBe(before);expect(sim.state.ledger.filter(row=>row.actor===p.id)).toHaveLength(ledgerCount);
     shift(sim,7);
     status = workRewardStatus(p,sim.state.minutes);
     expect(status.perfectDaysThisWeek).toBe(1);
@@ -274,12 +277,12 @@ describe('workplace bonuses and hard earned promotions', () => {
 
   it('keeps daily cash awards and promotion progress idempotent across repeated reviews and reload', () => {
     let sim = fixture();shift(sim,0);
-    const before = structuredClone({cash:worker(sim).cash,status:promotionStatus(worker(sim)),ledger:sim.state.ledger});
+    const before = structuredClone({cash:worker(sim).cash,status:promotionStatus(worker(sim)),ledger:sim.state.ledger.filter(row=>row.actor===worker(sim).id)});
     employmentTick(sim.state,20,hooks(sim));
     sim = new Simulation(structuredClone(sim.state));
     employmentTick(sim.state,20,hooks(sim));
     expect(worker(sim).cash).toBe(before.cash);expect(promotionStatus(worker(sim))).toEqual(before.status);
-    expect(sim.state.ledger).toEqual(before.ledger);
+    expect(sim.state.ledger.filter(row=>row.actor===worker(sim).id)).toEqual(before.ledger);
   });
 
   it('awards productive attendance and finished work far more weight than one positive email, and missed shifts lose progress', () => {

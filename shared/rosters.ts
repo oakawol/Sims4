@@ -1,6 +1,6 @@
 import type { Actor, WorldState } from './types';
 
-export const NPC_ROSTER_VERSION = 2;
+export const NPC_ROSTER_VERSION = 4;
 type Week = Array<[number, number] | null>;
 type ShiftName = 'E' | 'L' | 'N' | null;
 /** Five duties, two consecutive rest days and at least sixteen hours between duties. */
@@ -38,7 +38,35 @@ export function applyNpcRosters(state: WorldState): boolean {
     state.gangRosterVersion=1;
   }
 
-  if(state.npcRosterVersion===NPC_ROSTER_VERSION&&Object.values(state.npcs).every(a=>a.npcRosterVersion===NPC_ROSTER_VERSION))return gangChanged;
+  // Rider coverage is a fixed 6/3/6 team split (06:00/10:00/16:00 starts,
+  // staggered rest pairs), assigned by rider order. It must be repaired
+  // even on a current-version save: the five named couriers receive a
+  // rotating crew roster during initial town creation, before the ten
+  // expansion riders exist, and the saved-roster guard below then kept
+  // that crew pattern forever, leaving only two riders on the 06:00 team
+  // on day 0. The assignment is deterministic by order, so re-applying it
+  // on reload is a no-op for a correct save and never moves rest days.
+  const repairRiders=():boolean=>{
+    const riders=Object.values(state.npcs).filter(a=>a.job==='Food delivery rider');
+    if(riders.length!==15)return false;
+    let repaired=false;
+    riders.forEach((actor,index)=>{
+      const team=index<6?0:index<9?1:2, rank=index-[0,6,9][team];
+      const roster=fixed([360,600,960][team],[rank*2%7,(rank*2+1)%7]);
+      const same=actor.npcRoster?.length===7&&roster.every((shift,day)=>
+        shift===null?actor.npcRoster![day]===null
+          :actor.npcRoster![day]?.[0]===shift[0]&&actor.npcRoster![day]?.[1]===shift[1]);
+      if(!same){install(actor,roster);repaired=true;}
+    });
+    return repaired;
+  };
+  if(state.npcRosterVersion===NPC_ROSTER_VERSION&&Object.values(state.npcs).every(a=>a.npcRosterVersion===NPC_ROSTER_VERSION))return repairRiders()||gangChanged;
+  // Rosters already saved at the current version are the resident's real
+  // rest days. Adding/migrating other residents on load must not rebalance
+  // them away (an overnight officer mid-shift became a rest day on reload,
+  // so their attendance never reached payday).
+  const savedRosters=new Set(Object.values(state.npcs)
+    .filter(a=>a.npcRosterVersion===NPC_ROSTER_VERSION&&a.npcRoster?.length===7).map(a=>a.id));
   let changed = gangChanged;
   const set = (id: string, roster: Week) => {
     const actor = state.npcs[id];
@@ -52,6 +80,7 @@ export function applyNpcRosters(state: WorldState): boolean {
   group(['priya', 'mohan', 'aarav', 'restaurant_chef_evening', 'restaurant_chef_relief'], true);
   group(['food_courier', 'food_courier2', 'food_courier3', 'food_courier4', 'food_courier_relief'], true);
   group(['sunita', 'kabir', 'restaurant_server_day', 'restaurant_server_evening', 'restaurant_server_day2'], true);
+  set('civic_pujari', Array.from({ length: 7 }, () => [360, 1215] as [number, number]));
   set('diya', fixed(600, [2, 3]));
   group(['taxi_day1', 'taxi_day2', 'taxi_night1', 'taxi_night2', 'taxi_relief']);
   set('aangan_taxi', fixed(1320, [0, 6]));
@@ -68,11 +97,13 @@ export function applyNpcRosters(state: WorldState): boolean {
   ['rohan', 'manoj', 'ritu', 'deepak', 'jatin'].forEach((id, index) => set(id, fixed(600, [[0, 1], [2, 3], [4, 5], [5, 6], [1, 2]][index])));
   const venues = [
     { start: 960, ids: ['ajay', 'bar_bartender', 'bar_server1', 'bar_server2'] },
-    { start: 1080, ids: ['pub_bartender', 'pub_server1', 'aangan_server', 'pub_bouncer'] },
+    { start: 1080, ids: ['pub_bartender', 'chetan', 'pub_server1', 'aangan_server', 'pub_bouncer'] },
     { start: 1200, ids: ['varun', 'club_bartender', 'club_server', 'club_bouncer', 'club_dj'] },
   ];
   for (const venue of venues) venue.ids.forEach((id, index) => set(id, fixed(venue.start, [[0, 1], [2, 3], [4, 5], [5, 6], [1, 2]][index])));
   for (const actor of Object.values(state.npcs)) {
+    // School/college people: synchronized 08:30-14:30 Mon-Sat, Sunday off.
+    if (actor.education) { install(actor, Array.from({ length: 7 }, (_, d) => d < 6 ? [510, 870] as [number, number] : null)); changed = true; continue; }
     if (actor.npcRosterVersion === NPC_ROSTER_VERSION && actor.npcRoster?.length === 7) continue;
     if (actor.gangResident) {
       const duty = actor.gangResident.duty, second = actor.id.endsWith('2');
@@ -84,14 +115,26 @@ export function applyNpcRosters(state: WorldState): boolean {
     } else set(actor.id, Array.from({ length: 7 }, () => null));
   }
   // Fixed shifts and balanced, non-consecutive rest days keep daily coverage.
-  const balanced=(actors:Actor[],starts:number[])=>actors.forEach((a,index)=>{const team=index%starts.length,rank=Math.floor(index/starts.length),size=actors.filter((_,i)=>i%starts.length===team).length;
-    const off=[rank*2%7,(rank*2+1)%7];install(a,fixed(starts[team],off));});
+  // Rebalance whole services even when an earlier named group already installed
+  // a roster, otherwise those members leave holes in daily coverage. Keep each
+  // worker on the shift team they were hired for when it is one of the teams.
+  const balanced=(actors:Actor[],starts:number[])=>{
+    const teams:Actor[][]=starts.map(()=>[]);
+    for(const a of actors){let hired=starts.indexOf(a.shift?.[0]??-1);if(hired<0&&(a.shift?.[0]??0)>=1080)hired=starts.length-1;if(hired>=0)teams[hired].push(a);}
+    for(const a of actors){if(starts.includes(a.shift?.[0]??-1)||(a.shift?.[0]??0)>=1080)continue;const smallest=teams.reduce((best,team,i)=>team.length<teams[best].length?i:best,0);teams[smallest].push(a);}
+    // Rest pairs start at rank 0 ([0,1],[2,3],[4,5],...) so the named
+    // officers keep the rest days their teams above were designed with;
+    // a +2 rotation put manav/police_relief off on day 0 and shifted
+    // imtiyaz's patrol rank/beat. Coverage per day is unchanged.
+    teams.forEach((team,t)=>team.forEach((a,rank)=>{
+      if(savedRosters.has(a.id))return; // keep the saved rest days (see above)
+      const off=[rank*2%7,(rank*2+1)%7];install(a,fixed(starts[t],off));
+    }));
+  };
   const all=Object.values(state.npcs);
   if(all.filter(a=>a.job==='Police officer').length===20)balanced(all.filter(a=>a.job==='Police officer'),[360,840,1320]);
   if(all.filter(a=>a.job==='Paramedic').length===15)balanced(all.filter(a=>a.job==='Paramedic'),[360,840,1320]);
-  const riders=all.filter(a=>a.job==='Food delivery rider');
-  const teams=[riders.slice(0,6),riders.slice(6,9),riders.slice(9,15)];
-  if(riders.length===15)teams.forEach((actors,team)=>actors.forEach((a,i)=>install(a,fixed([360,600,960][team],[i*2%7,(i*2+1)%7]))));
+  changed=repairRiders()||changed;
   state.npcRosterVersion=NPC_ROSTER_VERSION;
   return changed;
 }

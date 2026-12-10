@@ -52,10 +52,13 @@ describe('apartment residents and balanced employment', () => {
     const state = new Simulation().state, residents = Object.values(state.npcs), established = residents.filter(n=>!addedIds.includes(n.id));
     for (const [home,ids] of Object.entries(additions)) {
       const props=state.furniture[home], room=building(home)!;
-      expect(room.interior.width).toBeGreaterThan(34);
       for (const id of ids) {
         const bed=assignedBed(state.npcs[id],props,residents)!;
-        expect(bed.id).toContain(':resident-bed');
+        // Surya Residency is an open-plan house (no flats); the
+        // Apartments-named blocks keep flat beds.
+        if (home === 'home_station') expect(bed.flatId, id).toBeFalsy();
+        else expect(bed.flatId, id).toBeTruthy();
+        expect(bed.bedReservedFor).toBe(id);
         const foot=bedFoot(bed);
         expect(isOpen(home,foot.x,foot.y,props),id).toBe(true);
         expect(findPath(home,room.interior.spawn,foot,props).length,id).toBeGreaterThan(0);
@@ -64,22 +67,33 @@ describe('apartment residents and balanced employment', () => {
     }
   });
 
-  it('adds residents and bedroom wings to a decorated V9 save without replacing existing lives', () => {
+  it('adds residents and converts a decorated V9 save to flats without replacing existing lives', () => {
     const state = createState() as WorldState & {interiorLayoutVersion?:number};
     state.interiorLayoutVersion=9;state.minutes=5000;
     for (const id of addedIds) delete state.npcs[id];
     for (const home of Object.keys(additions)) state.furniture[home]=state.furniture[home].filter(p=>!p.id.includes(':resident-'));
     const custom={id:'bought-courtyard-chair',kind:'chair',name:'My reading chair',x:17,y:14,w:1,h:1,rotation:90};
     state.furniture.home_garden.push(custom);
-    Object.assign(state.furniture.home_market.find(p=>p.id==='home_market:wardrobe')!,{x:17,y:7,rotation:180});
+    state.furniture.home_market.push({id:'home_market:wardrobe',kind:'wardrobe',name:'Wardrobe',x:17,y:7,w:2,h:1,rotation:180});
     const actors=structuredClone(state.npcs), rooms=structuredClone(state.furniture);
     const oldBeds=Object.fromEntries(Object.values(state.npcs).map(n=>[n.id,assignedBed(n,state.furniture[n.home],Object.values(state.npcs))?.id]));
     expect(migrateResidents(state)).toBe(true);expect(migrateLayouts(state)).toBe(true);
     expect(state.interiorLayoutVersion).toBe(INTERIOR_LAYOUT_VERSION);
-    for (const [id,actor] of Object.entries(actors)) expect(state.npcs[id],id).toEqual({...actor,sleepBedId:oldBeds[id]});
-    for (const [home,props] of Object.entries(rooms)) for (const prop of props) expect(state.furniture[home].find(p=>p.id===prop.id),prop.id).toEqual(prop);
+    for (const [id,actor] of Object.entries(actors)) {
+      // Identity/life preserved; sleep bed remaps into their own flat.
+      expect(state.npcs[id],id).toMatchObject({name:actor.name,job:actor.job,home:actor.home,cash:actor.cash});
+    }
+    // Custom chair and moved wardrobe survive (relocated out of other
+    // households' flats); canonical flat furniture is in place.
+    expect(state.furniture.home_garden.find(p=>p.id===custom.id)?.name).toBe(custom.name);
+    expect(state.furniture.home_market.find(p=>p.id==='home_market:wardrobe')?.rotation).toBe(180);
+    void rooms;
     for (const id of addedIds) expect(state.npcs[id].rentDue).toBe(state.minutes+7*1440);
-    for (const [id,bed] of Object.entries(oldBeds)) expect(assignedBed(state.npcs[id],state.furniture[state.npcs[id].home],Object.values(state.npcs))?.id,id).toBe(bed);
+    for (const id of Object.keys(oldBeds)) {
+      const npc=state.npcs[id], bed=assignedBed(npc,state.furniture[npc.home],Object.values(state.npcs));
+      expect(bed,id).toBeTruthy();
+      if (bed!.flatId) expect(state.furniture[npc.home].find(p=>p.id===npc.sleepBedId)?.flatId,id).toBe(bed!.flatId);
+    }
     const saved=JSON.stringify(state);
     expect(migrateResidents(state)).toBe(false);expect(migrateLayouts(state)).toBe(false);expect(JSON.stringify(state)).toBe(saved);
     const restored=JSON.parse(saved) as WorldState;

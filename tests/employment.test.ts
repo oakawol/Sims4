@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation } from '../shared/sim';
-import { employmentDailyPay, employmentTaskCompleted, employmentTick, hireEmployment, PLAYER_WEEKLY_RENT, replyWorkEmail } from '../shared/employment';
+import { employmentDailyPay, employmentTaskCompleted, employmentTick, hireEmployment, managerWorkContext, PLAYER_WEEKLY_RENT, replyWorkEmail } from '../shared/employment';
 import type { Actor } from '../shared/types';
 import { clothingKey, uniformForRole } from '../shared/clothing';
 
@@ -44,6 +44,42 @@ describe('demanding workplace contracts and manager emails',()=>{
   expect(replyWorkEmail(sim.state,outsider,mail.id,'hello')).toContain('own');expect(mail.replies).toHaveLength(0);
   sim.state.speed=0;expect(sim.command(p.id,{type:'workEmailReply',emailId:mail.id,text:'I need to discuss the shift.'})).toContain('sent');
   expect(mail.replies).toHaveLength(2);expect(mail.replies![0]).toMatchObject({from:'player',text:'I need to discuss the shift.'});expect(mail.replies![1]).toMatchObject({from:'boss',source:'authored'});expect(mail.needsReply).toBe(false);
+ });
+ it('approves a leave request by email, applies it, and answers briefly without a policy dump',()=>{
+  const sim=employed(),p=sim.state.players.worker,mail=sim.state.workEmails![0];
+  expect(replyWorkEmail(sim.state,p,mail.id,'can i take leave today')).toContain('sent');
+  const boss=mail.replies!.at(-1)!;
+  expect(boss.from).toBe('boss');expect(boss.pending).toBe(true);expect(boss.text).toBe('');expect(boss.pendingSince).toBeGreaterThan(0);
+  expect(boss.fallback).toContain('approved');expect(boss.fallback!.length).toBeLessThan(350);
+  expect(boss.fallback).not.toMatch(/home laptop|allowance|distinct days/i);
+  expect(p.workLeave).toMatchObject({kind:'holiday',day:0,paid:true});
+  expect(p.leaveBalance).toMatchObject({sick:5,holiday:9});
+  // Asking again does not double-apply or double-charge the balance.
+  replyWorkEmail(sim.state,p,mail.id,'can i take leave today');
+  expect(mail.replies!.at(-1)!.text).toBe('');expect(mail.replies!.at(-1)!.fallback).toContain('already approved');
+  expect(p.leaveBalance!.holiday).toBe(9);
+ });
+ it('manager remembers the thread and decisions across follow-ups and save/reload',()=>{
+  const sim=employed(),p=sim.state.players.worker,mail=sim.state.workEmails![0];
+  replyWorkEmail(sim.state,p,mail.id,'can i take leave today');
+  replyWorkEmail(sim.state,p,mail.id,'to phir kal aaun?');
+  const boss=mail.replies!.at(-1)!;
+  expect(boss.text).toBe('');expect(boss.fallback).toContain('already approved');expect(boss.fallback).toContain('tomorrow');
+  const context=managerWorkContext(sim.state,p,mail,boss);
+  expect(context.playerMessage).toBe('to phir kal aaun?');
+  expect(context.thread.map(entry=>entry.text)).toContain('can i take leave today');
+  expect(context.recentDecisions.some(entry=>entry.decision.includes('leave is approved'))).toBe(true);
+  expect(context.employee).toMatchObject({job:p.job,salaryPerDay:585});
+  expect(context.leave).toMatchObject({holidayBalance:9});
+  expect(context.today).toMatchObject({tasksDone:0,tasksTotal:6});
+  expect(context.manager.name.length).toBeGreaterThan(0);
+  // Context is built from saved state, so it survives a reload unchanged.
+  const reloaded=new Simulation(JSON.parse(JSON.stringify(sim.state)));
+  const rp=reloaded.state.players.worker,rmail=reloaded.state.workEmails!.find(e=>e.id===mail.id)!;
+  const rcontext=managerWorkContext(reloaded.state,rp,rmail,rmail.replies!.at(-1));
+  expect(rcontext.thread.map(entry=>entry.text)).toContain('can i take leave today');
+  expect(rcontext.recentDecisions.some(entry=>entry.decision.includes('leave is approved'))).toBe(true);
+  expect(rp.workLeave).toMatchObject({kind:'holiday',paid:true});
  });
  it('pays six tasks exactly the contracted daily wage',()=>{
   const sim=employed(600),p=sim.state.players.worker;Object.assign(p,{zone:'office',x:3,y:5.7});const cash=p.cash;

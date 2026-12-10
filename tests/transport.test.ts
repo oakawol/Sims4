@@ -78,7 +78,10 @@ describe('resident car journeys',()=>{
   });
   it.each(['occupied','broken','empty'] as const)('walks when its car is %s',reason=>{
     const s=commute(),car=s.state.vehicles.find(v=>v.id==='commute-rahul')!;
-    if(reason==='occupied'){const p=s.state.players.p;p.zone='town';p.x=car.x;p.y=car.y;s.command(p.id,{type:'vehicle',vehicleId:car.id});}
+    // Occupied with the owner's borrowing permission: without it this is
+    // vehicle theft, Rahul reports it and police recover the car (driver
+    // cleared) before he reaches the office, which is a different test.
+    if(reason==='occupied'){const p=s.state.players.p;p.zone='town';p.x=car.x;p.y=car.y;car.permission={actorId:p.id,grantedBy:'rahul',until:s.state.minutes+1440};s.command(p.id,{type:'vehicle',vehicleId:car.id});}
     else if(reason==='broken')car.health=0;else car.fuel=0;
     reachOffice(s,sim=>expect(sim.state.npcs.rahul.vehicle).toBeUndefined());
     if(reason==='occupied')expect(car.driver).toBe('p');
@@ -86,12 +89,17 @@ describe('resident car journeys',()=>{
   it('adds the fleet once to older saves and preserves existing vehicle progress',{timeout:60000},()=> {
     const state=createState(),original=structuredClone(state.vehicles);
     const s=new Simulation(state),car=s.state.vehicles.find(v=>v.id==='commute-rahul')!;
-    car.x=27;car.y=58;car.fuel=36;car.health=74;
+    car.x=27;car.y=58;car.fuel=36;car.health=74; // abandoned on an intersection
     const loaded=new Simulation(JSON.parse(JSON.stringify(s.state)));
-    expect(loaded.state.vehicles.filter(v=>v.id===car.id)).toEqual([car]);
-    for(const existing of original)expect(loaded.state.vehicles.find(v=>v.id===existing.id)).toEqual(existing);
+    const migrated=loaded.state.vehicles.filter(v=>v.id===car.id);
+    expect(migrated).toHaveLength(1);
+    expect(migrated[0]).toMatchObject({fuel:36,health:74}); // progress preserved, road parking is not
+    expect(migrated[0].parking?.temporary).toBeFalsy();
+    for(const existing of original)expect(loaded.state.vehicles.find(v=>v.id===existing.id)).toMatchObject({id:existing.id,kind:existing.kind,fuel:existing.fuel,health:existing.health});
   });
-  it('resumes every commute stage without teleporting a vehicle or losing its driver',{timeout:60000},()=> {
+  // Five full commutes with a save/reload at each stage: inherently over
+  // the default 60s when test files run in parallel, so allow longer.
+  it('resumes every commute stage without teleporting a vehicle or losing its driver',{timeout:180000},()=> {
     for(const stage of ['collect','merge','drive','park','walking']){
       let s=workCommute();
       advanceUntil(s,()=>{
