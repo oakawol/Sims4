@@ -1,6 +1,7 @@
 import type { Actor, JobOpening, Role, WorldState } from './types';
 import { building, CAREERS } from './world';
 import { employmentDailyPay } from './employment';
+import { courtJobBlock } from './court';
 
 /**
  * Dynamic hiring board.
@@ -111,6 +112,8 @@ export function canApply(actor: Actor, opening: JobOpening): string | undefined 
   if (opening.status && opening.status !== 'open') return 'Ye post bhar chuki hai.';
   if (opening.applicants.includes(actor.id)) return 'Tum pehle hi apply kar chuke ho. Applied ✓';
   if (!isAdultWorker(actor)) return 'Ye post sirf adult residents ke liye hai.';
+  const courtBlock = courtJobBlock(actor, opening.jobId) || courtJobBlock(actor, opening.title);
+  if (courtBlock) return courtBlock;
   if (opening.degreeRequired && !actor.hasDegree) return 'Is post ke liye college degree chahiye 🎓 — pehle degree poori karo.';
   return undefined;
 }

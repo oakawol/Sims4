@@ -7,7 +7,7 @@ import {buyRecharge} from '../shared/civic-state';
 import {createCommunityAid,payBusinessTax} from '../shared/community-aid';
 import {gangInvitationCode} from '../shared/gang-apps';
 describe('parallel-b slice',()=>{
-it('population is 159 (incl. 4 Mayor Z+ guards) with no added enforcers',()=>{const s=new Simulation().state;expect(Object.keys(s.npcs)).toHaveLength(159);expect(NPC_POPULATION_COUNT).toBe(159);for(const id of ['malwa_enforcer3','malwa_enforcer4','sarafa_enforcer3','sarafa_enforcer4'])expect(s.npcs[id]).toBeUndefined();});
+it('population is 450 (Phase 3, incl. 4 Mayor Z+ guards) with no added enforcers',()=>{const s=new Simulation().state;expect(Object.keys(s.npcs)).toHaveLength(450);expect(NPC_POPULATION_COUNT).toBe(450);for(const id of ['malwa_enforcer3','malwa_enforcer4','sarafa_enforcer3','sarafa_enforcer4'])expect(s.npcs[id]).toBeUndefined();});
 it('civic beds washroom petrol exist',()=>{const s:any=new Simulation().state;const kinds=(id:string)=>(s.furniture[id]||[]).map((p:any)=>p.kind);expect(kinds('hospital')).toContain('medical');expect(kinds('police')).toContain('bed');expect(kinds('petrol')).toContain('toilet');expect(kinds('hospital')).toContain('toilet');});
 it('gunshop sells all gear',()=>{for(const k of ['pistol','revolver','shotgun','rifle','smg','ammo'])expect(SHOP_LOCATIONS[k]).toContain('gunshop');});
 it('recharge packs are server validated',()=>{expect(recharge(1000,99).ok).toBe(false);expect(recharge(1000,1.5).ok).toBe(false);expect(buyRecharge(1000,-5,999,1).ok).toBe(false);expect(buyRecharge(1000,299,56,1)).toMatchObject({ok:true,cash:701});});

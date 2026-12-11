@@ -57,11 +57,11 @@ describe('education people: kids, teens, teachers, school bus', () => {
 
   it('seeds kids/teens/teachers/driver + yellow bus, backfills old saves, beds reserved', () => {
     const sim = fixture();
-    const kids = Object.values(sim.state.npcs).filter(a => a.ageGroup === 'kid');
-    const teens = Object.values(sim.state.npcs).filter(a => a.ageGroup === 'teen');
+    const kids = Object.values(sim.state.npcs).filter(a => a.job === 'School student');
+    const teens = Object.values(sim.state.npcs).filter(a => a.job === 'College student');
     const teachers = Object.values(sim.state.npcs).filter(a => a.education?.kind === 'teacher');
-    expect(kids.length).toBe(12);
-    expect(teens.length).toBe(10);
+    expect(kids.length).toBe(50);
+    expect(teens.length).toBe(50);
     expect(teachers.length).toBe(4);
     expect(kids.every(a => a.age! < 18 && a.workplace === 'school' && a.job === 'School student')).toBe(true);
     expect(teens.every(a => a.workplace === 'college' && a.job === 'College student')).toBe(true);
@@ -105,7 +105,7 @@ describe('education people: kids, teens, teachers, school bus', () => {
     }
     expect(boarded).toBeGreaterThanOrEqual(18);
     const atCampus = studentsOf(sim.state).filter(s =>
-      Math.hypot(s.x - (s.education!.kind === 'school' ? 226 : 157), s.y - 152) < 8);
+      Math.hypot(s.x - (s.education!.kind === 'school' ? 20 : 54), s.y - 97) < 8);
     expect(atCampus.length).toBeGreaterThanOrEqual(18);
     expect(sim.state.education!.phase).toBe('idle');
   });

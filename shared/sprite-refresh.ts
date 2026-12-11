@@ -1,5 +1,5 @@
 import type { WorldState } from './types';
-export const SPRITE_VERSION = 2;
+export const SPRITE_VERSION = 3;
 /** Legacy saves: stamp every actor onto the refreshed sprite set. */
 export function refreshAllNpcSprites(state: WorldState): number {
   let changed = 0;

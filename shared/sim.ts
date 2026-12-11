@@ -1,14 +1,22 @@
-import {activePrayerWindow,ensureFaithPlace,shouldPlayAarti,worshipDue} from './prayer';import {ensureMuslimResidents} from './faith-residents';import {createCommunityAid,payUnemployedSupport,payBusinessTax,payPujariSalary,payImamSalary,applyForAid,isEligibleForSupport,AID_DAILY_SUPPORT} from './community-aid';import {weatherForDay,weatherEffects,townEventForDay,createAnimals,tickAnimals,townNews,tickFestivals,festivalThink} from './town-life';
+import {hasActiveRecharge,PLAY_STORE_APP_IDS,storageCheck} from './play-store';
+const DEFAULT_PHONE_APP_IDS=['chats','contacts','map','playstore','settings'];
+import {activePrayerWindow,ensureFaithPlace,shouldPlayAarti,worshipDue} from './prayer';import {ensureMuslimResidents} from './faith-residents';import {createCommunityAid,payUnemployedSupport,payBusinessTax,payPujariSalary,payImamSalary,applyForAid,isEligibleForSupport,AID_DAILY_SUPPORT,recordAidIncome,recordAidSpend,repayLoan,isPublicWorkplace,departmentLabel,ensureAidFunds,retainSalaryTax,salaryTaxRateOf} from './community-aid';import {weatherForDay,weatherEffects,townEventForDay,createAnimals,tickAnimals,townNews,tickFestivals,festivalThink,tickRainExposure} from './town-life';
 import { tickTownDecisions, venueEventThink } from './town-decisions';
+import { pruneIncidentsAndCalls, pruneStateArrays } from './state-pruning';
+import { backfillFurniture } from './furniture-delta';
+import { PathBudget, PerfWatchdog, SpatialGrid, staggerSlot } from './perf-budget';
+import { settleBusinessRevenue } from './business-revenue';
 import {buyMovieTicket,watchMovie} from './multiplex';import {enrollCollege,studyClass,takeExam,applyDegreePerk} from './degree';
 import { deductPF, tickPensionEconomy } from './pension';
 import { npcPurchaseFunds } from './joint-funds';
 import { fixSelfGender, genderedTemplate, gf } from './gender-grammar';
 import { RelationshipsService, socialEligibility, socialNight } from './relationships';
 import type { AcknowledgedCommand, Actor, AIProposal, Appointment, Command, CommandResult, CrimeMemory, Gender, Incident, Message, Notice, Point, Prop, Relationship, Role, Vehicle, VehicleTheftCase, WorldState } from './types';
-import { building, CAREERS, createState, ensureUnderworldFixtures, freshNeeds, FURNITURE_PRICES, migrateLayouts, migrateResidents, migrateTownLayout, SHOP_ITEMS, STREET_PROPS, TOWN } from './world';
+import { building, CAREERS, createState, ensureUnderworldFixtures, freshNeeds, FURNITURE_CATALOG, FURNITURE_PRICES, migrateLayouts, migrateResidents, migrateTownLayout, SHOP_ITEMS, STREET_PROPS, TOWN } from './world';
 import { closestOnRoad, driveRoute, findPath, insideBuildingFootprint, isOpen, isOpenHoldingCell, isRoadPoint, lineOfSight, nearestOpenTownPoint, roadPointNear, standAt } from './pathfinding';
-import { ensureCommuterVehicles, isMealJourney } from './transport';
+import { commuteChoice, ensureCommuterVehicles, isMealJourney } from './transport';
+import { abstractTravelMinutes, criticalActor, departureStaggerMinutes, ensureTown450, fullSimActor, lightBrainBucket, lightBrainDue, pathBudgetForStep, spreadSpawnPoint, tickTown450, watchdogStaleMinutes } from './town450';
+import { IBusService } from './ibus';
 import { assignedCompanyVehicle, canDriveVehicle, ensureCompanyVehicle, beginDeliveryTrip, deliveryVehicleProblem, journeyVehicle, requiresDeliveryVehicle, recordDeliveryDrive, purchaseVehicle, purchaseRestaurant, restaurantOwnerPayout, vehicleEconomyTick } from './vehicle-economy';
 import { callMechanicForFuel, needsRefuel, needsRepair, PETROL_FORECOURT_BAYS, refuelAtPump, vehicleAtPetrolPump } from './vehicle-service';
 import { PatelRepairService, activePatelRepair } from './patel-repair';
@@ -22,7 +30,8 @@ import { onShift, propDistance, shiftAt, nextShift } from './work';
 import { isWorkstation, workplaceStatus } from './workplace';
 import { applyJobOpening, tickJobVacancies } from './job-vacancies';
 import { employmentDailyPay, employmentResumed, employmentTaskCanComplete, employmentTaskCompleted, employmentTaskFailed, employmentTick, hireEmployment, overtimeActiveToday, PLAYER_WEEKLY_RENT, replyWorkEmail, remoteWorkEmail, respondSaturdayOvertime, SATURDAY_OVERTIME_PAY_MULTIPLIER } from './employment';
-import { dineInOrderLines, FOOD_MENU, RestaurantService, SHOP_LOCATIONS } from './restaurant';
+import { ALL_FOOD_MENU, dineInOrderLines, FOOD_MENU, RestaurantService, SHOP_LOCATIONS } from './restaurant';
+import { capacityPlan, ensurePhase2Stock, isPhase2Taxable, settlePhase2BusinessTax, techOffice, techShiftOpenSlots } from './town-phase2';
 import { JEWELLERY_ITEMS } from './jewellery';
 import { giftItemInfo, decideGift } from './gift';
 import { counterHint } from './counter-hint';
@@ -49,18 +58,21 @@ import { gangInvitationCode, heistNightLootMultiplier } from './gang-apps';
 import { planHeist } from './gang-heist';
 import { recordBurst } from './gunfire';
 import { GangCombat } from './gang-combat';
-import { backfillPoliceWeapons } from './police-dispatch';
+import { backfillPoliceWeapons, hasActiveEmergencyLock, reliefHandover } from './police-dispatch';
 import { refreshAllNpcSprites } from './sprite-refresh';
 import { RangdariService } from './rangdari';
 import { GangCrimeService, GANG_FATALITY_CHANCE } from './gang-crimes';
 import { EducationService, ensureEducation, isMinor } from './education';
 import { ensureLifecycle, tickLifecycle } from './lifecycle';
+import { ensureFamily, tickFamily, haveOrAdoptChild, continueLegacy } from './family-legacy';
 import { isProtectedFromGangDeath, processNpcDeath, publishGangDeathNews } from './npc-death';
 import { NightEventsService } from './night-events';
 import { applyNpcRosters } from './rosters';
 import { NightlifeService, alcoholLevel, canServeDrinks, nightlifeVenue, riskyNightlifeDriver } from './nightlife';
-import { TaxiService, settleTaxiFare, taxiOnDuty } from './taxis';
+import { TaxiService, settleTaxiFare, taxiOnDuty, taxiStandFor } from './taxis';
+import { GigEconomyService } from './gig-economy';
 import { crimeSeverity as wantedSeverity, decayMinutes, desiredOfficers, removeBusFromState, wantedFine, wantedSentence } from './wanted';
+import { candidacyBlock, courtJobBlock, expungeRecord, openCourtCase, resolveCourtChoice, type CourtChoice } from './court';
 import { activeTheftCase, discoverTheft, hasVehiclePermission, isVehicleTheft, shouldNpcStealVehicle, startVehicleTheft, theftCaseForThief, vehicleUnavailableToOwner, VEHICLE_THEFT_KIND, THEFT_DISCOVERY_MINUTES } from './vehicle-theft';
 import { PetService } from './pets';
 import { ensureLifeExpansion, ensureFreelanceDesks, npcCareerTick, homeActivityThink, homeActivityTick, homeActivityActive, clearHomeActivity, homeDesk, residentAssigned, weekendGardenResidentThink, isWeekendGardenTime, buyGardenChaat, GARDEN_CHAAT_PRICE } from './resident-life';
@@ -68,8 +80,9 @@ import { workUnitPay } from './work-rewards';
 import { safePosition } from './spawning';
 import { takeLoan, prepayLoan, loanTick } from './loans';
 import { roadworksTick, potholeSlowdown } from './roadworks';
+import { cureFever } from './seasons';
 import { applyVehicleDamage, collisionDamage, ensureVehicleDamage, type DentSide } from './vehicle-damage';
-import { laneOffsetPoint, passedWaypoint, separationSteering, pedestrianAvoidance, searchSectorPoint, trafficPriority, updateDeadlock, type DeadlockSample } from './vehicle-traffic';
+import { laneOffsetForVehicle, laneOffsetPoint, passedWaypoint, separationSteering, pedestrianAvoidance, searchSectorPoint, trafficPriority, updateDeadlock, type DeadlockSample } from './vehicle-traffic';
 import { ElectionService, ensureElection, ensureMayorSecurity, electionFoodPrice, electionPhaseAt, electionScheduleText, payMayorDailySalary, type Party } from './elections';
 import { addGramComment, createGramPost, createGramStory, ensureIndoreGram, gramDmNpcReply, gramDmReplyText, gramNpcReplyText, logGramActivity, markGramDmSeen, markGramDmsSeen, normalizeGramFilter, pruneIndoreGram, sendGramDm, tickNpcIndoreGram, toggleGramFollow, toggleGramLike, viewGramStory } from './indoregram';
 import { datingAvailability, datingBlock, datingCallMeetup, datingChat, datingChatProposal, datingMeetupInteract, datingProposeDate, datingRead, datingRespondDate, datingRespondLike, datingRewind, datingShareNumber, datingSwipe, datingTick, datingUnmatch, ensureDating, updateProfile } from './dating';
@@ -79,7 +92,7 @@ import { buildSmartAiContext, instaHandleFor, resolvePlace as resolveSmartPlace 
 import { decideShare, instagramHandleFor, isExplicitPhotoRequest, npcPersonaContext, phoneNumberFor } from './npc-persona';
 
 type RichActor = Actor & { workDay?: number; workCount?: number; debtDay?: number; paidWork?: number; taskUntil?: number; workStarted?: number; lastCrime?: number; lastMeal?: number; lastSocial?: number; delivery?: string; inspection?: number; engagedUntil?: number; followUntil?: number; emoteUntil?: number; gangTaskDay?: number; contract?: { at: number; target: string; reward: number } };
-type Goal = { zone: string; point: Point; activity: string; path: Point[]; key: string; priority?: 'need'; since?: number; stuckSince?: number; stuckPos?: Point; reroutes?: number; commute?: { vehicleId: string; stage: 'collect' | 'merge' | 'drive' | 'park'; parking: ParkingSpot }; chase?: boolean; repathAt?: number; heading?: number; progressAt?: number; progressX?: number; progressY?: number; recoverUntil?: number; deadlock?: DeadlockSample; yieldUntil?: number };
+type Goal = { zone: string; point: Point; activity: string; path: Point[]; key: string; priority?: 'need'; since?: number; stuckSince?: number; stuckPos?: Point; reroutes?: number; commute?: { vehicleId: string; stage: 'collect' | 'merge' | 'drive' | 'park'; parking: ParkingSpot }; chase?: boolean; repathAt?: number; heading?: number; progressAt?: number; progressX?: number; progressY?: number; recoverUntil?: number; deadlock?: DeadlockSample; yieldUntil?: number; abstract?: { departAt: number; arriveAt: number } };
 type WorldEvent = { kind: 'fire' | 'injury' | 'gathering' | 'gang'; targetId?: string; buildingId?: string; summary?: string };
 const clamp=(v:number,min=0,max=100)=>Math.max(min,Math.min(max,v));
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -87,7 +100,7 @@ const BURGLARY_NOTICE_RADIUS=8;
 const mod=(v:number,n:number)=>((v%n)+n)%n;
 let seq=0;
 const uid=(prefix:string)=>`${prefix}-${Date.now().toString(36)}-${(++seq).toString(36)}`;
-const foodKeys=FOOD_MENU.map(item=>item.id) as string[];
+const foodKeys=ALL_FOOD_MENU.map(item=>item.id) as string[];
 const isEmergency=(a:Actor)=>['Police officer','Paramedic','Firefighter','Doctor','Nurse'].includes(a.job);
 
 // Per-shop paid restock: each shop tops up only items it sells
@@ -99,12 +112,13 @@ export function restockShop(shopId:string,stock:Record<string,number>,npcCount=0
   let cash=Number.isFinite(stock.cash)?Math.max(0,stock.cash):0,spent=0;
   const slow=new Set(["wedding_ring","gold_ring","mangalsutra","necklace","earrings","bangles","bracelet","pistol","revolver","shotgun","rifle","smg","riot_shield","kevlar_vest","night_goggles"]);
   const items=Object.keys(SHOP_LOCATIONS).filter(item=>(SHOP_LOCATIONS[item]||[]).includes(shopId));
-  if(["cafe","bar","pub","nightclub"].includes(shopId))items.push("ingredients");
+  if(["cafe","bar","pub","nightclub","dominos","wendys"].includes(shopId))items.push("ingredients");
+  const capacity=capacityPlan(shopId);
   const plan=items.map(item=>{
     const current=Number.isFinite(stock[item])?Math.max(0,stock[item]):0;
-    const cap=item==="smoke_grenade"?24:slow.has(item)?6:item==="ingredients"?300:120;
-    const add=item==="smoke_grenade"?4:slow.has(item)?1:shopId==="cafe"&&item==="water"?20+npcCount:20;
-    const price=item==="ingredients"?10:(SHOP_ITEMS[item]?.price??0);
+    const cap=item==="smoke_grenade"?24:slow.has(item)?6:item==="ingredients"?300:capacity?capacity.restockCap:['dominos','wendys'].includes(shopId)?240:120;
+    const add=item==="smoke_grenade"?4:slow.has(item)?1:shopId==="cafe"&&item==="water"?20+npcCount:capacity?capacity.restockAdd:['dominos','wendys'].includes(shopId)?60:20;
+    const price=item==="ingredients"?10:(SHOP_ITEMS[item]?.price??ALL_FOOD_MENU.find(m=>m.id===item)?.price??0);
     return{item,current,cap,desired:Math.max(0,Math.min(cap,current+add)-current),unit:Math.max(1,Math.ceil(price/2))};
   }).filter(x=>x.desired>0).sort((a,b)=>(a.current/a.cap)-(b.current/b.cap)||a.item.localeCompare(b.item));
   for(const x of plan){const qty=Math.min(x.desired,Math.floor(cash/x.unit));if(qty<=0)continue;stock[x.item]=x.current+qty;cash-=qty*x.unit;spent+=qty*x.unit;}
@@ -126,6 +140,8 @@ export class Simulation {
   private nightEvents: NightEventsService;
   private nightlife: NightlifeService;
   private taxis: TaxiService;
+  private ibus: IBusService;
+  private gigs: GigEconomyService;
   private pets: PetService;
   private relationships: RelationshipsService;
   private elections: ElectionService;
@@ -135,6 +151,14 @@ export class Simulation {
   private collisionCooldowns=new Map<string,number>();
   private lastRoofAuditAt=-Infinity;
   private brainTime=0;private brainCursor=0;private gramTime=0;private datingTime=0;
+  private lightBrainBuckets=new Map<string,number>();
+  private pathBudgetLeft=Number.POSITIVE_INFINITY;
+  private pendingGoals=new Map<string,{zone:string;point:Point;activity:string;priority?:'need';queuedAt:number}>();
+  private staleActivitySince=new Map<string,{activity:string;since:number}>();
+  private watchdogAt=-Infinity;
+  /** Activation diagnostics (also asserted by the town450 stress test). */
+  activationStats={abstractCommutes:0,deferredPaths:0,watchdogThinks:0,watchdogArrivals:0};
+  private lastBrainAt=new Map<string,number>();
   private economyTime=0;private lastEconomyDay=-1;private townLifeDay=-1;private lastEnsureAt=-Infinity;
   private pendingAffection=new Map<string,{from:string;to:string;action:string;until:number}>();
   private failedRoutes=new Map<string,{key:string;until:number;attempts:number;firstAt:number}>();
@@ -152,6 +176,25 @@ export class Simulation {
   private thinkMemoMinutes=6;
   private tickNpcIndexes?:Map<string,number>;
   private tickSortedNpcIndexes?:Map<string,number>;
+  // Perf budget: strict route-computation cap per step with a staggered
+  // queue, per-step spatial grids for separation, abstract (phase-
+  // through) commute beyond the 35-tile full-sim tier, and a watchdog.
+  private pathBudget=new PathBudget<{actorId:string;zone:string;point:Point;activity:string;priority?:'need'}>(18);
+  private watchdog=new PerfWatchdog(50);
+  private tickGrid=new SpatialGrid<RichActor>(4);
+  private tickVehicleGrid=new SpatialGrid<Vehicle>(6);
+  private tickVehicleById=new Map<string,Vehicle>();
+  private tickOnlinePlayers:Actor[]=[];
+  private inStep=false;
+  private stepPathLimit=18;
+  private drainingPaths=false;
+  private pendingDepartures=new Map<string,{key:string;readyAt:number}>();
+  private stuckWatch=new Map<string,{x:number;y:number;zone:string;since:number}>();
+  private lastStuckSweepAt=-Infinity;
+  private slowTime=0;
+  private gridScratch:RichActor[]=[];
+  private vehicleScratch:Vehicle[]=[];
+  perfWatchdog(){return this.watchdog.snapshot(this.pathBudget);}
   constructor(state?:WorldState){
     this.state=state||createState();
     // Old saves could be at 10x/20x (or slow-motion); clamp to 1x/3x/5x.
@@ -159,7 +202,8 @@ export class Simulation {
     migrateResidents(this.state);
     migrateTownLayout(this.state);
     for(const npc of Object.values(this.state.npcs)) npc.scheduleOffset ??= scheduleOffsetFor(npc.id);
-    this.state.players ||= {}; this.state.furniture ||= Object.fromEntries(TOWN.buildings.map(b=>[b.id,structuredClone(b.interior.props)]));
+    for(const pl of Object.values(this.state.players||{})) if(Array.isArray((pl as any).phoneApps)) (pl as any).phoneApps=(pl as any).phoneApps.filter((a:string)=>a!=='nightlife'&&a!=='shops');
+    this.state.players ||= {}; backfillFurniture(this.state); // saves store only non-default furniture zones
     removeBusFromState(this.state);ensureCommuterVehicles(this.state);migrateParking(this.state);ensureVehicleDamage(this.state);
     if(migrateLayouts(this.state)){
       const relocate=(zone:string,point:Point)=>{
@@ -210,13 +254,19 @@ export class Simulation {
     // pass; park them now so a save/reload does not move them again.
     migrateParking(this.state);
     applyNpcRosters(this.state);
-    ensureEducation(this.state); ensureLifecycle(this.state); ensureMuslimResidents(this.state);
+    ensureEducation(this.state); ensureLifecycle(this.state); ensureFamily(this.state); ensureMuslimResidents(this.state);
+    // Phase 3: top the settled town up to ~450 named residents once
+    // (family households, students, taxi/iBus drivers, vehicle owners).
+    // Venue-agnostic seeding, so Phase 1/2 buildings are picked up too.
+    if(ensureTown450(this.state)){ensureFreelanceDesks(this.state);applyNpcRosters(this.state);migrateParking(this.state);ensureIndoreGram(this.state);ensureDating(this.state);}
     ensureRentals(this.state);rentalTick(this.state);
-    this.restaurant=new RestaurantService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop:id=>{if(!this.state.npcs[id]?.urgentNeed)this.goals.delete(id);},activeShift:a=>this.activeShift(a),transaction:(a,amount,reason,incomeKind)=>this.transaction(a,amount,reason,incomeKind),eat:(a,item)=>this.eat(a,item),say:(id,text)=>this.say(id,text),props:zone=>this.props(zone)});
+    this.restaurant=new RestaurantService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop:id=>{if(!this.state.npcs[id]?.urgentNeed)this.goals.delete(id);},activeShift:a=>this.activeShift(a),transaction:(a,amount,reason,incomeKind,businessId)=>this.transaction(a,amount,reason,incomeKind,businessId),eat:(a,item)=>this.eat(a,item),say:(id,text)=>this.say(id,text),props:zone=>this.props(zone)});
     this.underworld=new UnderworldService(this.state,{transaction:(a,amount,reason)=>this.transaction(a,amount,reason),alert:(a,bid)=>{this.recordCrime(a,'burglary at '+(building(bid)?.name||bid));},say:(id,text)=>{this.say(id,text);},stop:id=>{this.goals.delete(id);this.inputs.delete(id);}});
     this.policePatrols=new PolicePatrols(this.state,{onDuty:a=>this.activeShift(a),goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop:id=>{this.goals.delete(id);delete this.state.npcs[id]?.target;delete this.state.npcs[id]?.targetZone;}});
     const stop=(id:string)=>{this.goals.delete(id);this.inputs.delete(id);const actor=this.actor(id);if(actor){delete actor.target;delete actor.targetZone;}};
+    this.gigs=new GigEconomyService(this.state,{transaction:(a,amount,reason,kind)=>this.transaction(a,amount,reason,kind as any),say:(id,text)=>this.say(id,text),stop:id=>{this.goals.delete(id);this.inputs.delete(id);}});
     this.taxis=new TaxiService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,transaction:(a,amount,reason)=>this.transaction(a,amount,reason),say:(id,text)=>this.say(id,text),props:z=>this.props(z),settleFare:(fare,ride)=>{settleTaxiFare(this.state,fare,ride);}});
+    this.ibus=new IBusService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,transaction:(a,amount,reason)=>this.transaction(a,amount,reason),say:(id,text)=>this.say(id,text)});
     this.nightlife=new NightlifeService(this.state,{goal:(a,z,p,activity)=>this.setGoal(a,z,p,activity),stop,transaction:(a,amount,reason,businessId)=>this.transaction(a,amount,reason,undefined,businessId),say:(id,text)=>this.say(id,text),props:z=>this.props(z),activeShift:(a,at,lead)=>this.activeShift(a,at,lead),restWindow:(a,at=this.state.minutes)=>npcRestWindow(a,at,this.npcIndex(a.id)),requestRide:(a,destination)=>{this.taxis.command(a,{type:'bookTaxi',destinationId:destination});return !!a.taxiRideId;},blackout:a=>{
       this.injure(a,Math.max(0,a.needs.health-20),'alcohol blackout');
       const call=this.state.incidents.find(i=>i.kind==='injury'&&i.actorId===a.id&&!['treated','resolved'].includes(i.status));
@@ -241,6 +291,10 @@ export class Simulation {
         else {delete actor.ridingVehicleId;if(incident.status==='transporting'&&(!vehicle||distance(actor,vehicle)>=3)){incident.status='reported';delete incident.vehicleId;delete actor.medicalIncidentId;}}
       }else {if(actor.medicalIncidentId||this.state.vehicles.some(v=>v.id===actor.ridingVehicleId&&v.kind==='ambulance'))delete actor.ridingVehicleId;delete actor.medicalIncidentId;}
     }
+    // A long-running save arrives with unbounded finished history
+    // (incidents, emergency calls, aid ledger, relationships...).
+    // Cap it on load; active work is never dropped.
+    pruneStateArrays(this.state);
   }
   private actors():RichActor[]{return this.tickActors||[...Object.values(this.state.players),...Object.values(this.state.npcs)] as RichActor[];}
   private roster(){
@@ -403,14 +457,35 @@ export class Simulation {
     own.firstConversationAt??=this.state.minutes;own.lastConversationAt=this.state.minutes;own.lastConversationText=normalized;own.conversations=conversationCount(own)+1;own.trust=clamp(own.trust+Math.max(0,trust));
     return true;
   }
-  private transaction(a:Actor,amount:number,reason:string,incomeKind?:'work'|'freelance'|'tip'|'commission'|'mission',businessId?:string){
+  private transaction(a:Actor,amount:number,reason:string,incomeKind?:'work'|'freelance'|'tip'|'commission'|'mission'|'gig',businessId?:string){
     this.relationships?.coverNpcPurchase(a,amount,reason);
     if(incomeKind&&amount>0)a.earnedIncome=(a.earnedIncome||0)+amount;
-    if(amount<0&&(businessId||/restaurant|cafe|food|meal|delivery|packed|nightlife|bar|pub|club|alcohol|drink|cocktail|entry|cover|shop|grocer|pharmacy|clothing|gun|dealership|vehicle|garage|repair|petrol|fuel|taxi|bus|hotel|tailor|cinema|laundry|ticket/i.test(reason))){const _day=Math.floor(this.state.minutes/1440);const _biz=businessId||a.zone||'town';this.state.businessRevenue??={};const _k=_day+':'+_biz;this.state.businessRevenue[_k]=(this.state.businessRevenue[_k]||0)-amount;const _stock=this.state.stock?.[_biz];if(_stock)_stock.cash=(_stock.cash||0)-amount;}
-    let net=amount;if(incomeKind==='work'&&amount>0&&!a.gangResident){const aid=this.state.communityAid??=createCommunityAid();const tax=Math.round(amount*(aid.salaryTaxRate??0.05));aid.balance=(aid.balance??0)+tax;(aid.ledger??=[]).push({day:Math.floor(this.state.minutes/1440),kind:'salary-tax',amount:tax,actor:a.id,rate:aid.salaryTaxRate??0.05});const pf=deductPF(this.state,a,amount);net=amount-pf;if(a.workplace==='utility'){// Bijli Vibhag staff salaries are the one deduction from the bijli-funded Community Aid treasury; the utility till is not charged.
-    aid.balance=(aid.balance??0)-amount;(aid.ledger??=[]).push({day:Math.floor(this.state.minutes/1440),source:'community-aid',destination:a.id,amount,reason:'Bijli Vibhag staff salary (Community Aid)'});}else{const emp=a.workplace?this.state.stock?.[a.workplace]:undefined;if(emp)emp.cash=(emp.cash??0)-amount-tax;}}const shared=this.relationships?.payroll(a,net,reason,incomeKind==='work');
+    // Taxi fare reservation is escrow, not business revenue: it is split
+    // 70% driver / 30% Patel Motors till only on completion
+    // (settleTaxiFare), and refunded whole before boarding. Crediting a
+    // till here as well minted the fare a second time.
+    if(amount<0&&(businessId==='telecom'||/mobile recharge/i.test(reason))){const _aid=this.state.communityAid??=createCommunityAid();const _day=Math.floor(this.state.minutes/1440);_aid.balance=(_aid.balance??0)-amount;recordAidIncome(_aid,_day,-amount);(_aid.ledger??=[]).push({day:_day,source:a.id,destination:'community-aid',amount:-amount,reason:'Department revenue (Community Aid) — Mobile Recharge (Sarkari Telecom)'});}
+    else if(amount<0&&/fine|challan|medical bill|education fees/i.test(reason)){const _aid=this.state.communityAid??=createCommunityAid();const _day=Math.floor(this.state.minutes/1440);_aid.balance=(_aid.balance??0)-amount;recordAidIncome(_aid,_day,-amount);(_aid.ledger??=[]).push({day:_day,source:a.id,destination:'community-aid',amount:-amount,reason:'Fine / sarkari fees (Community Aid)'});}
+    else if(amount<0&&!/^Taxi fare (reservation|refund)/.test(reason)&&(businessId||/restaurant|cafe|food|meal|delivery|packed|nightlife|bar|pub|club|alcohol|drink|cocktail|entry|cover|shop|grocer|pharmacy|clothing|gun|dealership|vehicle|garage|repair|petrol|fuel|taxi|bus|hotel|tailor|cinema|laundry|ticket|recharge|ring|jewell|hospital|medicine|tuition|multiplex|movie|groceries|home purchase|bigger ghar|furniture/i.test(reason))){const _day=Math.floor(this.state.minutes/1440);
+      // Attribute the sale to the business that earned it, not wherever the
+      // buyer happens to stand (packed lunch eaten at the office is still
+      // cafe revenue; a recharge is telecom revenue).
+      const _biz=businessId||(/packed|restaurant|cafe|food|meal|delivery/i.test(reason)?'cafe':/grocer|groceries/i.test(reason)?'grocer':/recharge/i.test(reason)?'telecom':/ring|jewell/i.test(reason)?'sarafa':/hospital|medicine/i.test(reason)?'hospital':/multiplex|movie|cinema|ticket/i.test(reason)?'multiplex':/home purchase|bigger ghar/i.test(reason)?'housing':a.zone||'town');
+      this.state.businessRevenue??={};const _k=_day+':'+_biz;this.state.businessRevenue[_k]=(this.state.businessRevenue[_k]||0)-amount;const _stock=this.state.stock?.[_biz];if(_stock)_stock.cash=(_stock.cash||0)-amount;}
+    // Salaried work: the employer/department funds the GROSS amount (no
+    // money from thin air). The single salary tax (5% design rate) is
+    // deducted to Community Aid and 2% PF to the pension fund; only the
+    // net is credited, and the ledger reason carries the full payslip
+    // breakup so WorkPlace, ledger and cash always agree.
+    let net=amount;if(incomeKind==='work'&&amount>0&&!a.gangResident){const aid=this.state.communityAid??=createCommunityAid();const taxRate=salaryTaxRateOf(aid);const tax=retainSalaryTax(aid,Math.floor(this.state.minutes/1440),a,amount);const pf=deductPF(this.state,a,amount);net=amount-tax-pf;reason=`${reason} (gross ₹${amount} · salary tax ${Math.round(taxRate*100)}% ₹${tax} to Community Aid · PF 2% ₹${pf} · net ₹${net})`;if(isPublicWorkplace(a.workplace)){// Sarkari department salary: Community Aid fund pays the gross.
+    // Department till is never charged and money never comes from thin
+    // air: if the fund is short it borrows from the community bank and
+    // the debt is visible in the ledger.
+    const _day=Math.floor(this.state.minutes/1440);ensureAidFunds(aid,_day,amount);
+    aid.balance=(aid.balance??0)-amount;recordAidSpend(aid,_day,amount);(aid.ledger??=[]).push({day:_day,source:'community-aid',destination:a.id,amount,reason:`Department salary (Community Aid) — ${departmentLabel(a.workplace)}`});}else{const emp=a.workplace?this.state.stock?.[a.workplace]:undefined;if(emp)emp.cash=(emp.cash??0)-amount;}}if(incomeKind==='gig'&&amount>0&&!a.gangResident){const aid=this.state.communityAid??=createCommunityAid();const taxRate=salaryTaxRateOf(aid);const tax=retainSalaryTax(aid,Math.floor(this.state.minutes/1440),a,amount);net=amount-tax;reason=`${reason} (gross ₹${amount} · salary tax ${Math.round(taxRate*100)}% ₹${tax} to Community Aid · net ₹${net})`;}
+    const shared=this.relationships?.payroll(a,net,reason,incomeKind==='work');
     if(!shared)a.cash=Math.round((a.cash+net)*100)/100;
-    this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:net,reason:shared?reason+' (joint account)':reason,...(incomeKind?{incomeKind}:{})});this.state.ledger=this.state.ledger.slice(-500);
+    this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:net,reason:shared?reason+' (joint account)':reason,...(incomeKind?{incomeKind}:{})});this.state.ledger=this.state.ledger.slice(-500);return net;
   }
   private news(title:string,body:string,suspect?:string){this.state.news.unshift({id:uid('news'),title,body,at:this.state.minutes,suspect});this.state.news=this.state.news.slice(0,80);}
   private broadcast(text:string){for(const p of Object.values(this.state.players))if(p.online)this.say(p.id,text);}
@@ -450,8 +525,9 @@ export class Simulation {
     // steps keep every subsystem ticking and every NPC thinking on the
     // same 2-minute brain cycle at a quarter of the per-step overhead.
     const stepCap=this.stepCapOverride??(speed>5?1:.25);
+    const tickStart=performance.now();
     try{while(remain>1e-9){const gameStep=Math.min(remain,stepCap);this.step(gameStep/speed);remain-=gameStep;}}
-    finally{this.tickActors=undefined;this.tickNpcs=undefined;this.tickNpcIndexes=undefined;this.tickSortedNpcIndexes=undefined;}
+    finally{this.tickActors=undefined;this.tickNpcs=undefined;this.tickNpcIndexes=undefined;this.tickSortedNpcIndexes=undefined;this.watchdog.recordTick(performance.now()-tickStart);}
     this.state.revision++;
   }
   /**
@@ -481,6 +557,7 @@ export class Simulation {
     ensureAidHousing(this.state);
     const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());
     for(let day=fromDay+1;day<=toDay;day++){
+      repayLoan(aid,day);
       tickPensionEconomy(this.state,day);
       for(const a of this.actors()){
         if(!a.aidEnrolled||!isEligibleForSupport(a))continue;
@@ -525,7 +602,30 @@ export class Simulation {
   }
   private step(dt:number){
     const speed=this.state.speed;if(speed<=0)return;const gm=dt*speed;const prevDay=Math.floor(this.state.minutes/1440);this.state.minutes+=gm;
-    this.aidMidnightCredit(prevDay,Math.floor(this.state.minutes/1440));
+    this.inStep=true;
+    try{this.stepBody(gm,dt,speed,prevDay);}finally{this.inStep=false;}
+  }
+  private stepBody(gm:number,dt:number,speed:number,prevDay:number){
+    // Per-step indexes: separation/pedestrian/vehicle lookups touch only
+    // neighbours instead of filtering the whole 450-resident roster for
+    // every moving actor (the old O(n^2) hot spot).
+    this.tickOnlinePlayers=Object.values(this.state.players).filter(pl=>pl.online!==false);
+    this.tickGrid.rebuild(this.actors().filter(a=>a.zone==='town'));
+    this.tickVehicleGrid.rebuild(this.state.vehicles.filter(v=>v.zone==='town'));
+    this.tickVehicleById=new Map(this.state.vehicles.map(v=>[v.id,v]));
+    this.pathBudget.beginStep();this.watchdog.abstractActors=0;this.watchdog.separationChecks=0;
+    // 18 fresh routes per live step; coarse fast-forward steps cover
+    // many game minutes, so their budget scales with step size.
+    this.stepPathLimit=Math.ceil(18*Math.max(1,gm/.25));
+    // Drain deferred route requests within this step's budget; routine
+    // departures are stagger-ready so a shift change spreads out.
+    const drained=this.pathBudget.drain(this.stepPathLimit,this.state.minutes);
+    if(drained.length){
+      this.drainingPaths=true;
+      try{for(const request of drained){this.pendingDepartures.delete(request.payload.actorId);const actor=this.actor(request.payload.actorId);if(actor&&!actor.urgentNeed)this.setGoal(actor,request.payload.zone,request.payload.point,request.payload.activity,request.payload.priority);}}
+      finally{this.drainingPaths=false;}
+    }
+    if(this.state.minutes-this.watchdogAt>=5){this.watchdogAt=this.state.minutes;this.activationWatchdog();}    this.aidMidnightCredit(prevDay,Math.floor(this.state.minutes/1440));
     // Enrolment can also appear after midnight (housing migration / legacy
     // save restored mid-day); sweep for an unpaid today periodically so the
     // ₹400 lands without waiting for the next midnight. Idempotent per day.
@@ -538,7 +638,8 @@ export class Simulation {
       const officers=this.actors().filter(o=>o.job==='Police officer');
       for(const a of suspects){
         const near=officers.some(o=>o.id!==a.id&&this.capableOfficer(o)&&!o.vehicle&&o.zone===a.zone&&distance(o,a)<1.6)&&(!a.vehicle&&(a.wantedState?.speed||0)<4.5||(a.wantedState?.speed||0)<1.2||officers.some(o=>o.vehicle&&o.zone===a.zone&&distance(o,a)<2.8));
-        if(near&&a.wanted>0&&a.jailUntil<=this.state.minutes)this.handcuff(a,gm);
+        if(near&&a.wanted>0&&a.jailUntil<=this.state.minutes&&!this.gangCombat.baseDefenseAt(a.zone))this.handcuff(a,gm);
+        else if(this.gangCombat.baseDefenseAt(a.zone))a.handcuffProgress=0; // no handcuffing through base gunfire
         else if((a.handcuffProgress||0)>0&&!officers.some(o=>o.zone===a.zone&&distance(o,a)<2.5))a.handcuffProgress=0;
       }
     }
@@ -564,29 +665,57 @@ export class Simulation {
     // Staggered brain: each NPC still thinks once per 2 game-minutes, but
     // the roster is spread across steps instead of all 150+ pathfinding in
     // one tick, which used to stall the 20 Hz movement broadcast.
-    this.brainTime+=gm;{const npcs=this.tickNpcs||Object.values(this.state.npcs);const stepsPerCycle=Math.max(1,Math.round(2/Math.max(gm,.01)));const slice=Math.max(1,Math.ceil(npcs.length/stepsPerCycle));for(let i=0;i<slice;i++){const n=npcs[this.brainCursor%Math.max(1,npcs.length)];this.brainCursor++;if(n)this.think(n as RichActor);}if(this.brainTime>=2){this.brainTime=0;this.appointments();}}
-    this.economyTime+=gm;const _ed=Math.floor(this.state.minutes/1440);if(_ed!==this.lastEconomyDay){this.lastEconomyDay=_ed;this.economyTime=15;}if(this.economyTime>=15){this.economyTime=0;this.economy();}
+    // Stuck-actor watchdog: anyone holding a route who has not moved in
+    // 10 game-minutes (and is not seated/working/sleeping) has their
+    // goal dropped so think() re-goals them from a clear tile instead
+    // of clogging a doorway for hours.
+    if(this.state.minutes-this.lastStuckSweepAt>=5){
+      this.lastStuckSweepAt=this.state.minutes;
+      for(const [id,goal] of this.goals){
+        const a=this.actor(id);
+        if(!a||!goal.path.length||a.taskUntil||a.seatedAt||a.homeActivity?.seat||a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes||/sleeping/i.test(a.activity)){this.stuckWatch.delete(id);continue;}
+        const seen=this.stuckWatch.get(id);
+        if(!seen||seen.zone!==a.zone||Math.hypot(a.x-seen.x,a.y-seen.y)>.6){this.stuckWatch.set(id,{x:a.x,y:a.y,zone:a.zone,since:this.state.minutes});continue;}
+        if(this.state.minutes-seen.since>=10){
+          this.stuckWatch.delete(id);this.goals.delete(id);this.failedRoutes.delete(id);
+          delete a.target;delete a.targetZone;a.activity='Finding a clear route';
+          this.watchdog.stuckRecovered++;
+        }
+      }
+      for(const id of this.stuckWatch.keys())if(!this.goals.has(id))this.stuckWatch.delete(id);
+    }
+    this.brainTime+=gm;{const npcs=this.tickNpcs||Object.values(this.state.npcs);const stepsPerCycle=Math.max(1,Math.round(2/Math.max(gm,.01)));const slice=Math.max(1,Math.ceil(npcs.length/stepsPerCycle));const onlinePlayers=Object.values(this.state.players).filter(pl=>pl.online!==false);for(let i=0;i<slice;i++){const n=npcs[this.brainCursor%Math.max(1,npcs.length)];this.brainCursor++;if(!n)continue;// Perf tiering: full brain within 35 tiles / same building (or critical duty); distant residents think on a light 10-minute cycle. With nobody online the whole town stays full-rate so routines never stall unseen. The light cycle is a per-actor bucket (lightBrainDue), not a clock residue: a residue gate aliases at coarse steps (fastForward's 10-minute step froze 4/5 of distant residents forever).
+      if(onlinePlayers.length&&!fullSimActor(n,onlinePlayers)&&!criticalActor(this.state,n)&&!lightBrainDue(n.id,this.state.minutes,this.lightBrainBuckets.get(n.id)))continue;this.lightBrainBuckets.set(n.id,lightBrainBucket(n.id,this.state.minutes));this.lastBrainAt.set(n.id,this.state.minutes);this.think(n as RichActor);}if(this.brainTime>=2){this.brainTime=0;this.appointments();}}    this.economyTime+=gm;const _ed=Math.floor(this.state.minutes/1440);if(_ed!==this.lastEconomyDay){this.lastEconomyDay=_ed;this.economyTime=15;}if(this.economyTime>=15){this.economyTime=0;this.economy();}
     this.gramTime+=gm;if(this.gramTime>=5){this.gramTime=0;tickNpcIndoreGram(this.state);pruneIndoreGram(this.state);{const gram=ensureIndoreGram(this.state,false);const threads=new Map<string,any>();for(const m of gram.dms||[])threads.set([m.fromId,m.toId].sort().join('|'),m);for(const last of threads.values()){const npc=this.state.npcs[last.toId],player=this.state.players[last.fromId];if(npc&&player&&datingAvailability(this.state,npc)==='free'){last.seen=true;sendGramDm(this.state,npc.id,player.id,gramDmReplyText(this.state,npc,player,last.text));}}}}
     this.datingTime+=gm;if(this.datingTime>=2){this.datingTime=0;for(const event of datingTick(this.state))this.say(event.playerId,event.text);}
     this.relationships.tick();
     this.restaurant.tick(gm);
-    this.taxis.tick(gm); if(!this.state.townLife)this.state.townLife={animals:createAnimals()}; const _d=Math.floor(this.state.minutes/1440); if(this.townLifeDay!==_d){this.townLifeDay=_d;this.state.townLife.weather=weatherForDay(_d);this.state.townLife.event=townEventForDay(_d);this.state.townLife.news=townNews(_d,[]);} tickAnimals(this.state.townLife.animals,1); tickFestivals(this.state,{news:(t,b)=>this.news(t,b)}); if(!this.state.communityAid)this.state.communityAid=createCommunityAid(); if(this.state.townLife.civic==null){const ids=Object.keys(this.state.npcs);this.state.townLife.civic={buildings:[{id:'community_aid',beds:(this.state.furniture.community_aid||[]).filter(prop=>prop.kind==='bed').length,toilets:(this.state.furniture.community_aid||[]).filter(prop=>prop.kind==='toilet').length},{id:'bijli_vibhag'},{id:'venue'},{id:'mandir'},{id:'masjid'}],staff:ids,fund:this.state.communityAid.balance,housing:'community_aid',services:{electricity:'bijli_vibhag',recharge:[149,299,499],venue:'every 4 days',illness:'doctor and hospital',potholes:'road crew repair',cleaning:'daily safai round',prayer:'aarti and namaz',night:'police whistle and dogs'}};}
-    for(const notice of tickTownDecisions(this.state))this.broadcast(notice); this.vehicleTheftTick();
+    this.taxis.tick(gm); this.ibus.tick(gm); this.gigs.tick(); if(!this.state.townLife)this.state.townLife={animals:createAnimals()}; const _d=Math.floor(this.state.minutes/1440); if(this.townLifeDay!==_d){this.townLifeDay=_d;this.state.townLife.weather=weatherForDay(_d);this.state.townLife.event=townEventForDay(_d);this.state.townLife.news=townNews(_d,[]);} tickAnimals(this.state.townLife.animals,1); tickFestivals(this.state,{news:(t,b)=>this.news(t,b)}); if(!this.state.communityAid)this.state.communityAid=createCommunityAid(); if(this.state.townLife.civic==null){const ids=Object.keys(this.state.npcs);this.state.townLife.civic={buildings:[{id:'community_aid',beds:(this.state.furniture.community_aid||[]).filter(prop=>prop.kind==='bed').length,toilets:(this.state.furniture.community_aid||[]).filter(prop=>prop.kind==='toilet').length},{id:'bijli_vibhag'},{id:'venue'},{id:'mandir'},{id:'masjid'}],staff:ids,fund:this.state.communityAid.balance,housing:'community_aid',services:{electricity:'bijli_vibhag',recharge:[149,299,499],venue:'every 4 days',illness:'doctor and hospital',potholes:'road crew repair',cleaning:'daily safai round',prayer:'aarti and namaz',night:'police whistle and dogs'}};}
+    // Slow subsystems (daily/weekly bookkeeping that scans the roster)
+    // run once per game minute with accumulated time instead of every
+    // 0.1-minute step; movement, duty, food, taxis stay per-step.
+    this.slowTime+=gm;const slowGm=this.slowTime>=1?this.slowTime:0;if(slowGm)this.slowTime=0;
+    if(slowGm)for(const notice of tickTownDecisions(this.state))this.broadcast(notice); this.vehicleTheftTick();
     this.drivingConsequences(gm);
     this.underworld.tick(gm);
-    this.education.tick(gm); tickLifecycle(this.state, gm, { news:(t,b)=>this.news(t,b), stop:id=>{this.goals.delete(id);this.inputs.delete(id);} });
+    this.education.tick(gm); if(slowGm){tickLifecycle(this.state, slowGm, { news:(t,b)=>this.news(t,b), stop:id=>{this.goals.delete(id);this.inputs.delete(id);} }); tickFamily(this.state); const arrived=tickTown450(this.state); if(arrived)this.news('Naye Indorewale',arrived);}
     this.gangs.tick(gm);this.gangCrimes.tick(gm);this.rangdari.tick(gm);this.gangCombat.tick(gm);this.nightEvents.tick(gm);this.elections.tick(gm);
     employmentTick(this.state,gm,this.employmentHooks());
-    tickJobVacancies(this.state,{say:(id,text)=>this.say(id,text),hirePlayer:(player,opening)=>{const role=opening.jobId as Role,job=CAREERS[role];if(job){delete player.delivery;delete player.taskUntil;player.role=role;player.job=opening.title;player.workplace=opening.workplaceId;player.shift=[...job.shift];player.workdays=job.workdays;player.salary=opening.salary||employmentDailyPay(role,Math.min(3,opening.rank));player.taskProgress=0;hireEmployment(this.state,player,this.employmentHooks());ensureCompanyVehicle(this.state,player);onboardWorkplaceMessages(this.state,player);}else{player.job=opening.title;player.workplace=opening.workplaceId;player.salary=opening.salary||1000;}player.aidEnrolled=false;}});
-    rentalTick(this.state);workplaceMessagesTick(this.state);loanTick(this.state,{transaction:(a,amount,reason)=>this.transaction(a,amount,reason),say:(id,text)=>this.say(id,text)});roadworksTick(this.state,{news:(t,b)=>this.news(t,b)});
+    if(slowGm)tickJobVacancies(this.state,{say:(id,text)=>this.say(id,text),hirePlayer:(player,opening)=>{const role=opening.jobId as Role,job=CAREERS[role];if(job){delete player.delivery;delete player.taskUntil;player.role=role;player.job=opening.title;player.workplace=opening.workplaceId;player.shift=[...job.shift];player.workdays=job.workdays;player.salary=opening.salary||employmentDailyPay(role,Math.min(3,opening.rank));player.taskProgress=0;hireEmployment(this.state,player,this.employmentHooks());ensureCompanyVehicle(this.state,player);onboardWorkplaceMessages(this.state,player);}else{player.job=opening.title;player.workplace=opening.workplaceId;player.salary=opening.salary||1000;}player.aidEnrolled=false;}});
+    if(slowGm){rentalTick(this.state);workplaceMessagesTick(this.state);loanTick(this.state,{transaction:(a,amount,reason)=>this.transaction(a,amount,reason),say:(id,text)=>this.say(id,text)});roadworksTick(this.state,{news:(t,b)=>this.news(t,b)});}
     for(const a of this.actors())if(a.needs.health<=25&&!a.hospitalUntil&&!a.jailUntil)this.injure(a,0,'critical illness');
     this.incidents(gm);this.animals(gm);this.traffic(gm);
     for(const[id,r]of this.pendingAffection)if(r.until<this.state.minutes)this.pendingAffection.delete(id);
   }
   private needs(a:RichActor,gm:number){
     if(a.jailUntil||a.hospitalUntil){a.needs.hunger=clamp(a.needs.hunger+gm*.3);a.needs.water=clamp(a.needs.water+gm*.4);a.needs.energy=clamp(a.needs.energy+gm*.5);if(a.hospitalUntil)a.needs.health=clamp(a.needs.health+gm*.5);return;}
+    // Injured awaiting ambulance: bystanders stabilise the patient
+    // (water, shade, pressure on the wound). Needs do not keep draining
+    // and health does not spiral to a zombie 0 while the queue clears;
+    // recovery-or-death is decided by treatment, not by queue length.
+    if(a.needs.health<=25){a.needs.hunger=Math.max(a.needs.hunger,20);a.needs.water=Math.max(a.needs.water??85,20);a.needs.energy=Math.max(a.needs.energy,10);a.needs.health=Math.max(a.needs.health,8);return;}
     const sleeping=a.activity==='Sleeping';
-    const _wx=this.weather();a.needs.hunger=clamp(a.needs.hunger-gm*(sleeping?.015:.04));a.needs.water=clamp((a.needs.water??85)-gm*(sleeping?.02:.05*_wx.thirstRate));if(_wx.kind==='rain'&&a.zone==='town'&&!a.vehicle&&!(a.inventory?.umbrella>0)&&!sleeping)a.needs.hygiene=clamp(a.needs.hygiene-gm*.06);a.needs.energy=clamp(a.needs.energy+gm*(sleeping?.22:a.seatedAt?.zone===a.zone?.08:-.03));a.needs.hygiene=clamp(a.needs.hygiene-gm*.037);a.needs.social=clamp(a.needs.social-gm*.021);
+    const _wx=this.weather();a.needs.hunger=clamp(a.needs.hunger-gm*(sleeping?.015:.04));a.needs.water=clamp((a.needs.water??85)-gm*(sleeping?.02:.05*_wx.thirstRate));if(tickRainExposure(a,gm,_wx.kind,this.state.minutes)){const msg='Baarish me bheeg-bheeg kar sardi-bukhar ho gaya hai! Aaram karo, garam chai piyo.';if(this.state.players[a.id])this.say(a.id,msg);else a.speech={text:'Achoo! Baarish me bheeg kar tabiyat kharab ho gayi.',until:this.state.minutes+4};}a.needs.energy=clamp(a.needs.energy+gm*(sleeping?.22:a.seatedAt?.zone===a.zone?.08:hasActiveEmergencyLock(a,this.state)?.005:-.03));a.needs.hygiene=clamp(a.needs.hygiene-gm*.037);a.needs.social=clamp(a.needs.social-gm*.021);
     if(a.activity==='Showering'||a.activity==='Taking a bath')a.needs.hygiene=clamp(a.needs.hygiene+gm*3);
     if(a.needs.hunger<8||a.needs.energy<3){a.needs.health=clamp(a.needs.health-gm*.18);if(a.needs.health<6)this.injure(a,5,'exhaustion');}
     else if(a.needs.hunger>55&&a.needs.energy>45&&a.needs.water>40)a.needs.health=clamp(a.needs.health+gm*.025);
@@ -778,7 +907,7 @@ export class Simulation {
       // is unreachable the resident walks/taxis instead — the vehicle is
       // never teleported next to them.
       const taxiDuty=a.job==='Taxi driver'&&vehicle?.companyId==='taxi'&&distance(a,vehicle)<=28;
-      if(vehicle&&(driving||available&&(required||taxiDuty||g.activity.startsWith('Refuelling')||g.activity.startsWith('Taking vehicle to Patel Motors')||g.activity.startsWith('Returning ')||g.activity==='Parking vehicle properly'||distance(a,local)>20&&(distance(a,vehicle)<distance(a,local)*.7||distance(a,vehicle)<=28)))){
+      if(vehicle&&(driving||available&&(required||taxiDuty||g.activity.startsWith('Refuelling')||g.activity.startsWith('Taking vehicle to Patel Motors')||g.activity.startsWith('Returning ')||g.activity==='Parking vehicle properly'||distance(a,local)>(this.vehicleFirstJourney(a,g.zone)?8:20)&&(distance(a,vehicle)<distance(a,local)*.7||distance(a,vehicle)<=28)))){
         // Both ambulance legs use the nearest accessible stop: collecting
         // the patient and dropping them at the hospital apron. The hospital
         // leg used ordinary grass-bay parking, which left the van in a
@@ -817,13 +946,140 @@ export class Simulation {
   private journeyActivity(a:Actor,g:Goal){
     a.activity=(a.vehicle?g.commute?.stage==='park'?'Parking':g.commute?.stage==='merge'?'Pulling out':'Driving':this.state.npcs[a.id]&&isMealJourney(g.activity)?'Running':'Walking')+' · '+g.activity;
   }
+  /** East (either end x>=170) or centre journey: vehicle-first rules. */
+  private vehicleFirstJourney(a:Actor,zone:string):boolean{
+    const dest=building(zone)?.door.x, origin=a.zone==='town'?a.x:building(a.zone)?.door.x;
+    return (dest!==undefined&&dest>=68)||(origin!==undefined&&origin>=68);
+  }
+  private eastJourney(a:Actor,zone:string):boolean{
+    const dest=building(zone)?.door.x, origin=a.zone==='town'?a.x:building(a.zone)?.door.x;
+    return (dest!==undefined&&dest>=170)||(origin!==undefined&&origin>=170);
+  }
+  /**
+   * Phase 3 vehicle-first travel. East inter-building journeys never
+   * walk: own vehicle, then taxi, then iBus (₹15, every 15 minutes).
+   * Centre journeys: own vehicle, then taxi, walking only last.
+   * Emergencies, duty travel, deliveries, students and urgent needs
+   * keep their existing routes. Returns true when transport owns it.
+   */
+  private vehicleFirstTravel(a:Actor,zone:string,point:Point,activity:string,priority?:'need'):boolean{
+    if(priority==='need'||!this.state.npcs[a.id]||zone==='town'||zone===a.zone)return false;
+    if(a.vehicle||a.taxiRideId||a.ibusTrip||a.ridingVehicleId||a.following||a.urgentNeed
+      ||a.medicalIncidentId||a.wanted>0||a.gangResident||a.delivery||a.deliveryTrip||a.deliveryReturn)return false;
+    if(['Police officer','Paramedic','Firefighter','Taxi driver','iBus driver','Food delivery rider','School student','College student','School bus driver','Mayor','Z+ Security Guard'].includes(a.job))return false;
+    if(/responding|pursuit|fleeing|escort|transporting patient|returning taxi|parking vehicle|refuelling|patel motors|accident|handcuff|arrest/i.test(activity))return false;
+    const dest=building(zone); if(!dest)return false;
+    const origin=a.zone==='town'?a:building(a.zone)?.door; if(!origin)return false;
+    const dist=distance(origin,dest.door);
+    const east=this.eastJourney(a,zone);
+    if(east?dist<12:dist<=18)return false;
+    if(!east&&!this.vehicleFirstJourney(a,zone))return false;
+    const mode=commuteChoice(this.state,a,zone,dist);
+    if(mode==='own-vehicle'||mode==='walk')return false;
+    if(mode==='taxi'){
+      // Queue saturation: with 450 residents a shift change would book
+      // dozens of cabs at once and dispatch pathfinding would stall the
+      // tick. Overflow East riders take the iBus, centre riders walk.
+      const activeRides=(this.state.taxiRides||[]).filter(r=>!['completed','cancelled','failed'].includes(r.stage)).length;
+      if(activeRides<10)this.taxis.command(a,{type:'bookTaxi',destinationId:zone});
+      if(a.taxiRideId)return true;
+      if(!east)return false; // centre: walk is the last resort
+    }
+    // iBus (East fallback, or taxi queue full): never walk the East leg.
+    if(this.ibus.book(a,zone,activity,point))return true;
+    if(east){
+      this.goals.delete(a.id);
+      a.activity='iBus/taxi ka intezaar · East me paidal nahi';
+      return true;
+    }
+    return false;
+  }
+  /** Drain routine goals deferred by the pathfinding budget, work/school first. */
+  private drainPendingGoals(force=false){
+    if(!this.pendingGoals.size)return;
+    const rank=(activity:string)=>/coding|serving|cooking|studying|class|lecture|work|duty|patrol|respond|deliver/i.test(activity)?0:/sleep|shower|bathroom|eat|meal|home/i.test(activity)?1:2;
+    for(const [id,pending] of [...this.pendingGoals.entries()].sort((a,b)=>rank(a[1].activity)-rank(b[1].activity)||a[1].queuedAt-b[1].queuedAt)){
+      if(!force&&this.pathBudgetLeft<=0)break;
+      this.pendingGoals.delete(id);
+      const actor=this.state.npcs[id];if(!actor)continue;
+      // A need/emergency goal claimed the resident while this routine
+      // goal queued: drop the stale entry instead of overriding it.
+      if(pending.priority!=='need'&&(actor.urgentNeed||this.goals.get(id)?.priority==='need'))continue;
+      if(force)this.pathBudgetLeft=Math.max(this.pathBudgetLeft,1);
+      this.setGoal(actor,pending.zone,pending.point,pending.activity,pending.priority);
+    }
+  }
+  /**
+   * Abstract commute eligibility: a distant resident's routine walk
+   * between home and workplace. Nobody online near either end, no own
+   * vehicle to drive (fuel/parking stay real for drivers), no taxi/iBus
+   * leg (vehicleFirstTravel already claimed those), no duty/need/delivery.
+   * The resident still spends the real walking time travelling and
+   * departs on a per-id stagger; only tile-by-tile pathfinding is saved.
+   */
+  private abstractCommute(a:Actor,zone:string,activity:string,priority?:'need'):Goal['abstract']|undefined{
+    if(priority==='need'||!this.state.npcs[a.id]||zone==='town'||zone===a.zone)return undefined;
+    if(zone!==a.home&&zone!==a.workplace)return undefined;
+    if(a.vehicle||a.ridingVehicleId||a.taxiRideId||a.ibusTrip||a.following||a.urgentNeed
+      ||a.medicalIncidentId||a.wanted>0||a.gangResident||a.delivery||a.deliveryTrip||a.deliveryReturn)return undefined;
+    if(criticalActor(this.state,a))return undefined;
+    if(/deliver|respond|pursu|escort|meal|eat|restaurant|taxi|bus|refuel|patel|parking|returning|sleep|shower|bathroom/i.test(activity))return undefined;
+    if(this.state.vehicles.some(v=>v.ownerId===a.id&&!v.companyId))return undefined;
+    const dest=building(zone),origin=a.zone==='town'?a:building(a.zone)?.door;
+    if(!dest||!origin)return undefined;
+    const dist=distance(origin,dest.door);
+    if(dist<18)return undefined;
+    const players=Object.values(this.state.players).filter(pl=>pl.online!==false);
+    if(!players.length||fullSimActor(a,players))return undefined;
+    if(players.some(pl=>distance(pl.zone==='town'?pl:building(pl.zone)?.door||pl,dest.door)<=35))return undefined;
+    const travel=abstractTravelMinutes(dist);
+    // Stagger departures, but never make a worker late for their shift.
+    let stagger=departureStaggerMinutes(a.id);
+    const duty=shiftAt(a,this.state.minutes,60,this.npcIndex(a.id));
+    if(duty&&zone===a.workplace)stagger=Math.min(stagger,Math.max(0,duty.start-travel-this.state.minutes));
+    const departAt=this.state.minutes+stagger;
+    return {departAt,arriveAt:departAt+travel};
+  }
+  private arriveAbstract(a:Actor,g:Goal){
+    const point=spreadSpawnPoint(this.state,g.zone,g.point,a.id);
+    a.zone=g.zone;a.x=point.x;a.y=point.y;a.activity=g.activity;
+    delete a.target;delete a.targetZone;this.goals.delete(a.id);
+  }
+  /**
+   * Activation watchdog: nobody may sit in a spawn/waiting label with no
+   * goal past the stale threshold, an abstract commute may not overrun,
+   * and budget-deferred goals may not queue forever. Force-thinking
+   * bypasses the light brain and think memo; the next routine think
+   * then runs on its normal cadence again.
+   */
+  private activationWatchdog(){
+    const now=this.state.minutes;
+    if([...this.pendingGoals.values()].some(p=>now-p.queuedAt>20))this.drainPendingGoals(true);
+    for(const a of Object.values(this.state.npcs)){
+      const goal=this.goals.get(a.id);
+      if(goal?.abstract&&now>goal.abstract.arriveAt+15&&!a.medicalIncidentId){
+        this.arriveAbstract(a,goal);this.activationStats.watchdogArrivals++;continue;
+      }
+      const threshold=watchdogStaleMinutes(a.activity);
+      if(threshold===undefined||goal){this.staleActivitySince.delete(a.id);continue;}
+      const seen=this.staleActivitySince.get(a.id);
+      if(!seen||seen.activity!==a.activity){this.staleActivitySince.set(a.id,{activity:a.activity,since:now});continue;}
+      if(now-seen.since<threshold)continue;
+      if(a.jailUntil>now||a.hospitalUntil>now||a.medicalIncidentId||a.seatedAt||a.taskUntil)continue;
+      this.staleActivitySince.set(a.id,{activity:a.activity,since:now});
+      this.failedRoutes.delete(a.id);this.thinkMemo.delete(a.id);
+      this.activationStats.watchdogThinks++;
+      this.thinkUncached(a as RichActor);
+    }
+  }
   private setGoal(a:Actor,zone:string,point:Point,activity:string,priority?:'need'){
     if(a.urgentNeed&&priority!=='need')return;
     // Already travelling to exactly this goal: the common think outcome.
-    // Check before the bed/settled probes below, which cost an
-    // assignedBed + standAt + lineOfSight on every brain tick.
+    // Check before the transport/bed/settled probes below, which cost a
+    // vehicle scan + assignedBed + standAt on every brain tick.
     const key=`${priority||'routine'}:${zone}:${Math.round(point.x)}:${Math.round(point.y)}:${activity}`;
     const old=this.goals.get(a.id);if(old?.key===key)return;
+    if(this.vehicleFirstTravel(a,zone,point,activity,priority))return;
     if(activity==='Sleeping'&&!assignedBed(a,this.props(zone),this.actors())){this.goals.delete(a.id);delete a.target;delete a.targetZone;a.activity='Needs another bed at home';return;}
     if(a.zone===zone&&a.activity===activity){
       // Settled on a reserved home seat: the seat point is inside the
@@ -843,7 +1099,37 @@ export class Simulation {
       old.point={...point};a.target={...point};a.targetZone=zone;return;
     }
     const failed=this.failedRoutes.get(a.id);if(failed?.key===`${a.zone}>${key}`&&failed.until>this.state.minutes)return;
-    const goal:Goal={zone,point:{...point},activity,path:[],key,priority,since:this.state.minutes};
+    // Abstract commute: distant routine home/work walks travel in real
+    // time on a staggered departure without tile pathfinding.
+    const abstract=this.abstractCommute(a,zone,activity,priority);
+    if(abstract){
+      this.pendingGoals.delete(a.id);
+      this.goals.set(a.id,{zone,point:{...point},activity,path:[],key,priority,since:this.state.minutes,abstract});
+      a.target={...point};a.targetZone=zone;
+      a.activity=this.state.minutes<abstract.departAt?`Leaving soon · ${activity}`:`Commuting · ${activity}`;
+      this.activationStats.abstractCommutes++;
+      return;
+    }
+    // Strict path budget: at most 18 fresh route computations per step.
+    // Emergency/delivery/chase/player goals bypass; routine bursts queue
+    // with a deterministic 0-25 game-minute departure stagger so a whole
+    // apartment block never departs (or pathfinds) on the same minute.
+    const pendingDeparture=this.pendingDepartures.get(a.id);
+    if(pendingDeparture&&pendingDeparture.key===key&&this.state.minutes<pendingDeparture.readyAt&&!this.drainingPaths)return;
+    if(this.inStep&&!this.drainingPaths){
+      const urgent=priority==='need'||!!this.state.players[a.id]
+        ||/responding|pursu|delivering|returning restaurant|fetching restaurant|transporting patient|emergency|accident|escort|raid|gang clash/i.test(activity)
+        ||['Police officer','Paramedic','Firefighter','Food delivery rider','Taxi driver'].includes(a.job)&&/duty|patrol|respond|deliver|returning|taxi|pickup/i.test(activity);
+      if(!this.pathBudget.tryAcquire(urgent,this.stepPathLimit)){
+        const day=Math.floor(this.state.minutes/1440);
+        const readyAt=this.state.minutes+staggerSlot(`${a.id}:${day}:${activity}`,!/meal|food|delivery|taxi|restaurant/i.test(activity)&&(/work|shift|school|college/i.test(activity)||zone===a.workplace||zone===a.home&&/home|sleep|rest/i.test(activity))?26:4);
+        if(this.pathBudget.enqueue({key:`${a.id}:${key}`,urgent:false,queuedAt:this.state.minutes,
+          readyAt,payload:{actorId:a.id,zone,point:{...point},activity,priority}}))
+          this.pendingDepartures.set(a.id,{key,readyAt});
+        a.target={...point};a.targetZone=zone;
+        return;
+      }
+    }    const goal:Goal={zone,point:{...point},activity,path:[],key,priority,since:this.state.minutes};
     goal.path=this.goalPath(a,goal);
     // Anti-clumping: NPCs heading to a building door stage through a unique
     // radial slot 2-4 tiles out instead of all routing to the one door tile;
@@ -875,6 +1161,16 @@ export class Simulation {
     // open street/door tile so the next attempt starts from a clear spot
     // instead of waiting on the same blocked tile forever. A genuinely
     // trapped indoor actor keeps waiting (no teleporting out).
+    if(a.zone!=='town'&&attempts>=2&&!g.key.startsWith('recovery:')){
+      // Indoor deadlock (officer wedged/out-of-bounds inside the station
+      // waited 11+ game-hours): recover to the room doorway/spawn, clear
+      // the failed-route cache, and let duty rotation re-goal him (patrol
+      // or station spot) from a clear tile next think.
+      const room=building(a.zone);
+      if(room){const spot=standAt(a.zone,room.interior.spawn,this.props(a.zone));
+        a.x=spot.x;a.y=spot.y;this.failedRoutes.delete(a.id);delete a.target;delete a.targetZone;
+        a.activity='Finding a clear route';return;}
+    }
     if(a.zone==='town'&&attempts>=2&&!g.key.startsWith('recovery:')){
       const egress=nearestOpenTownPoint(a,this.props('town'));
       const door=TOWN.buildings.map(b=>b.door).sort((x,y)=>distance(a,x)-distance(a,y))[0];
@@ -898,14 +1194,40 @@ export class Simulation {
   }
   private followGoal(a:Actor,g:Goal,gm:number){
     if(a.medicalIncidentId)return;
+    // Emergency duty lock: pursuit/shootout/escort/rescue/fire call owns
+    // the responder — bedtime/shift-end/urgent routines never pull them
+    // home mid-incident. Tired officers hand over to fresh relief first.
+    // The lock must only block ROUTINE goals: blocking every goal froze
+    // the assigned medic/officer in place (dispatching forever, van
+    // never moved) because their own emergency goal was refused too.
+    if(hasActiveEmergencyLock(a,this.state)
+      &&!/emergency|responding|patient|ambulance|pursu|investigating|accident spot|returning (ambulance|fire engine|police car)|treating|raid|gang clash|gang base|gang hideout|election (duty|violence)|escort|security duty|taking cover|extinguish/i.test(g.activity)){
+      const relief=reliefHandover(this.state,a,{onDuty:o=>this.activeShift(o)});
+      if(relief)for(const i of this.state.incidents)if(i.responderId===a.id&&!['resolved','treated','extinguished'].includes(i.status))i.responderId=relief.id;
+    }
     if(a.needs.health<6&&!a.hospitalUntil)return;
+    if(g.abstract){
+      if(this.state.minutes>=g.abstract.arriveAt)this.arriveAbstract(a,g);
+      else a.activity=this.state.minutes<g.abstract.departAt?`Leaving soon · ${g.activity}`:`Commuting · ${g.activity}`;
+      return;
+    }
     if(g.commute){
       const v=this.state.vehicles.find(v=>v.id===g.commute!.vehicleId);
       const available=v&&v.zone==='town'&&v.fuel>0&&v.health>=5&&(g.commute.stage==='collect'?!v.driver:v.driver===a.id&&a.vehicle===v.id);
       if(!available){this.leaveCommuterCar(a);delete g.commute;g.path=findPath(a.zone,a,this.localGoalPoint(a,g),this.props(a.zone));if(!g.path.length){this.failRoute(a,g);return;}}
     }
     this.journeyActivity(a,g);
-    const vehicle=this.state.vehicles.find(v=>v.id===a.vehicle);
+    const vehicle=a.vehicle?this.tickVehicleById.get(a.vehicle)||this.state.vehicles.find(v=>v.id===a.vehicle):undefined;
+    // Abstract commute: beyond the 35-tile full-sim tier (and not on
+    // critical duty) residents phase through each other along their
+    // route - no separation, pedestrian braking, deadlock or stuck
+    // reroutes. Emergency/delivery also phase through NPC crowds so a
+    // doorway clump can never stall an ambulance or a food order; they
+    // still brake for people when a player is near enough to see it.
+    const criticalDuty=g.chase||a.wanted>0||a.urgentNeed||a.medicalIncidentId||a.assignedIncident||a.gangResident||a.following;
+    const abstractCommute=!!this.state.npcs[a.id]&&!criticalDuty&&this.tickOnlinePlayers.length>0&&!fullSimActor(a,this.tickOnlinePlayers);
+    if(abstractCommute)this.watchdog.abstractActors++;
+    const phaseThrough=abstractCommute||!!a.delivery||!!a.deliveryTrip||!!a.taxiRideId||/responding|transporting patient|delivering|taxi|pickup|dropping/i.test(g.activity);
     // Stuck detection for chases: barely moved while a path remains.
     // Reverse out briefly, then drop the goal so pursuit repaths fresh;
     // a driving officer near the suspect gets out and chases on foot.
@@ -940,7 +1262,7 @@ export class Simulation {
     // core) instead of a slower hardcoded pace that left night-shift
     // staff still walking flat corridors an hour after closing.
     // movementSpeed already includes impairment/energy factors.
-    const _wfx=a.zone==='town'?weatherEffects(this.weather().kind):weatherEffects('sunny');let move=gm*(vehicle?_wfx.vehicleSpeed:((a.inventory?.umbrella||0)>0&&_wfx.umbrellaUseful?.96:_wfx.walkSpeed))*(vehicle?(g.commute&&['merge','park'].includes(g.commute.stage)?2.2:vehicleSpeed(vehicle.kind)*(isDeliveryScooterTrip(a,vehicle)?DELIVERY_SCOOTER_MULTIPLIER:1))*impairmentFactor(a,true):g.chase?4.6*impairmentFactor(a,false):movementSpeed(a,undefined,!!this.state.npcs[a.id]&&isMealJourney(g.activity)));let guard=0;
+    const _wfx=a.zone==='town'?weatherEffects(this.weather().kind):weatherEffects('sunny');let move=gm*(vehicle?_wfx.vehicleSpeed:((a.inventory?.umbrella||0)>0&&_wfx.umbrellaUseful?.96:_wfx.walkSpeed))*(vehicle?(g.commute&&['merge','park'].includes(g.commute.stage)?(isDeliveryScooterTrip(a,vehicle)?4.5:2.2):vehicleSpeed(vehicle.kind)*(isDeliveryScooterTrip(a,vehicle)?DELIVERY_SCOOTER_MULTIPLIER:1))*impairmentFactor(a,true):g.chase?4.6*impairmentFactor(a,false):movementSpeed(a,undefined,!!this.state.npcs[a.id]&&isMealJourney(g.activity)));let guard=0;
     const origin={x:a.x,y:a.y};
     while(g.path.length>1&&distance(a,g.path[0])<(vehicle?.7:.35))g.path.shift();
     // A diagonal first hop can cut a hedge/building corner even when both
@@ -968,12 +1290,19 @@ export class Simulation {
         if(g.heading!==undefined&&passedWaypoint(a,g.heading,next)){g.path.shift();continue;}
         // Keep-left lane line + separation from nearby vehicles, so two
         // drivers never target the same tile through an intersection.
-        const aim=laneOffsetPoint(a,next);
-        const sep=separationSteering({...vehicle,x:a.x,y:a.y},aim.x-a.x,aim.y-a.y,
-          this.state.vehicles.filter(other=>other.id!==vehicle.id&&other.zone==='town'&&distance(other,a)<3.4),!!g.chase);
+        // Lane discipline: slow traffic outer lane, cars inner lane,
+        // two lines each way. Collision detail is full within 35 tiles
+        // of a player / same building / critical duty; distant drivers
+        // follow their lane line on the lightweight tick.
+        const aim=laneOffsetPoint(a,next,laneOffsetForVehicle(vehicle));
+        const fullCollision=!phaseThrough;
+        if(fullCollision)this.watchdog.separationChecks++;
+        const sep=fullCollision?separationSteering({...vehicle,x:a.x,y:a.y},aim.x-a.x,aim.y-a.y,
+          this.tickVehicleGrid.near(a,4.4,this.vehicleScratch).filter(other=>other.id!==vehicle.id&&distance(other,a)<3.4),!!g.chase)
+          :{dirX:(aim.x-a.x)/(distance(a,aim)||1),dirY:(aim.y-a.y)/(distance(a,aim)||1),speedFactor:1,headOn:false};
         // Brake/steer for pedestrians (player included) ahead: separation
         // only knew vehicles, so scooters rode straight into people.
-        const ped=pedestrianAvoidance(a,sep.dirX,sep.dirY,this.actors().filter(o=>o.id!==a.id&&o.zone==='town'&&!o.vehicle&&distance(o,a)<3.8));
+        const ped=fullCollision?pedestrianAvoidance(a,sep.dirX,sep.dirY,this.tickGrid.near(a,4.8,this.gridScratch).filter(o=>o.id!==a.id&&!o.vehicle&&distance(o,a)<3.8)):{dirX:sep.dirX,dirY:sep.dirY,speedFactor:1,blockerId:undefined,headOn:false};
         if(ped.blockerId){sep.dirX=ped.dirX;sep.dirY=ped.dirY;sep.speedFactor=Math.min(sep.speedFactor,ped.speedFactor);}
         if(sep.speedFactor<=0){move=0;break;} // yielding head-on / pedestrian
         // Turn-radius steering: heading rotates toward the waypoint at a
@@ -994,8 +1323,9 @@ export class Simulation {
         if(distance(a,next)<capture)g.path.shift();
       }else{
         const step=Math.min(d,move);let dx=(next.x-a.x)/d,dy=(next.y-a.y)/d;
-        if(a.zone==='town'&&this.state.npcs[a.id]){const sep=pedestrianSeparation(a,this.actors().filter(o=>o.id!==a.id&&o.zone==='town'&&!o.vehicle&&Math.abs(o.x-a.x)<1.5&&Math.abs(o.y-a.y)<1.5),{radius:1.5,strength:.7});dx+=sep.x;dy+=sep.y;const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;}
-        // Diagonal hop building corner cut karke chhat par nahi jayega.
+        // Phase-through with separation (grid neighbours in town, same-zone
+        // indoors): residents never collide, doorway queues cannot deadlock.
+        if(this.state.npcs[a.id]&&!phaseThrough&&!a.delivery&&!a.medicalIncidentId&&!['Police officer','Paramedic','Firefighter','Food delivery rider'].includes(a.job)){this.watchdog.separationChecks++;const neighbours=a.zone==='town'?this.tickGrid.near(a,2.5,this.gridScratch):this.actors();const sep=pedestrianSeparation(a,neighbours.filter(o=>o.id!==a.id&&o.zone===a.zone&&!o.vehicle&&Math.abs(o.x-a.x)<1.5&&Math.abs(o.y-a.y)<1.5),{radius:1.5,strength:.7});let sx=dx+sep.x,sy=dy+sep.y;const l=Math.hypot(sx,sy)||1;sx/=l;sy/=l;if(a.zone==='town'||isOpen(a.zone,a.x+sx*step,a.y+sy*step,this.props(a.zone))){dx=sx;dy=sy;}}        // Diagonal hop building corner cut karke chhat par nahi jayega.
         const nx=a.x+dx*step,ny=a.y+dy*step;
         if(a.zone==='town'&&insideBuildingFootprint({x:nx,y:ny})&&!insideBuildingFootprint(a)){
           if(!insideBuildingFootprint({x:nx,y:a.y}))a.x=nx;
@@ -1010,7 +1340,7 @@ export class Simulation {
     // driver reverse + sidestep, wait, then reroute avoiding the others;
     // the winner just reroutes around them. No two vehicles keep the
     // same target tile.
-    if(driving&&vehicle&&g.path.length){
+    if(driving&&vehicle&&g.path.length&&!abstractCommute){
       const check=updateDeadlock(g.deadlock,a,distance(origin,a),g.heading??0,previousHeading,this.state.minutes);
       g.deadlock=check.sample;
       if(check.deadlocked){
@@ -1028,9 +1358,26 @@ export class Simulation {
         g.stuckSince=this.state.minutes;g.stuckPos={x:a.x,y:a.y};
       }
     }
+    // Stuck detection for foot NPCs: a path exists but the actor has not
+    // moved (wedged on furniture/a queue/a corner) for 2.5 game-minutes.
+    // First repath from here; if still stuck, egress to the doorway/street
+    // and drop the goal so think() re-goals from a clear tile. Chase goals
+    // have their own recovery above.
+    if(!vehicle&&!g.chase&&g.path.length&&distance(a,g.point)>1.2&&!abstractCommute){
+      if(!g.stuckPos||distance(a,g.stuckPos)>.5){g.stuckPos={x:a.x,y:a.y};g.stuckSince=this.state.minutes;}
+      else if(this.state.minutes-(g.stuckSince??this.state.minutes)>=2.5){
+        g.reroutes=(g.reroutes||0)+1;g.stuckSince=this.state.minutes;g.stuckPos={x:a.x,y:a.y};
+        if(g.reroutes===1){const repath=findPath(a.zone,a,this.localGoalPoint(a,g),this.props(a.zone));if(repath.length)g.path=repath;}
+        else{
+          const spot=a.zone==='town'?nearestOpenTownPoint(a,this.props('town')):standAt(a.zone,building(a.zone)?.interior.spawn||a,this.props(a.zone));
+          a.x=spot.x;a.y=spot.y;this.goals.delete(a.id);this.failedRoutes.delete(a.id);
+          delete a.target;delete a.targetZone;a.activity='Finding a clear route';return;
+        }
+      }
+    }
     // Stuck detection for vehicle NPCs: no real progress for 2 game-minutes
     // with route remaining -> reverse out once, then reroute on roads.
-    if(vehicle&&g.path.length){
+    if(vehicle&&g.path.length&&!abstractCommute){
       if(!g.stuckPos||distance(a,g.stuckPos)>.6){g.stuckPos={x:a.x,y:a.y};g.stuckSince=this.state.minutes;}
       else if(this.state.minutes-(g.stuckSince??this.state.minutes)>=2){
         g.reroutes=(g.reroutes||0)+1;g.stuckSince=this.state.minutes;g.stuckPos={x:a.x,y:a.y};
@@ -1134,9 +1481,12 @@ export class Simulation {
     return !!desk&&propDistance(a,desk)<=2.5;
   }
   private npcOnDuty(a:Actor):boolean{
+    // Duty lock: a driver on an active ride is on paid duty even if the
+    // shift ended mid-ride or a personal need came due — sleep/meals
+    // wait until drop-off. Jail/hospital/critical health still break it.
+    if(taxiOnDuty(this.state,a))return !(a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes||a.needs.health<15||alcoholLevel(a)>=45);
     if(a.urgentNeed||!this.activeShift(a)||a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes||a.needs.health<15||alcoholLevel(a)>=45)return false;
     const activity=a.activity;
-    if(taxiOnDuty(this.state,a))return true;
     if(this.state.incidents.some(incident=>incident.responderId===a.id&&!['resolved','treated','extinguished'].includes(incident.status)))return true;
     if(a.job==='Food delivery rider'&&(/deliver/i.test(activity)||a.deliveryReturn||this.state.foodOrders?.some(order=>order.courierId===a.id&&['queued','preparing','delivering'].includes(order.status))))return true;
     if(a.job==='Mandir Pujari'&&a.zone==='mandir')return true;
@@ -1173,8 +1523,8 @@ export class Simulation {
       // till, no double salary through the generic career payroll).
       const day=Math.floor(this.state.minutes/1440);
       if(a.lastPaidDay!==day&&this.activeShift(a)&&!(a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes)){
-        a.lastPaidDay=day;const paid=a.job==='Masjid Imam'?payImamSalary((this.state.communityAid??=createCommunityAid()),day,a):payPujariSalary((this.state.communityAid??=createCommunityAid()),day,a);a.cash-=deductPF(this.state,a,paid);
-        this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:paid,reason:a.job==='Masjid Imam'?'Imam Daily Stipend — Masjid (Community Aid)':'Poojari Daily Stipend — Mandir (Community Aid)',incomeKind:'work'});
+        a.lastPaidDay=day;const _aid=this.state.communityAid??=createCommunityAid();const paid=a.job==='Masjid Imam'?payImamSalary(_aid,day,a):payPujariSalary(_aid,day,a);const _tax=Math.round(paid*salaryTaxRateOf(_aid));const _pf=deductPF(this.state,a,paid);a.cash-=_pf;
+        this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:paid-_tax-_pf,reason:`${a.job==='Masjid Imam'?'Imam Daily Stipend — Masjid (Community Aid)':'Poojari Daily Stipend — Mandir (Community Aid)'} (gross ₹${paid} · salary tax ₹${_tax} to Community Aid · PF 2% ₹${_pf} · net ₹${paid-_tax-_pf})`,incomeKind:'work'});
         a.earnedIncome=(a.earnedIncome||0)+paid;
       }
     }else if(a.job==='Mayor'){
@@ -1182,7 +1532,12 @@ export class Simulation {
       const paid=payMayorDailySalary(this.state);if(paid>0)a.earnedIncome=(a.earnedIncome||0)+paid;
     }else if(a.job==='Z+ Security Guard'){
       const day=Math.floor(this.state.minutes/1440);
-      if(a.lastPaidDay!==day&&this.activeShift(a)){a.lastPaidDay=day;const aid=this.state.communityAid??=createCommunityAid();const paid=Math.min(1600,Math.max(0,Math.floor(aid.balance)));aid.balance-=paid;aid.ledger.unshift({day,amount:-paid,reason:'Mayor Z+ security guard salary (Community Aid Fund)',balance:aid.balance});a.cash+=paid-deductPF(this.state,a,paid);a.earnedIncome=(a.earnedIncome||0)+paid;this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:paid,reason:'Z+ security guard daily salary',incomeKind:'work'});}
+      if(a.lastPaidDay!==day&&this.activeShift(a)){a.lastPaidDay=day;const paid=1600;
+        // Z+ salary bhi Community Aid fund se: department ke paas apni
+        // kamai nahi hoti, hawa se paisa nahi aayega. Fund short ho to
+        // community bank se loan, debt ledger me dikhega.
+        const aid=this.state.communityAid??=createCommunityAid();ensureAidFunds(aid,day,paid);aid.balance=(aid.balance??0)-paid;recordAidSpend(aid,day,paid);(aid.ledger??=[]).push({day,source:'community-aid',destination:a.id,amount:paid,reason:'Department salary (Community Aid) — Mayor House (Z+ Security)'});const tax=retainSalaryTax(aid,day,a,paid);
+        const pf=deductPF(this.state,a,paid);a.cash+=paid-tax-pf;a.earnedIncome=(a.earnedIncome||0)+paid;this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:paid-tax-pf,reason:`Z+ security guard daily salary (Community Aid) (gross ₹${paid} · salary tax ₹${tax} to Community Aid · PF 2% ₹${pf} · net ₹${paid-tax-pf})`,incomeKind:'work'});}
     }else npcCareerTick(this.state,a,minutes,this.npcOnDuty(a),(actor,amount,reason,kind)=>this.transaction(actor,amount,reason,kind));
     if(a.job==='Unemployed')return; // ₹400/day lands at midnight, see aidMidnightCredit.
     // Home days are recorded only after arriving at a real laptop on duty.
@@ -1325,8 +1680,7 @@ export class Simulation {
     }else if(kind==='food'){
       const snack=foodKeys.find(key=>(SHOP_ITEMS[key]?.hunger||0)>0&&a.inventory[key]>0);
       if(snack){this.interruptGoal(a,true);this.eat(a,snack);a.engagedUntil=Math.max(a.engagedUntil||0,this.state.minutes+1.5);return true;}
-      if(!a.inventory.groceries){a.inventory.groceries=1;a.debt=(a.debt||0)+25;this.remember(a,'community','Received an emergency meal on credit before returning to daily duties.');}
-      this.setGoal(a,a.home,this.anchor(a,'stove',a.home),'Cooking a meal','need');
+      this.paidPackedMeal(a);a.engagedUntil=Math.max(a.engagedUntil||0,this.state.minutes+10);
     }else if(kind==='rest'){
       this.setGoal(a,a.home,this.anchor(a,'bed',a.home),'Sleeping','need');
     }else this.setGoal(a,a.home,this.anchor(a,'shower',a.home),'Showering','need');
@@ -1351,7 +1705,7 @@ export class Simulation {
     if(a.urgentNeed?.kind==='hygiene'){delete a.urgentNeed;this.interruptGoal(a,true);} // routine ka bath hi ilaaj hai
     else if(a.urgentNeed)return false;
     if(a.zone!==a.home)return false; // nahana sirf apne ghar; restaurant/work se kheench kar nahi
-    if(this.activeShift(a))return false;
+    if(this.activeShift(a)){if(/toilet|Brushing|bath|dressed|chai/i.test(a.activity)){this.interruptGoal(a,true);a.activity='Heading to work';}return false;}
     if(!a.morningRoutine||a.morningRoutine.day!==day)a.morningRoutine={day,step:0,eveningWashDay:a.morningRoutine?.eveningWashDay};
     const routine=a.morningRoutine;
     // Shift jaldi hai to chai skip, nahana nahi.
@@ -1361,6 +1715,7 @@ export class Simulation {
     if(!step){routine.done=true;delete routine.until;if(/toilet|Brushing|bath|dressed|chai/i.test(a.activity))a.activity='Ready for the day';return false;}
     if(routine.until!==undefined){
       if(now<routine.until)return true; // step chal raha hai
+      if(step.id==='chai'){if(a.cash<20){a.debt=(a.debt||0)+(20-Math.max(0,a.cash));a.cash=Math.max(a.cash,20);}this.transaction(a,-20,'Morning chai and breakfast (paid)',undefined,'grocer');}
       completeMorningStep(a,step);routine.step++;delete routine.until;
       return this.morningRoutineThink(a);
     }
@@ -1446,7 +1801,7 @@ export class Simulation {
     // expires: the memo cutoff above is deliberately above the need one.
     if(npcNeedKind(a))return false;
     if(a.delivery||a.deliveryReturn||a.taxiRideId||a.following||a.leisure||a.autonomy||this.patelRepairs.busy(a)||this.accidents.busy(a)||(a.engagedUntil||0)>now)return false;
-    if(['Police officer','Paramedic','Firefighter','Food delivery rider','Taxi driver'].includes(a.job))return false;
+    if(['Police officer','Paramedic','Firefighter','Food delivery rider','Taxi driver','Restaurant chef','Restaurant server','Barista','Doctor','Nurse'].includes(a.job))return false;
     if(a.education)return false;
     if(a.morningRoutine&&a.morningRoutine.day===Math.floor(now/1440)&&!a.morningRoutine.done)return false;
     if(a.homeActivity?.seat&&(a.homeActivity.until||0)>now)return false;
@@ -1470,6 +1825,7 @@ export class Simulation {
     }else this.thinkMemo.delete(a.id);
   }
   private thinkUncached(a:RichActor){
+    if(['water','food'].includes(npcNeedKind(a)||'')&&a.jailUntil<=this.state.minutes&&a.hospitalUntil<=this.state.minutes&&this.recoverNpcNeed(a))return;
     if(this.vehicleTheftThink(a))return;
     // True emergencies/service own the resident first: a repair in hand, a
     // night visitor/thief route, a medical call, a taxi ride, custody,
@@ -1479,8 +1835,13 @@ export class Simulation {
     if(this.nightEvents.think(a))return;
     if(a.medicalIncidentId)return;
     if(this.taxis.think(a))return;
+    if(this.ibus.think(a))return;
+    if(a.job==='iBus driver'&&this.activeShift(a)&&!a.urgentNeed)return; // the iBus service drives them
     if((a.intoxication?.blackoutUntil||0)>this.state.minutes)return;
     if(a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes||a.needs.health<=25)return;
+    // Base gunfight owns both sides: no bathroom queue, sleep or patrol
+    // routine may steal a defender or the officer they are shooting at.
+    if(this.gangCombat.inBaseDefense(a))return;
     // Table service owns diners and their waiter/chef: worship, medicine,
     // clothing and autonomy routines must not pull a seated diner off
     // their chair (the order then cancelled and they walked out). An
@@ -1511,13 +1872,17 @@ export class Simulation {
       &&!this.state.appointments.some(v=>v.npcId===a.id&&v.buildingId==='cafe'&&['scheduled','arrived'].includes(v.status))){
       this.restaurant.serve(a);
       if(this.restaurant.manages(a.id))return;
-      this.setGoal(a,a.home,building(a.home)!.interior.spawn,'Leaving the restaurant');return;
+      this.setGoal(a,building(a.home)?a.home:'town',building(a.home)?.interior.spawn??{x:a.x,y:a.y},'Leaving the restaurant');return;
     }
     const _goal=this.goals.get(a.id);if(_goal&&(_goal.activity.startsWith('Returning ')||_goal.activity==='Parking vehicle properly'))return;
     if(this.retrieveParkedVehicle(a))return;
     if(this.elections.assigned(a)&&a.needs.health>25&&!a.urgentNeed)return;
     if(!this.activeShift(a)&&this.state.minutes>=480&&this.state.minutes<1260&&a.needs.health<60&&!(a.inventory.medicine>0)&&this.state.stock.pharmacy.medicine>0&&this.shopStaff('pharmacy')){if(a.zone==='pharmacy'){this.npcMedicine(a);return;}this.setGoal(a,'pharmacy',{x:7,y:12},'Buying medicine');return;} if(!this.activeShift(a)&&this.state.minutes>=600&&this.state.minutes<1140&&this.clothingDemand(a)&&this.shopStaff('tailor')){if(a.zone==='tailor'){this.npcClothing(a);return;}this.setGoal(a,'tailor',{x:7,y:12},'Buying clothes');return;}
-    if(a.job==='Taxi driver'&&a.zone==='town'&&a.vehicle&&this.state.vehicles.some(v=>v.id===a.vehicle&&v.companyId==='taxi'&&v.driver===a.id)&&!this.activeShift(a,this.state.minutes,40)){this.setGoal(a,'garage',this.anchor(a,'counter','garage'),'Returning taxi to Patel Motors');return;}
+    // Off shift in a fleet vehicle: return it to its own town stand (not
+    // Patel Motors) so the staged fleet stays spread for the next shift.
+    // A worn/dry fleet vehicle falls through to the Patel Motors repair /
+    // refuel routines below instead of being returned to its stand.
+    if(a.job==='Taxi driver'&&a.zone==='town'&&a.vehicle&&this.state.vehicles.some(v=>v.id===a.vehicle&&v.companyId==='taxi'&&v.driver===a.id&&v.health>35&&v.fuel>10)&&!this.activeShift(a,this.state.minutes,40)){const stand=taxiStandFor(a.vehicle);this.setGoal(a,'town',building(stand)!.door,'Returning taxi to Patel Motors');return;}
     if(!npcNeedsRecovery(a)&&this.conversationHeld(a))return;
     if(this.education.think(a))return;
     if(this.morningRoutineThink(a))return;
@@ -1542,7 +1907,7 @@ export class Simulation {
     if(this.state.policeTeams?.some(t=>t.officerIds.includes(a.id)))return; // pursuit goal owns this officer
     if(a.wanted>=1&&a.job!=='Police officer'){
       const cop=Object.values(this.state.npcs).find(o=>this.capableOfficer(o)&&o.zone===a.zone&&distance(o,a)<11);
-      if(cop&&a.zone==='town'){const away={x:a.x+(a.x-cop.x)*2,y:a.y+(a.y-cop.y)*2};this.setGoal(a,a.home,building(a.home)!.interior.spawn,'Fleeing police · hiding at home');return;}
+      if(cop&&a.zone==='town'){const away={x:a.x+(a.x-cop.x)*2,y:a.y+(a.y-cop.y)*2};this.setGoal(a,building(a.home)?a.home:'town',building(a.home)?.interior.spawn??{x:a.x,y:a.y},'Fleeing police · hiding at home');return;}
       if(a.zone===a.home){a.activity='Hiding from police';return;}
     }
     // A reserved home session (TV/PC/book/chai) runs to its end: social,
@@ -1570,7 +1935,7 @@ export class Simulation {
     if(this.relationships.dateFor(a))return;
     if(a.leisure&&this.nightlife.think(a))return;
     if(a.leisureReturnUntil&&a.leisureReturnUntil>this.state.minutes&&!this.activeShift(a,this.state.minutes,40)){
-      if(a.zone!==a.home){this.setGoal(a,a.home,building(a.home)!.interior.spawn,'Walking home after drinks');return;}
+      if(a.zone!==a.home){this.setGoal(a,building(a.home)?a.home:'town',building(a.home)?.interior.spawn??{x:a.x,y:a.y},'Walking home after drinks');return;}
       delete a.leisureReturnUntil;
     }
     if(festivalThink(this.state,a,(actor,zone,point,activity)=>this.setGoal(actor,zone,point,activity),this.activeShift(a,this.state.minutes,40)))return;
@@ -1610,11 +1975,9 @@ export class Simulation {
     if(a.needs.hunger<35){
       const snack=foodKeys.find(k=>a.inventory[k]>0);if(snack){this.interruptGoal(a);this.eat(a,snack);return;}
       if(this.activeShift(a)&&a.inventory.groceries>0){this.interruptGoal(a);this.eat(a,'groceries');return;}
-      if(a.inventory.groceries>0){this.setGoal(a,a.home,this.anchor(a,'stove',a.home),'Cooking a meal');return;}
-      const grocer=this.state.npcs.amit;if(grocer?.zone==='grocer'&&this.activeShift(grocer)&&this.state.stock.grocer.groceries>0){this.setGoal(a,'grocer',{x:7,y:12},'Buying groceries');return;}
       const destination=this.actors().some(n=>n.workplace==='cafe'&&n.zone==='cafe'&&this.activeShift(n))&&this.state.stock.cafe.thali>0?'cafe':undefined;
       if(destination&&this.restaurant.canAffordMeal(a)){this.setGoal(a,destination,{x:10,y:9},'Buying food and eating');return;}
-      a.inventory.groceries=(a.inventory.groceries||0)+1;a.debt=(a.debt||0)+25;this.remember(a,'community','Received a basic shelf-stable meal from the community pantry on credit.');this.setGoal(a,a.home,this.anchor(a,'stove',a.home),'Cooking a meal');return;
+      this.paidPackedMeal(a);return;
     }
     if(a.needs.energy<15||a.activity.toLowerCase().includes('sleep')&&a.needs.energy<85&&!this.activeShift(a,this.state.minutes,40)||restWindow&&!this.activeShift(a,this.state.minutes,40)){this.setGoal(a,a.home,this.anchor(a,'bed',a.home),'Sleeping');return;}
     if(a.needs.hygiene<20&&!(a.needs.hygiene>=8&&(this.restaurant.manages(a.id)||(a.diningUntil||0)>this.state.minutes))){this.setGoal(a,a.home,this.anchor(a,'shower',a.home),'Showering');return;}
@@ -1657,7 +2020,14 @@ export class Simulation {
     }else releaseGardenRestSeat(a);
     this.setGoal(a,a.home,restWindow?this.anchor(a,'bed',a.home):this.anchor(a,'sofa',a.home),restWindow?'Sleeping':'Relaxing on sofa');
   }
-  private npcVehicle(a:Actor){const own=this.state.vehicles.filter(v=>v.zone==='town'&&((v.ownerId===a.id&&!v.companyId)||v.assignedTo===a.id&&v.kind==='police')).sort((x,y)=>x.fuel-y.fuel)[0];const cab=a.job==='Taxi driver'&&(a.vehicle||this.activeShift(a,this.state.minutes,40))?this.state.vehicles.filter(v=>v.zone==='town'&&v.companyId==='taxi'&&(!v.driver||v.driver===a.id)).sort((x,y)=>(y.driver===a.id?1:0)-(x.driver===a.id?1:0)||distance(a,x)-distance(a,y))[0]:undefined;return cab||own;}
+  private npcVehicle(a:Actor){
+    // Assigned work vehicles count for refuelling too: the cafe delivery
+    // scooter and the ambulances were excluded, so nobody ever refuelled
+    // them. The scooter fleet ran dry after a few weeks, and once all
+    // three ambulances hit 0% fuel every injured resident (riders
+    // included) stayed 'awaiting ambulance' for good, killing delivery.
+    const serviceKind=a.job==='Paramedic'?'ambulance':a.job==='Firefighter'?'fireengine':undefined;
+    const own=this.state.vehicles.filter(v=>v.zone==='town'&&((v.ownerId===a.id&&!v.companyId)||v.assignedTo===a.id&&(['police','ambulance','fireengine'].includes(v.kind)||v.companyId==='cafe')||serviceKind&&v.kind===serviceKind&&!v.driver&&v.fuel<=32&&(!v.assignedTo||v.assignedTo===a.id)&&!this.state.incidents.some(i=>i.vehicleId===v.id&&!['treated','resolved','extinguished'].includes(i.status)))).sort((x,y)=>x.fuel-y.fuel)[0];const cab=a.job==='Taxi driver'&&(a.vehicle||this.activeShift(a,this.state.minutes,40))?this.state.vehicles.filter(v=>v.zone==='town'&&v.companyId==='taxi'&&(!v.driver||v.driver===a.id)).sort((x,y)=>(y.driver===a.id?1:0)-(x.driver===a.id?1:0)||distance(a,x)-distance(a,y))[0]:undefined;return cab||own;}
   /** A worn city cab is driven to Patel Motors for repair, never left behind. */
   private npcTaxiRepair(a:RichActor):boolean{
     if(a.job!=='Taxi driver')return false;
@@ -1668,7 +2038,10 @@ export class Simulation {
   /** Low-fuel NPCs (and police) drive to Indore Petrol Pump before fuel falls below 30%. */
   private npcRefuel(a:RichActor):boolean{
     const v=this.npcVehicle(a);if(!v||!needsRefuel(v)||v.driver&&v.driver!==a.id)return false;
-    if(this.activeShift(a)&&v.fuel>10&&a.job!=='Police officer'&&a.job!=='Taxi driver')return false;
+    if(this.activeShift(a)&&v.fuel>10&&a.job!=='Police officer'&&a.job!=='Taxi driver'&&a.job!=='Food delivery rider'&&a.job!=='Paramedic'&&a.job!=='Firefighter')return false;
+    // Never abandon a patient mid-call for a fuel stop; a dry tank
+    // mid-call still gets the mechanic callout below.
+    if(v.fuel>0&&this.state.incidents.some(i=>i.responderId===a.id&&!['treated','resolved','extinguished'].includes(i.status)))return false;
     if(a.cash+a.bank<20)return false;
     if(v.fuel<=0){if(a.zone!=='town')return false;callMechanicForFuel(this.state,a,v);return true;} // mechanic only for a driver stranded in town; at home/work they walk or take a taxi
     if(a.zone==='petrol'){this.npcRefuelAtPump(a);return true;}
@@ -1682,11 +2055,14 @@ export class Simulation {
   private shopStaff(zone:string){return Object.values(this.state.npcs).find(n=>n.workplace===zone&&n.zone===zone&&this.activeShift(n));} private npcMedicine(a:Actor){if(a.zone!=='pharmacy')return false;const stock=this.state.stock.pharmacy,price=SHOP_ITEMS.medicine.price;if(!stock||stock.medicine<=0||!this.shopStaff('pharmacy'))return false;const count=Math.min(2,stock.medicine,Math.floor((a.cash+a.bank)/price));if(count<1)return false;stock.medicine-=count;this.transaction(a,-count*price,'Pharmacy medicine',undefined,'pharmacy');a.inventory.medicine=(a.inventory.medicine||0)+count;if(a.needs.health<70&&a.inventory.medicine>0){a.inventory.medicine--;a.needs.health=clamp(a.needs.health+25);}a.activity='Buying medicine';return true;} private clothingDemand(a:Actor){const owned=ownedOutfits(a),uniform=uniformForRole(a.role);if(uniform&&!owned.some(o=>o.id===uniform.id))return a.cash+a.bank>=uniform.price+200?uniform:undefined;const day=Math.floor(this.state.minutes/1440),hash=[...a.id].reduce((sum,c)=>sum+c.charCodeAt(0),0);if((hash+day)%7!==0)return undefined;const casual=OUTFITS.filter(o=>!o.role&&!o.gang&&!o.reserved),outfit=casual[(hash+day)%casual.length];return outfit&&!owned.some(o=>o.id===outfit.id)&&a.cash+a.bank>=outfit.price+200?outfit:undefined;} private npcClothing(a:Actor){if(a.zone!=='tailor'||!this.shopStaff('tailor'))return false;const outfit=this.clothingDemand(a);if(!outfit)return false;a.inventory[clothingKey(outfit.id)]=1;this.transaction(a,-outfit.price,'Clothing: '+outfit.name,undefined,'tailor');a.outfitId=outfit.id;a.activity='Buying clothes';return true;} private npcGroceries(a:Actor){
     const stock=this.state.stock.grocer;if(a.zone!=='grocer'||stock.groceries<=0)return;const count=Math.min(1,stock.groceries,Math.floor(npcPurchaseFunds(this.state,a)/110));if(count<1){a.inventory.groceries=(a.inventory.groceries||0)+4;a.debt=(a.debt||0)+110;}else{stock.groceries-=count;this.transaction(a,-count*110,'Household grocery shopping');a.inventory.groceries=(a.inventory.groceries||0)+count*4;}a.activity='Bought groceries for home';
   }
+  /** Khana kabhi muft nahi: ₹25 paid packed meal, cash kam ho to debt. */
+  private paidPackedMeal(a:Actor){if(a.cash<25){a.debt=(a.debt||0)+(25-Math.max(0,a.cash));a.cash=Math.max(a.cash,25);}this.transaction(a,-25,'Packed meal (paid)');a.needs.hunger=clamp(a.needs.hunger+45);a.activity='Eating a packed meal';}
   private eat(a:Actor,item?:string):string{
     const key=item||foodKeys.find(k=>a.inventory[k]>0)||(a.inventory.groceries>0?'groceries':'');
     if(!key||!Number.isFinite(a.inventory[key])||a.inventory[key]<1)return 'No food in your inventory. Visit a food shop, or use community aid.';
     if(key!=='groceries'&&!foodKeys.includes(key))return 'That item is not food. Choose a meal from Inventory.';
     const product=SHOP_ITEMS[key],water=product?.water||0;
+    if(key==='groceries'&&this.state.npcs[a.id]){if(a.cash<25){a.debt=(a.debt||0)+(25-Math.max(0,a.cash));a.cash=Math.max(a.cash,25);}this.transaction(a,-25,'Groceries meal (paid)',undefined,'grocer');}
     a.inventory[key]--;a.needs.hunger=clamp(a.needs.hunger+(key==='groceries'?60:product?.hunger??25));a.needs.water=clamp((a.needs.water??85)+water);a.needs.energy=clamp(a.needs.energy+(key==='coffee'||key==='chai'?10:water&&product?.hunger===0?0:3));if(key==='groceries'&&a.householdId&&this.state.households?.[a.householdId]?.married){const h=this.state.households[a.householdId];h.mealBuffUntil=this.state.minutes+360;a.needs.social=clamp(a.needs.social+5);const spouse=this.actor(a.marriedTo||'');if(spouse&&spouse.zone===a.zone)spouse.needs.social=clamp(spouse.needs.social+5);}
     a.activity=key==='groceries'?'Eating a home-cooked meal':(water?'Drinking ':'Eating ')+(product?.name||key);return water?'Drink finished. Water restored.':'Meal eaten. Hunger restored.';
   }
@@ -1700,13 +2076,68 @@ export class Simulation {
     // reconciling every 15-minute economy tick scanned every resident
     // and every home. Hourly is ample (aid application and midnight
     // credit reconcile immediately at their own call sites).
-    if(this.state.minutes-this.lastEnsureAt>=60){this.lastEnsureAt=this.state.minutes;ensureAidHousing(this.state);ensureFreelanceDesks(this.state);}
+    if(this.state.minutes-this.lastEnsureAt>=60){this.lastEnsureAt=this.state.minutes;ensureAidHousing(this.state);ensureFreelanceDesks(this.state);pruneStateArrays(this.state);}
     payMayorDailySalary(this.state);
     tickPensionEconomy(this.state,day);
-    {const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());for(const _k of Object.keys(this.state.businessRevenue||{})){const [_d,_biz]=_k.split(':');if(Number(_d)<day){const _rev=this.state.businessRevenue[_k];const _tax=payBusinessTax(aid,Number(_d),_biz,_rev,this.state.stock?.[_biz]?.cash??0);const _stock=this.state.stock?.[_biz];if(_stock)_stock.cash=Math.max(0,(_stock.cash||0)-_tax);delete this.state.businessRevenue[_k];
+    settleBusinessRevenue(this.state,day);
+    // Business profit tax: private till me ₹20,000 se upar jo munafa pada
+    // hai uska aadha roz Community Aid me. Yehi paisa police/hospital/fire
+    // ki salary deta hai — department ki kamai hawa se nahi aati, sheher
+    // ke business ke asal munafe se aati hai. Till me ₹20,000 hamesha
+    // bacha rehta hai taaki restock/wages atke nahi.
+    if((this.state as any).lastProfitSweepDay!==day){(this.state as any).lastProfitSweepDay=day;
+      const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());
+      // Fund healthy hai (debt 0, balance 2 din ke department kharche se
+      // upar) to business ka munafa unke paas hi rehta hai.
+      if((aid.debt||0)===0&&(aid.balance||0)>150000){/* no sweep */}
+      else for(const [_biz,_stock] of Object.entries(this.state.stock||{})){
+        if(isPublicWorkplace(_biz)||_biz.startsWith('gang_')||_biz==='bank')continue;
+        const excess=Math.floor(((_stock as any).cash||0)-20000);if(excess<=0)continue;
+        const sweep=Math.floor(excess/2);if(sweep<=0)continue;
+        (_stock as any).cash-=sweep;aid.balance=(aid.balance??0)+sweep;recordAidIncome(aid,day,sweep);
+        (aid.ledger??=[]).push({day,source:_biz,destination:'community-aid',amount:sweep,reason:'Business profit tax (Community Aid)'});
+      }}
+    {const aid=this.state.communityAid??(this.state.communityAid=createCommunityAid());for(const _k of Object.keys(this.state.businessRevenue||{})){const [_d,_biz]=_k.split(':');if(Number(_d)<day){const _rev=this.state.businessRevenue[_k];
+      // No till-cash cap: wages drain most tills to zero before settlement,
+      // so capping tax at till cash meant businesses paid almost no tax.
+      // The full revenue tax is payable; the till (or landlord) carries it.
+      if(isPublicWorkplace(_biz)){// Department ki kamai poori fund me, tax nahi lagta apne hi paiso par.
+        aid.balance=(aid.balance??0)+_rev;recordAidIncome(aid,Number(_d),_rev);(aid.ledger??=[]).push({day:Number(_d),source:_biz,destination:'community-aid',amount:Math.round(_rev),reason:`Department revenue (Community Aid) — ${departmentLabel(_biz)}`});
+        const _stock=this.state.stock?.[_biz];if(_stock)_stock.cash=(_stock.cash||0)-_rev;
+        delete this.state.businessRevenue[_k];continue;}
+      // Phase 2 venues pay the sitting party's rate (BJP 25% / Congress
+      // 38%) into Municipal Treasury / Community Aid; settle debits till.
+      const _tax=isPhase2Taxable(_biz)
+        ? settlePhase2BusinessTax(this.state,aid,ensureElection(this.state).mayorParty,_biz,_rev,Number(_d))
+        : payBusinessTax(aid,Number(_d),_biz,_rev);
+      if(_biz.startsWith('rental_')){const _landlord=this.state.npcs[_biz.slice(7)];if(_landlord)_landlord.bank-=_tax;}
+      else if(!isPhase2Taxable(_biz)){const _stock=this.state.stock?.[_biz];if(_stock)_stock.cash=(_stock.cash||0)-_tax;}
+      delete this.state.businessRevenue[_k];
       if(_biz==='cafe'){const _payout=restaurantOwnerPayout(this.state,Number(_d),_rev,_tax);const _ownerId=this.state.businesses?.cafe?.ownerId;if(_payout>0&&_ownerId&&this.state.players[_ownerId]?.online)this.say(_ownerId,`Aangan restaurant payout: ₹${_payout.toLocaleString('en-IN')} profit share bank me aa gaya.`);}}}}
     for(const a of this.actors()){
       if(this.state.players[a.id]&&!a.online)continue;
+      // Z+ guard salary roz Community Aid se, coarse step par bhi miss
+      // nahi hogi (activeShift gate par pehle salary milti hi nahi thi).
+      if(this.state.npcs[a.id]&&a.job==='Z+ Security Guard'&&a.lastPaidDay!==day){
+        a.lastPaidDay=day;const paid=1600;const aid=this.state.communityAid??=createCommunityAid();
+        ensureAidFunds(aid,day,paid);aid.balance=(aid.balance??0)-paid;recordAidSpend(aid,day,paid);
+        (aid.ledger??=[]).push({day,source:'community-aid',destination:a.id,amount:paid,reason:'Department salary (Community Aid) — Mayor House (Z+ Security)'});
+        const tax=retainSalaryTax(aid,day,a,paid);
+        const pf=deductPF(this.state,a,paid);a.cash+=paid-tax-pf;a.earnedIncome=(a.earnedIncome||0)+paid;
+        this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:paid-tax-pf,reason:`Z+ security guard daily salary (Community Aid) (gross ₹${paid} · salary tax ₹${tax} to Community Aid · PF 2% ₹${pf} · net ₹${paid-tax-pf})`,incomeKind:'work'});
+      }
+      // Har NPC ka mobile recharge har 28 din: ₹149 sarkari telecom se
+      // hote hue poora Community Aid fund me jaata hai. Pehla recharge
+      // index se stagger hai taaki poora sheher ek din na kate.
+      if(this.state.npcs[a.id]&&(a.age??25)>=15){
+        const until=(a as any).rechargeUntilDay as number|undefined;
+        if(until===undefined)(a as any).rechargeUntilDay=day+(this.npcIndex(a.id)%28);
+        else if(day>=until){
+          if(a.cash<149){a.debt=(a.debt||0)+(149-Math.max(0,a.cash));a.cash=Math.max(a.cash,149);}
+          this.transaction(a,-149,'Mobile recharge (28 days)',undefined,'telecom');
+          (a as any).rechargeUntilDay=day+28;
+        }
+      }
       if(this.state.npcs[a.id]&&!a.gangResident&&this.npcOnDuty(a)){
         a.taskProgress=(a.taskProgress||0)+15;if(a.taskProgress>=60){a.inventory.completedOrders=(a.inventory.completedOrders||0)+1;a.taskProgress=0;const stock=this.state.stock[a.workplace];if(stock&&['Barista','Night food vendor','Jeweller'].includes(a.job)&&stock.ingredients>0){stock.ingredients--;stock[a.job==='Barista'?'coffee':a.job==='Jeweller'?'poha':'thali']++;}}
       }
@@ -1731,9 +2162,20 @@ export class Simulation {
     // all-pairs scan of the whole town on every economy tick.
     const byZone=new Map<string,Actor[]>();
     for(const n of Object.values(this.state.npcs)){const list=byZone.get(n.zone);if(list)list.push(n);else byZone.set(n.zone,[n]);}
+    // Cap new acquaintance records: dense zones (college, apartments)
+    // otherwise create a permanent relationship for every nearby pair
+    // every economy tick - thousands of records and ~1 MB of save in a
+    // day. Existing bonds always deepen; new ones form at most twice
+    // per resident per tick and only below 12 known people.
+    const newBonds=new Map<string,number>();
     for(const list of byZone.values())for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
       const a=list[i],other=list[j];if(distance(a,other)>4)continue;
-      const r=this.relation(a,other.id),s=this.relation(other,a.id);r.trust=clamp(r.trust+.3);s.trust=clamp(s.trust+.3);a.needs.social=clamp(a.needs.social+2);other.needs.social=clamp(other.needs.social+2);if(['married','dating','family','siblings'].includes(r.status)){r.affection=clamp(r.affection+.15);s.affection=clamp(s.affection+.15);}
+      a.needs.social=clamp(a.needs.social+2);other.needs.social=clamp(other.needs.social+2);
+      const known=!!a.relationships[other.id]||!!other.relationships[a.id];
+      if(!known&&((newBonds.get(a.id)||0)>=2||(newBonds.get(other.id)||0)>=2
+        ||Object.keys(a.relationships).length>=12||Object.keys(other.relationships).length>=12))continue;
+      if(!known){newBonds.set(a.id,(newBonds.get(a.id)||0)+1);newBonds.set(other.id,(newBonds.get(other.id)||0)+1);}
+      const r=this.relation(a,other.id),s=this.relation(other,a.id);r.trust=clamp(r.trust+.3);s.trust=clamp(s.trust+.3);if(['married','dating','family','siblings'].includes(r.status)){r.affection=clamp(r.affection+.15);s.affection=clamp(s.affection+.15);}
     }
     if(this.state.lastEventDay<day){
       this.state.lastEventDay=day;for(const [id,stock] of Object.entries(this.state.stock))restockShop(id,stock,Object.keys(this.state.npcs).length);
@@ -1795,15 +2237,16 @@ export class Simulation {
     if(c.type==='emergencyCall')return this.emergencyCall(p,c);
     if(p.medicalIncidentId&&!['time','contact','playerMessage','workEmailReply','payBill'].includes(c.type))return 'The medic is taking you to hospital. Stay with the ambulance crew.';
     if((p.intoxication?.blackoutUntil||0)>this.state.minutes&&!['time','playerMessage','contact'].includes(c.type))return 'You are recovering from an alcohol blackout. Medical help is on its way.';
-    if(c.type==='move'){if(p.ridingVehicleId)return 'You are a passenger. Request a safe stop in Taxi.';this.inputs.set(p.id,{dx:clamp(num('dx'),-1,1),dy:clamp(num('dy'),-1,1),ttl:.3,run:c.run===true});if(num('dx')||num('dy')){this.underworld.cancelAttempt(p.id);this.restaurant.leaveTable(p);if(p.leisure?.seated)this.nightlife.command(p,{type:'nightlifeStand'});if(p.seatedAt||p.homeActivity?.seat)this.standUpPlayer(p,clamp(num('dx'),-1,1),clamp(num('dy'),-1,1));this.goals.delete(p.id);if(p.activity.startsWith('emote:')){delete p.emoteUntil;p.activity='Standing';}if(p.activity==='Sleeping')p.activity='Awake';}return;}
+    if(c.type==='move'){if(p.ridingVehicleId)return 'You are a passenger. Request a safe stop in Taxi.';this.inputs.set(p.id,{dx:clamp(num('dx'),-1,1),dy:clamp(num('dy'),-1,1),ttl:1.2,run:c.run===true});if(num('dx')||num('dy')){this.underworld.cancelAttempt(p.id);this.restaurant.leaveTable(p);if(p.leisure?.seated)this.nightlife.command(p,{type:'nightlifeStand'});if(p.seatedAt||p.homeActivity?.seat)this.standUpPlayer(p,clamp(num('dx'),-1,1),clamp(num('dy'),-1,1));this.goals.delete(p.id);if(p.activity.startsWith('emote:')){delete p.emoteUntil;p.activity='Standing';}if(p.activity==='Sleeping')p.activity='Awake';}return;}
     if(c.type==='time'){
       if(this.state.hostId!==p.id)return 'Only the host can change the shared clock.';const speed=normalizeGameSpeed(num('speed',1));this.state.speed=speed;this.broadcast(speed===0?'Host paused the shared world. Conversations are still available.':`Shared clock set to ×${speed}.`);return;
     }
     if(c.type==='conversation'){if(c.active===false){this.endConversationPanel(p.id);return;}return this.openConversationPanel(p.id,npcId);}
-    if(!this.state.speed&&!['contact','relationship','appointment','playerMessage','acceptAffection','workEmailReply','gramPost','gramStory','gramLike','gramComment','gramStoryView','gramFollow','gramDm','gramMarkDmSeen','gramMarkActivitySeen',...['datingUpdateBio','datingSwipe','datingRewind','datingRespondLike','datingChat','datingRead','datingProposeDate','datingRespondDate','datingBlock','datingReport','datingUnmatch','datingShareNumber','datingCallMeetup','datingMeetupInteract','datingChatProposal']].includes(c.type))return 'The shared town is paused. Ask the host to resume.';
-    if((p.jailUntil>this.state.minutes||p.hospitalUntil>this.state.minutes||p.needs.health<6)&&!['contact','relationship','appointment','playerMessage','aid','workEmailReply','payBill','gramPost','gramStory','gramLike','gramComment','gramStoryView','gramFollow','gramDm','gramMarkDmSeen','gramMarkActivitySeen',...['datingUpdateBio','datingSwipe','datingRewind','datingRespondLike','datingChat','datingRead','datingProposeDate','datingRespondDate','datingBlock','datingReport','datingUnmatch','datingShareNumber','datingCallMeetup','datingMeetupInteract','datingChatProposal']].includes(c.type))return p.jailUntil?'You are serving your sentence at the police station.': 'You are receiving emergency medical care.';
+    if(!this.state.speed&&!['courtChoice','courtExpunge','fileCandidacy','contact','relationship','appointment','playerMessage','acceptAffection','workEmailReply','gramPost','gramStory','gramLike','gramComment','gramStoryView','gramFollow','gramDm','gramMarkDmSeen','gramMarkActivitySeen',...['datingUpdateBio','datingSwipe','datingRewind','datingRespondLike','datingChat','datingRead','datingProposeDate','datingRespondDate','datingBlock','datingReport','datingUnmatch','datingShareNumber','datingCallMeetup','datingMeetupInteract','datingChatProposal']].includes(c.type))return 'The shared town is paused. Ask the host to resume.';
+    if((p.jailUntil>this.state.minutes||p.hospitalUntil>this.state.minutes||p.needs.health<6)&&!['courtChoice','courtExpunge','fileCandidacy','contact','relationship','appointment','playerMessage','aid','workEmailReply','payBill','gramPost','gramStory','gramLike','gramComment','gramStoryView','gramFollow','gramDm','gramMarkDmSeen','gramMarkActivitySeen',...['datingUpdateBio','datingSwipe','datingRewind','datingRespondLike','datingChat','datingRead','datingProposeDate','datingRespondDate','datingBlock','datingReport','datingUnmatch','datingShareNumber','datingCallMeetup','datingMeetupInteract','datingChatProposal']].includes(c.type))return p.jailUntil?'You are serving your sentence at the police station.': 'You are receiving emergency medical care.';
     const gangCleanup=c.type==='gangLeave'||c.type==='gangJob'&&c.action==='cancel';
-    if(p.ridingVehicleId&&!gangCleanup&&!['busAlight','taxiStop','taxiCancel','contact','playerMessage','workEmailReply','payBill'].includes(c.type))return 'You are a passenger. Request a safe stop in Taxi.';
+    if(p.ridingVehicleId&&!gangCleanup&&!['busAlight','taxiStop','taxiCancel','taxiNudge','contact','playerMessage','workEmailReply','payBill'].includes(c.type))return 'You are a passenger. Request a safe stop in Taxi.';
+    const gigResult=this.gigs.command(p,c);if(gigResult!==undefined)return gigResult;
     const taxiResult=this.taxis.command(p,c);if(taxiResult!==undefined)return taxiResult;
     const socialResult=this.relationships.command(p,c);if(socialResult!==undefined)return socialResult;
     const nightlifeResult=this.nightlife.command(p,c);if(nightlifeResult!==undefined)return nightlifeResult;
@@ -1813,13 +2256,13 @@ export class Simulation {
     switch(c.type){
       case 'gramPost':{const kind=['moment','food','incident','gang','nightlife','weather','selfie'].includes(str('kind'))?str('kind') as any:undefined;createGramPost(this.state,p,{caption:str('caption'),filter:normalizeGramFilter(str('filter')),kind,seed:str('seed').slice(0,64)||undefined});return 'Posted to IndoreGram.';}
       case 'gramStory':{const kind=['moment','food','incident','gang','nightlife','weather','selfie'].includes(str('kind'))?str('kind') as any:undefined;createGramStory(this.state,p,{caption:str('caption'),filter:normalizeGramFilter(str('filter')),kind,seed:str('seed').slice(0,64)||undefined});return 'Story added for 24 hours.';}
-      case 'gramLike':return toggleGramLike(this.state,str('postId'),p.id)?'OK':'That post is no longer available.';
-      case 'gramComment':{const post=ensureIndoreGram(this.state).posts.find(x=>x.id===str('postId'));if(!post)return 'That post is no longer available.';const comment=addGramComment(this.state,post.id,p,str('text'));if(!comment)return 'Write a comment first.';const author=this.state.npcs[post.authorId];if(post.isNpc&&author&&author.id!==p.id)addGramComment(this.state,post.id,author,gramNpcReplyText(post,comment.text));return 'OK';}
-      case 'gramStoryView':return viewGramStory(this.state,str('storyId'),p.id)?'OK':'That story is no longer available.';
-      case 'gramFollow':{const targetId=str('targetId');const following=toggleGramFollow(this.state,p.id,targetId);if(following===undefined)return 'That profile is no longer available.';const target=this.actor(targetId);return following?`Following ${target?.name||'profile'} on IndoreGram.`:`Unfollowed ${target?.name||'profile'}.`;}
-      case 'gramDm':{const result=sendGramDm(this.state,p.id,str('toId'),str('text'),{sharedPostId:str('sharedPostId')||undefined,storyReplyText:str('storyReplyText')||undefined});if(result?.ok&&this.state.players[str('toId')])this.say(str('toId'),`${p.name} ne IndoreGram par DM bheja.`);return result?.ok?'OK':'Write a message first.';}
-      case 'gramMarkDmSeen':markGramDmSeen(this.state,p.id,str('partnerId'));return 'OK';
-      case 'gramMarkActivitySeen':for(const e of ensureIndoreGram(this.state).activityLog||[])if(e.targetId===p.id)e.seen=true;return 'OK';
+      case 'gramLike':return toggleGramLike(this.state,str('postId'),p.id)?'':'That post is no longer available.';
+      case 'gramComment':{const post=ensureIndoreGram(this.state).posts.find(x=>x.id===str('postId'));if(!post)return 'That post is no longer available.';const comment=addGramComment(this.state,post.id,p,str('text'));if(!comment)return 'Write a comment first.';const author=this.state.npcs[post.authorId];if(post.isNpc&&author&&author.id!==p.id)addGramComment(this.state,post.id,author,gramNpcReplyText(post,comment.text));return '';}
+      case 'gramStoryView':return viewGramStory(this.state,str('storyId'),p.id)?'':'That story is no longer available.';
+      case 'gramFollow':{const targetId=str('targetId');const following=toggleGramFollow(this.state,p.id,targetId);if(following===undefined)return 'That profile is no longer available.';const target=this.actor(targetId);return '';}
+      case 'gramDm':{const result=sendGramDm(this.state,p.id,str('toId'),str('text'),{sharedPostId:str('sharedPostId')||undefined,storyReplyText:str('storyReplyText')||undefined});if(result?.ok&&this.state.players[str('toId')])this.say(str('toId'),`${p.name} ne IndoreGram par DM bheja.`);return result?.ok?'':'Write a message first.';}
+      case 'gramMarkDmSeen':markGramDmSeen(this.state,p.id,str('partnerId'));return '';
+      case 'gramMarkActivitySeen':for(const e of ensureIndoreGram(this.state).activityLog||[])if(e.targetId===p.id)e.seen=true;return '';
       case 'datingUpdateBio':return updateProfile(this.state,p,{bio:str('bio'),interests:Array.isArray(c.interests)?c.interests.map(String):str('interests').split(',').map(v=>v.trim()).filter(Boolean),lookingFor:str('lookingFor'),preference:str('preference')});
       case 'datingSwipe':{const kind=['pass','like','super'].includes(str('kind'))?str('kind') as 'pass'|'like'|'super':'like';const result=datingSwipe(this.state,p,str('targetId'),kind);if(result.match){const otherId=result.match.participantIds.find(id=>id!==p.id)!;if(this.state.players[otherId])this.say(otherId,`DilSe match! Tum aur ${p.name} dono ne ek dusre ko like kiya. Chat shuru karo.`);}return result.text;}
       case 'datingRewind':return datingRewind(this.state,p).text;
@@ -1835,12 +2278,30 @@ export class Simulation {
       case 'datingCallMeetup':{const result=datingCallMeetup(this.state,p,str('matchId'),str('optionId'));if(result.ok&&result.match){const otherId=result.match.participantIds.find(id=>id!==p.id)!;if(this.state.players[otherId])this.say(otherId,`${p.name} ne call par meetup plan bheja hai.`);else if(result.accepted)this.say(p.id,result.text);}return result.text;}
       case 'datingChatProposal':{const result=datingChatProposal(this.state,p,str('matchId'),str('optionId'));if(result.ok&&result.match){const otherId=result.match.participantIds.find(id=>id!==p.id)!;if(this.state.players[otherId])this.say(otherId,`${p.name} ne DilSe chat mein plan bheja hai.`);else if(result.accepted)this.say(p.id,result.text);}return result.text;}
       case 'datingMeetupInteract':return datingMeetupInteract(this.state,p,str('matchId')).text;
-      case 'rechargeBuy':{const st=(p as any).gangApp??=((p as any).gangApp={installed:[],unlocked:[],codes:{}});const packs=[{price:149,days:28},{price:299,days:56},{price:499,days:84}];const pack=packs[Number((c as any).pack)]??packs.find(x=>x.price===num('price',149));if(!pack)return 'Choose a valid recharge pack.';const price=pack.price;if(p.cash<price)return 'Insufficient cash';this.transaction(p,-price,'Mobile recharge');const _today=Math.floor(this.state.minutes/1440);st.rechargeUntil=Math.max(st.rechargeUntil??_today,_today)+pack.days;return 'OK';}
+      case 'rechargeBuy':{const st=(p as any).gangApp??=((p as any).gangApp={installed:[],unlocked:[],codes:{}});const packs=[{price:149,days:28},{price:299,days:56},{price:499,days:84}];
+        // Strict server-side validation: an unknown pack index/price is an
+        // error with NO charge — never silently sell the ₹149 pack.
+        let pack:{price:number,days:number}|undefined;
+        if((c as any).pack!==undefined){const idx=(c as any).pack;pack=Number.isInteger(idx)?packs[idx]:undefined;}
+        else if((c as any).price!==undefined){pack=packs.find(x=>x.price===(c as any).price);}
+        else pack=packs[0];
+        if(!pack)return 'Invalid recharge pack — choose ₹149, ₹299 or ₹499. No charge made.';
+        const price=pack.price;if(p.cash<price)return 'Insufficient cash';this.transaction(p,-price,'Mobile recharge',undefined,'telecom');const _today=Math.floor(this.state.minutes/1440);st.rechargeUntil=Math.max(st.rechargeUntil??_today,_today)+pack.days;return 'OK';}
+      case 'phoneAppDownload':{const app=str('app');if(!PLAY_STORE_APP_IDS.includes(app))return 'Unknown app.';
+        if(!hasActiveRecharge((p as any).gangApp?.rechargeUntil,this.state.minutes))return 'Mobile recharge required — active recharge ke bina koi app download nahi hoga. Pehle recharge karo.';
+        const installed=((p as any).phoneApps??=[]);
+        // Server-side storage check against the server-installed set (core
+        // apps + downloaded + gang apps): a full phone installs nothing,
+        // whatever the client claims.
+        const check=storageCheck([...DEFAULT_PHONE_APP_IDS,...installed,...(((p as any).gangApp?.installed??[]) as string[])],app);
+        if(!check.ok)return `Not enough phone storage — ${app} needs ${check.needMB} MB, only ${Math.round(check.freeMB)} MB free. Delete an app first.`;
+        if(!installed.includes(app))installed.push(app);return 'OK';}
+      case 'phoneAppUninstall':{const app=str('app');const installed=((p as any).phoneApps??=[]);(p as any).phoneApps=installed.filter((x:string)=>x!==app);return 'OK';}
       case 'appDownload':{const st=(p as any).gangApp??=((p as any).gangApp={installed:[],unlocked:[],codes:{}});st.installed??=[];st.unlocked??=[];st.codes??={};const gang=str('gang');
         if(gang!=='malwa'&&gang!=='sarafa')return 'Unknown gang app.';
         if((p as any).gangCareer?.gang!==gang)return 'Pehle is gang ko join karo — gang app sirf members ke liye hai.';
         const day=Math.floor(this.state.minutes/1440);
-        if((st.rechargeUntil??-1)<day)return 'Recharge required — gang app download ke liye active mobile recharge chahiye.';
+        if(!hasActiveRecharge(st.rechargeUntil,this.state.minutes))return 'Recharge required — gang app download ke liye active mobile recharge chahiye.';
         if(!st.codes[gang])st.codes[gang]=gangInvitationCode(gang,p.id);
         if(!st.installed.includes(gang+'_app'))st.installed.push(gang+'_app');return 'OK';}
       case 'gangHeistRespond':{const gang=(p as any).gangCareer?.gang;
@@ -1875,7 +2336,7 @@ export class Simulation {
         if(!gang||!st?.unlocked?.includes(gang))return 'Gang app locked — apni gang ka app unlock karo.';
         const role=str('role');if(role!=='sell'&&role!=='produce')return 'Role choose karo: produce ya sell.';
         st.role=role;return role==='produce'?'Role: Produce — lab kaam par +25% pay, +1 nightly limit, zyada stock.':'Role: Sell — sale par +25% pay, +1 nightly limit.';}
-      case 'vote':{const party=str('party');if(party!=='bjp'&&party!=='congress')return 'Choose BJP or Congress to vote.';return this.elections.vote(p,party as Party);}case 'foodOrder':return this.restaurant.order(p,c.items === undefined ? str('item') : c.items as any,num('quantity',1),undefined,num('tip',0));
+      case 'vote':{const party=str('party');if(party!=='bjp'&&party!=='congress')return 'Choose BJP or Congress to vote.';return this.elections.vote(p,party as Party);}case 'foodOrder':return this.restaurant.order(p,c.items === undefined ? str('item') : c.items as any,num('quantity',1),undefined,num('tip',0),str('kitchenId')||undefined);
       case 'foodPing':return this.restaurant.pingRider(p);
       case 'foodTip':return this.restaurant.tipRider(p,num('amount',15));
       case 'foodRate':return this.restaurant.rateOrder(p,num('stars',5));
@@ -2052,22 +2513,33 @@ export class Simulation {
       case 'useItem':{
         if(str('item')!=='medicine')return 'Choose food, medicine or pet food from Inventory (I).';
         if(!Number.isFinite(p.inventory.medicine)||p.inventory.medicine<1)return 'No medicine in your inventory. Buy some at Sehat Pharmacy.';
-        if(p.needs.health>=100)return 'Your health is already full. Keep the medicine for later.';
-        p.inventory.medicine--;p.needs.health=clamp(p.needs.health+25);p.activity='Using medicine';return 'Used one medicine. Health restored by up to 25.';
+        if(p.needs.health>=100&&!p.hasFever&&!p.rainSickness)return 'Your health is already full. Keep the medicine for later.';
+        p.inventory.medicine--;p.needs.health=clamp(p.needs.health+25);const cured=cureFever(p);p.activity='Using medicine';return cured?'Used one medicine. Baarish wala bukhar theek ho gaya, health restored.':'Used one medicine. Health restored by up to 25.';
       }
       case 'buy':return this.buy(p,str('item'),num('quantity',1));
       case 'giveGift':return this.giveGift(p,str('targetId'),str('item'),num('quantity',1),str('via'));
       case 'job':{
         if(p.gangCareer)return 'Leave your gang career in Underworld before applying for legal work.';
         const role=str('role') as Role,job=CAREERS[role];if(!job)return 'Choose a listed WorkPlace career.';
-        if(p.wanted)return 'Resolve your wanted status before applying for a job.';if(p.needs.health<30)return 'Recover your health before starting a job.';
-        if(p.role===role)return 'You already have this job. Your current task and progress are saved.';
+        if(p.wanted)return 'Resolve your wanted status before applying for a job.';const courtBlock=courtJobBlock(p,role);if(courtBlock)return courtBlock;if(p.needs.health<30)return 'Recover your health before starting a job.';
+        const venue=techOffice(str('venueId')), shiftIndex=num('shiftIndex',0)===1?1:0;
+        if(str('venueId')&&!venue)return 'Choose a listed tech office in WorkPlace.';
+        if(venue&&role!=='coder')return 'Tech office roles are listed under the software career in WorkPlace.';
+        if(venue&&techShiftOpenSlots(this.state,venue.id,shiftIndex as 0|1,p.id)<=0)return `${venue.name} ${venue.shifts[shiftIndex].label} is full (15/15). Choose the other shift or another office.`;
+        if(p.role===role&&!venue)return 'You already have this job. Your current task and progress are saved.';
+        if(venue&&p.role===role&&p.workplace===venue.id&&p.shift?.[0]===venue.shifts[shiftIndex].start)return 'You already hold this office shift. Your current task and progress are saved.';
         delete p.delivery;delete p.deliveryTrip;delete p.deliveryVehicleId;delete p.taskUntil;delete p.workStarted;delete p.taskZone;delete p.taskStationId;delete p.taskTargetId;
         if(!p.employment&&p.previousEmployment){p.employment=p.previousEmployment;p.employment.lastReviewDay=p.employment.day;delete p.previousEmployment;}
-        p.role=role;p.job=job.name;p.workplace=job.buildingId;p.shift=[...job.shift];p.workdays=job.workdays;p.salary=employmentDailyPay(role);p.taskProgress=0;delete p.taskUntil;hireEmployment(this.state,p,this.employmentHooks());ensureCompanyVehicle(this.state,p);onboardWorkplaceMessages(this.state,p);
-        return `Hired as ${job.name}. ${job.task}. Your shift is ${Math.floor(p.shift![0]/60)}:00–${Math.floor(p.shift![1]/60)}:00 for ₹${p.salary}/day. Read your manager’s email in WorkPlace.`;
+        p.role=role;
+        if(venue){const roleTitle=venue.roles.includes(str('jobTitle'))?str('jobTitle'):venue.roles[0];
+          p.job=roleTitle;p.workplace=venue.id;p.shift=[venue.shifts[shiftIndex].start,venue.shifts[shiftIndex].end];}
+        else{p.job=job.name;p.workplace=job.buildingId;p.shift=[...job.shift];}p.workdays=job.workdays;p.salary=employmentDailyPay(role);p.taskProgress=0;delete p.taskUntil;hireEmployment(this.state,p,this.employmentHooks());ensureCompanyVehicle(this.state,p);onboardWorkplaceMessages(this.state,p);
+        return `Hired as ${p.job} at ${building(p.workplace)?.name||venue?.name||p.workplace}. ${job.task}. Your shift is ${String(Math.floor(p.shift![0]/60)).padStart(2,'0')}:${String(p.shift![0]%60).padStart(2,'0')}–${String(Math.floor(p.shift![1]/60)).padStart(2,'0')}:${String(p.shift![1]%60).padStart(2,'0')} for ₹${p.salary}/day. Read your manager’s email in WorkPlace.`;
       }
       case 'applyJobOpening':return applyJobOpening(this.state,p,str('openingId'));
+      case 'courtChoice':{const choice=str('choice') as CourtChoice;if(!['bail','lawyer1','lawyer2','lawyer3','guilty'].includes(choice))return 'Adalat me bail, lawyer ya guilty — ek option chuno.';const outcome=resolveCourtChoice(p,choice,this.state.minutes,Math.random,(amount,reason)=>{this.state.ledger.push({at:this.state.minutes,actor:p.id,amount:-amount,reason});this.state.ledger=this.state.ledger.slice(-500);});if(outcome.ok&&outcome.released&&p.jailUntil<=this.state.minutes)this.releaseFromJail(p);else if(outcome.ok)p.activity='In police custody';return outcome.text;}
+      case 'courtExpunge':return expungeRecord(p,this.state.minutes,(amount,reason)=>{this.state.ledger.push({at:this.state.minutes,actor:p.id,amount:-amount,reason});this.state.ledger=this.state.ledger.slice(-500);}).text;
+      case 'fileCandidacy':return candidacyBlock(p)||'Mayor candidacy filing is handled by the Election Bhavan for the announced BJP/Congress candidates.';
       case 'workEmailReply':return replyWorkEmail(this.state,p,str('emailId'),typeof c.text==='string'?c.text:'');
       case 'overtimeRespond':return respondSaturdayOvertime(this.state,p,str('emailId'),c.accept===true);
       case 'work':return this.startWork(p);
@@ -2135,10 +2607,10 @@ export class Simulation {
       case 'vehicle':return this.vehicle(p,str('vehicleId'));
       case 'lendVehicle':{const v=this.state.vehicles.find(v=>v.id===str('vehicleId'));const borrower=this.actor(str('targetId'));if(!v||v.ownerId!==p.id)return `Sirf apni gaadi udhaar de ${gf(p.gender,'sakte','sakti')} ho.`;if(!borrower||borrower.id===p.id)return 'Choose kisko gaadi deni hai.';v.permission={actorId:borrower.id,grantedBy:p.id,until:this.state.minutes+1440};this.say(borrower.id,`${p.name} ne tumhe ${v.name} ek din ke liye di hai.`);return `${borrower.name} ko ${v.name} ek din ke liye de di — ye chori nahi mani jayegi.`;}
       case 'crime':return this.crime(p,str('kind'),str('targetId'));
-      case 'surrender':{if(!p.wanted)return 'You are not wanted.';const nearOfficer=Object.values(this.state.npcs).some(o=>this.capableOfficer(o)&&o.zone===p.zone&&distance(o,p)<=8);if(p.zone!=='police'&&!nearOfficer)return 'Surrender at the police station, or stop near a police officer and surrender.';if(p.needs.health<=25)return 'You need medical care before surrendering. Your case remains on file.';this.arrest(p,true);return 'You surrendered peacefully and your case has been processed. Fine and custody reduced.';}
+      case 'surrender':{if(!p.wanted)return 'You are not wanted.';const nearOfficer=Object.values(this.state.npcs).some(o=>this.capableOfficer(o)&&o.zone===p.zone&&distance(o,p)<=8);if(p.zone!=='police'&&!nearOfficer)return 'Surrender at the police station, or stop near a police officer and surrender.';if(p.needs.health<=25)return 'You need medical care before surrendering. Your case remains on file.';this.arrest(p,true);return p.activeCourtCase?'You surrendered peacefully. Adalat hearing khul gayi hai — Police app me bail/lawyer/guilty chuno (fine aur custody kam rakhe hain).':'You surrendered peacefully and your case has been processed. Fine and custody reduced.';}
       case 'furniture':return this.furniture(p,c);
       case 'pet':{
-        return this.pets.interact(p,str('animalId'));
+        return this.pets.interact(p,str('animalId'),str('mode')||undefined);
       }
       case 'gang':{
         return c.action==='leave'?this.gangs.command(p,{type:'gangLeave'}):'Meet a recruiter through Underworld, finish an introduction, and explicitly accept the gang career. Legacy robbery contracts are closed.';
@@ -2146,11 +2618,15 @@ export class Simulation {
       case 'property':{
         const bid=str('buildingId'),b=building(bid);if(!b||!['home','playerhome'].includes(b.kind))return 'Choose a residential home.';if(ownsHome(p,bid))return 'You already own this home.';if(bid!=='playerhome'&&this.actors().some(a=>a.id!==p.id&&(a.home===bid||a.ownedHomes?.includes(bid))))return 'That home is occupied. Tulsi Courtyard Home is listed for sale.';if(p.cash+p.bank<25000)return 'A furnished home costs ₹25,000. Save through work or use your bank balance.';if(ownsHome(p,p.home)&&!p.ownedHomes?.includes(p.home))(p.ownedHomes||=[]).push(p.home);const bank=Math.min(p.bank,25000);p.bank-=bank;this.transaction(p,-(25000-bank),'Home purchase: '+b.name);(p.ownedHomes||=[]).push(bid);p.home=bid;endRental(this.state,p);return `You now own ${bid==='playerhome'?'your Aangan apartment':b.name}.`;
       }
+      case 'haveChild': return haveOrAdoptChild(this.state,p,c.adopt===true);
+      case 'continueLegacy': return continueLegacy(this.state,p,str('childId'));
       case 'workLeave':{
         const kind=str('kind');
-        if(!['sick','holiday','break'].includes(kind))return 'Choose sick leave, holiday or a break.';
-        if(kind!=='break'&&p.taskUntil)this.cancelWork(p,'You called in leave.');
-        return requestWorkLeave(this.state,p,kind as 'sick'|'holiday'|'break',{daysAhead:num('daysAhead')});
+        if(kind==='break')return 'Take a break option hata diya gaya hai. Chhutti chahiye to sick/holiday leave lo.';
+        if(!['sick','holiday'].includes(kind))return 'Choose sick leave or holiday.';
+        const result=requestWorkLeave(this.state,p,kind as 'sick'|'holiday',{daysAhead:num('daysAhead')});
+        if(p.taskUntil&&p.workLeave&&p.workLeave.day===Math.floor(this.state.minutes/1440))this.cancelWork(p,'You called in leave.');
+        return result;
       }
       case 'socialInfluence':{
         const kind=str('action') as InfluenceKind;
@@ -2463,7 +2939,7 @@ export class Simulation {
     delete p.homeDeskId;
     if(!p.role)return;const job=CAREERS[p.role];
     if(homeTask&&(!isRemoteWorkDay(p,completedAt)||!onShift(p,completedAt))){employmentTaskFailed(this.state,p);p.activity='Work task cancelled';this.say(p.id,'Home task cancelled: work from your approved home laptop during your scheduled shift.');return;}
-    if(p.zone!==job.buildingId&&!(homeTask&&p.zone===p.home)&&!['courier','police','paramedic','firefighter'].includes(p.role)){employmentTaskFailed(this.state,p);this.say(p.id,'Task cancelled because you left the workplace.');return;}
+    if(p.zone!==(p.workplace||job.buildingId)&&!(homeTask&&p.zone===p.home)&&!['courier','police','paramedic','firefighter'].includes(p.role)){employmentTaskFailed(this.state,p);this.say(p.id,'Task cancelled because you left the workplace.');return;}
     if(p.role==='courier'){
       const vehicleProblem=deliveryVehicleProblem(this.state,p);if(vehicleProblem){employmentTaskFailed(this.state,p);this.say(p.id,'Task cancelled: '+vehicleProblem);return;}
       if(!p.delivery||p.zone!==p.delivery){employmentTaskFailed(this.state,p);this.say(p.id,'Task cancelled: bring your parcel to its destination counter.');return;}
@@ -2472,7 +2948,7 @@ export class Simulation {
     }
     if(p.role==='paramedic'&&targetId){const victim=this.actor(targetId);if(victim&&victim.needs.health<35){victim.needs.health=clamp(victim.needs.health+25);this.injure(victim,0,'assisted medical call');}}
     if(p.role==='firefighter'&&targetId){const fire=this.state.incidents.find(i=>i.id===targetId);if(fire&&fire.status!=='extinguished')fire.progress+=20;}
-    p.workCount=(p.workCount||0)+1;const contracted=p.salary??employmentDailyPay(p.role);const overtime=overtimeActiveToday(this.state,p);const wage=overtime?workUnitPay(Math.floor(contracted*SATURDAY_OVERTIME_PAY_MULTIPLIER),Math.min(6,(p.employment!.overtime!.tasksDone||0)+1)):workUnitPay(contracted,p.workCount);this.transaction(p,wage,overtime?'Saturday overtime task (1.5x pay)':'Completed '+job.name+' task','work');const uniformBonus=employmentTaskCompleted(this.state,p,this.employmentHooks());p.needs.energy=clamp(p.needs.energy-5);p.needs.hunger=clamp(p.needs.hunger-3);p.inventory.completedOrders=(p.inventory.completedOrders||0)+1;p.activity='Task completed';
+    p.workCount=(p.workCount||0)+1;const contracted=employmentDailyPay(p.role,p.employment?.rewards?.level);p.salary=contracted;const overtime=overtimeActiveToday(this.state,p);const wage=overtime?workUnitPay(Math.floor(contracted*SATURDAY_OVERTIME_PAY_MULTIPLIER),Math.min(6,(p.employment!.overtime!.tasksDone||0)+1)):workUnitPay(contracted,p.workCount);this.transaction(p,wage,overtime?'Saturday overtime task (1.5x pay)':'Completed '+job.name+' task','work');const uniformBonus=employmentTaskCompleted(this.state,p,this.employmentHooks());p.needs.energy=clamp(p.needs.energy-5);p.needs.hunger=clamp(p.needs.hunger-3);p.inventory.completedOrders=(p.inventory.completedOrders||0)+1;p.activity='Task completed';
     if(p.role==='barista'){this.state.stock.cafe.ingredients=Math.max(0,this.state.stock.cafe.ingredients-1);this.state.stock.cafe.coffee++;}
     if(p.role==='mechanic'){for(const v of this.state.vehicles)if(distance(v,building('garage')!.door)<8){v.health=clamp(v.health+20);v.fuel=clamp(v.fuel+15);}}
     if(homeTask&&verifyRemoteWorkDay(p,this.state.minutes))remoteWorkEmail(this.state,p,'verified');
@@ -2491,7 +2967,7 @@ export class Simulation {
   }
 
   private treatment(p:Actor){
-    if(p.zone!=='hospital')return 'Visit the hospital reception.';if(p.needs.health>=95)return 'You are healthy. No treatment is needed.';
+    if(p.zone!=='hospital')return 'Visit the hospital reception.';if(p.needs.health>=95&&!p.hasFever&&!p.rainSickness)return 'You are healthy. No treatment is needed.';cureFever(p);
     const fee=250;if(p.cash>=fee)this.transaction(p,-fee,'Hospital treatment');else p.debt=(p.debt||0)+fee;p.hospitalUntil=this.state.minutes+90;p.activity='Hospital recovery';Object.assign(p,standAt('hospital',{x:9,y:8},this.props('hospital')));return 'Treatment started. Hospital fee ₹250; unpaid care is added to debt.';
   }
 
@@ -2649,7 +3125,7 @@ export class Simulation {
     // The police and civilian witness pool is the saved resident roster only;
     // connected players and temporary visitors cannot create a police report.
     const witnesses=Object.values(this.state.npcs).filter(n=>n.id!==p.id&&this.visible(n,p));
-    const police=witnesses.filter(n=>this.capableOfficer(n));const identified=police.length>0,localBurglary=kind.startsWith('burglary');
+    const police=witnesses.filter(n=>this.capableOfficer(n));const identified=police.length>0||kind==='atm robbery',localBurglary=kind.startsWith('burglary');
     for(const n of witnesses){this.remember(n,p.id,`I personally saw them commit ${kind}.`);this.relation(n,p.id).trust=clamp(this.relation(n,p.id).trust-25);}
     const severity=this.crimeSeverity(kind);
     if(identified){p.wanted=clamp(p.wanted+severity,1,5);p.wantedState={...(p.wantedState||{}),lastSeenAt:this.state.minutes,lastKnown:{zone:p.zone,x:p.x,y:p.y,at:this.state.minutes},radioAt:this.state.minutes,unseenMinutes:0};this.news(`${p.name} wanted after ${kind}`,`Police personally witnessed ${p.name} near ${p.zone==='town'?'the street':building(p.zone)?.name}. Patrols are pursuing the suspect.`,p.id);}
@@ -2657,7 +3133,7 @@ export class Simulation {
     const availableOfficer=(n:Actor)=>n.needs.health>30&&!n.hospitalUntil&&!n.jailUntil&&!npcNeedsRecovery(n)&&!this.gangCombat.busy(n)&&!this.state.incidents.some(i=>i.responderId===n.id&&!['resolved','treated','extinguished'].includes(i.status));
     const nearbyPolice=localBurglary&&p.zone==='town'?Object.values(this.state.npcs).filter(n=>this.canRespondToBurglary(n)&&distance(n,p)<=BURGLARY_NOTICE_RADIUS):[];
     const localOfficers=nearbyPolice.filter(availableOfficer);
-    const responder=(police.filter(availableOfficer).length?police.filter(availableOfficer):localBurglary?localOfficers:[]).sort((a,b)=>distance(a,p)-distance(b,p))[0];
+    const responder=(police.filter(availableOfficer).length?police.filter(availableOfficer):localBurglary?localOfficers:identified?Object.values(this.state.npcs).filter(n=>this.capableOfficer(n)&&availableOfficer(n)):[]).sort((a,b)=>distance(a,p)-distance(b,p))[0];
     const memoryId=uid('case');
     const memory:CrimeMemory={id:memoryId,kind,at:this.state.minutes,identified,witnessIds:witnesses.map(n=>n.id),wantedPoints:severity,...(!identified&&witnesses.length&&!localBurglary?{reportAt:this.state.minutes+3}:{})};
     const history=[...(p.crimeMemory||[]),memory];
@@ -2765,7 +3241,9 @@ export class Simulation {
       const arrived=!old.path.length&&distance(a,point)<(a.vehicle?3.2:2);
       if(arrived||(old.path.length&&(moved<(a.vehicle?3:2)||this.state.minutes<(old.repathAt||0)))){
         old.point={x:old.point.x+(point.x-old.point.x)*.35,y:old.point.y+(point.y-old.point.y)*.35};
-        a.target={x:old.point.x,y:old.point.y};a.targetZone=zone;return;
+        // Reported target is the exact last-seen/intercept point, never
+        // the smoothed route point (which lagged ~3 tiles behind).
+        a.target={x:point.x,y:point.y};a.targetZone=zone;return;
       }
     }
     // Cross-zone first leg: an officer indoors heads for their own exit
@@ -2850,13 +3328,20 @@ export class Simulation {
     if(target.hospitalUntil>this.state.minutes)return 'Hospital care is already in progress.';
     if(target.jailUntil>this.state.minutes)return 'Police custody includes medical care; contact station staff.';
     const calls=this.state.emergencyCalls||=[];
+    // A crew that came, gave first aid / left without transporting must not
+    // strand the patient: stale calls (incident treated/resolved/gone) are
+    // closed here so 108 can be booked again immediately from Contacts.
+    for(const call of calls)if(call.status!=='resolved'){const inc=this.state.incidents.find(i=>i.id===call.incidentId);if(!inc||['treated','resolved','extinguished'].includes(inc.status))call.status='resolved';}
     const existing=calls.find(call=>call.service===service&&call.status!=='resolved'&&(service==='ambulance'?call.actorId===target.id:call.zone===target.zone&&distance(call.point,target)<12));
     if(existing){
       if(service==='ambulance'){const incident=this.state.incidents.find(i=>i.id===existing.incidentId);if(incident)incident.hospitalTransport=true;}
       return `${service==='police'?'Police':'Ambulance'} already responding; ${existing.status}.`;
     }
-    if((caller.emergencyCooldowns?.[service]||0)>this.state.minutes)return 'Please wait for the 30-minute service call cooldown.';
     if(service==='ambulance'&&target.needs.health>=80)return 'No medical treatment is needed.';
+    // Injured patients can always re-book 108: if the first ambulance left
+    // without picking them up, the 30-minute cooldown must not block care.
+    if(service==='ambulance'&&target.needs.health<80&&caller.emergencyCooldowns)delete caller.emergencyCooldowns.ambulance;
+    else if((caller.emergencyCooldowns?.[service]||0)>this.state.minutes)return 'Please wait for the 30-minute service call cooldown.';
     caller.emergencyCooldowns||={};caller.emergencyCooldowns[service]=this.state.minutes+30;
     let incident:Incident;
     if(service==='ambulance'){this.injure(target,0,'requested medical assistance');incident=this.state.incidents.find(i=>i.kind==='injury'&&i.actorId===target.id&&!['treated','resolved'].includes(i.status))!;incident.hospitalTransport=true;}
@@ -2892,11 +3377,12 @@ export class Simulation {
     else calls.push({id:uid('call'),callerId:a.id,service:'ambulance',actorId:a.id,zone:a.zone,point:{x:a.x,y:a.y},at:this.state.minutes,status:'queued',incidentId:incident.id,severity:100-a.needs.health});
     if(this.state.players[a.id]&&!call)this.say(a.id,`Emergency medical call: ${reason}. Ambulance dispatched when available.`);
   }
-  private releaseFromJail(a:Actor){a.jailUntil=0;a.handcuffProgress=0;a.wanted=0;a.zone='town';Object.assign(a,building('police')!.door);a.activity='Released from custody';this.goals.delete(a.id);this.inputs.delete(a.id)} private handcuff(a:Actor,gm:number){if(a.jailUntil>this.state.minutes||a.online===false){a.handcuffProgress=0;return false}a.handcuffProgress=(a.handcuffProgress||0)+gm;a.activity='Being handcuffed';if(a.handcuffProgress>=2){a.handcuffProgress=0;this.arrest(a);return true}return false} private arrest(a:Actor,surrendered=false){a.handcuffProgress=0;if(isMinor(a)){a.wanted=0;a.jailUntil=0;return;}
+  private releaseFromJail(a:Actor){if(a.activeCourtCase&&this.state.players[a.id])resolveCourtChoice(a,'guilty',this.state.minutes,Math.random,(amount,reason)=>{this.state.ledger.push({at:this.state.minutes,actor:a.id,amount:-amount,reason});});a.jailUntil=0;a.handcuffProgress=0;a.wanted=0;a.zone='town';Object.assign(a,building('police')!.door);a.activity='Released from custody';this.goals.delete(a.id);this.inputs.delete(a.id)} private handcuff(a:Actor,gm:number){if(a.jailUntil>this.state.minutes||a.online===false){a.handcuffProgress=0;return false}a.handcuffProgress=(a.handcuffProgress||0)+gm;a.activity='Being handcuffed';if(a.handcuffProgress>=2){a.handcuffProgress=0;this.arrest(a);return true}return false} private arrest(a:Actor,surrendered=false){a.handcuffProgress=0;if(isMinor(a)){a.wanted=0;a.jailUntil=0;return;}
     if(a.medicalIncidentId||a.jailUntil>this.state.minutes||a.hospitalUntil>this.state.minutes||a.needs.health<=25||a.online===false)return;
     const duiCase=this.state.incidents.find(i=>i.suspectId===a.id&&i.crimeKind==='drink-driving'&&i.identified&&i.status==='pursuit'&&i.id!==a.dui?.chargedCaseId);
     let fine=wantedFine(a.wanted)+1000*theftCaseForThief(this.state,a.id).length,sentence=wantedSentence(a.wanted);if(surrendered){fine=Math.round(fine*.7);sentence=Math.round(sentence*.7);}
     if(duiCase){const record=a.dui||={offences:0};record.offences++;record.chargedCaseId=duiCase.id;record.chargedEpisode=record.episode;fine=Math.min(3000,record.offences*1000);sentence=record.offences===1?720:1440;}
+    const courtCase=!duiCase&&this.state.players[a.id]?openCourtCase(a,this.state.minutes,fine,sentence,{surrendered}):undefined;
     for(const team of this.state.policeTeams||[])if(team.suspectId===a.id)for(const id of team.officerIds){const officer=this.state.npcs[id];if(officer)this.releaseResponder(officer);}
     this.state.policeTeams=this.state.policeTeams?.filter(t=>t.suspectId!==a.id);
     a.inventory.gang_drugs=0;if(a.gangMission)this.gangs.cancel(a,'Police confiscated your contraband and cancelled the unpaid gang job.');
@@ -2910,11 +3396,11 @@ export class Simulation {
       incident.status='resolved';const responder=this.state.npcs[incident.responderId||''];delete incident.responderId;delete incident.vehicleId;
       if(responder&&!this.state.incidents.some(other=>other!==incident&&other.responderId===responder.id&&!['resolved','treated','extinguished'].includes(other.status)))this.releaseResponder(responder);
     }
-    for(const memory of a.crimeMemory||[])memory.resolvedAt??=this.state.minutes;
-    const paid=Math.min(fine,Math.max(0,a.cash));if(paid)this.transaction(a,-paid,duiCase?'Drink-driving fine':'Court fine');a.debt=(a.debt||0)+fine-paid;
+    if(!courtCase)for(const memory of a.crimeMemory||[])memory.resolvedAt??=this.state.minutes;
+    const paid=courtCase?0:Math.min(fine,Math.max(0,a.cash));if(paid)this.transaction(a,-paid,duiCase?'Drink-driving fine':'Court fine');if(!courtCase)a.debt=(a.debt||0)+fine-paid;
     if(duiCase)recordPlayerBill(a,{id:`traffic-${duiCase.id}`,category:'traffic_fine',title:'Drink-driving fine',amount:fine,paidAmount:paid,outstanding:fine-paid,createdAt:this.state.minutes,status:paid===fine?'paid':'unpaid',...(paid===fine?{paidAt:this.state.minutes}:{}),debtBacked:paid<fine});
     if(a.vehicle){const v=this.state.vehicles.find(v=>v.id===a.vehicle);if(v){delete v.driver;delete v.parkingTarget;}delete a.vehicle;}
-    this.say(a.id,`Arrested. Fine ₹${fine}${duiCase?`; ${sentence/60} game hours in custody. Open Bills to view your traffic fine`:''}. Your sentence follows the shared clock.`);
+    this.say(a.id,courtCase?`Arrested — Indore District Court (Adalat) hearing: ${courtCase.charges.join(', ')} · ${courtCase.wantedStars}★ · fine ₹${courtCase.fine} · custody up to ${Math.round(courtCase.sentenceMinutes/60*10)/10} game-hours. Police app me bail, lawyer ya guilty chuno.`:`Arrested. Fine ₹${fine}${duiCase?`; ${sentence/60} game hours in custody. Open Bills to view your traffic fine`:''}. Your sentence follows the shared clock.`);
     for(const i of this.state.incidents)if(i.kind==='crime'&&i.suspectId===a.id){
       i.status='resolved';const officer=this.state.npcs[i.responderId||''];delete i.responderId;
       if(officer&&!this.gangCombat.busy(officer)&&!this.state.incidents.some(other=>other!==i&&other.responderId===officer.id&&!['resolved','treated','extinguished'].includes(other.status)))this.releaseResponder(officer);
@@ -2942,7 +3428,7 @@ export class Simulation {
     team.vehicleIds=team.vehicleIds.filter(id=>this.state.vehicles.some(v=>v.id===id&&v.health>=5&&v.fuel>0)).slice(0,maxCars);
     for(const v of this.state.vehicles.filter(v=>v.kind==='police'&&v.health>=5&&v.fuel>0&&(!v.driver||team!.officerIds.includes(v.driver))&&!teams.some(t=>t!==team&&t.vehicleIds.includes(v.id))).sort((a,b)=>distance(a,i)-distance(b,i)))if(team.vehicleIds.length<maxCars&&!team.vehicleIds.includes(v.id))team.vehicleIds.push(v.id);
     const officers=team.officerIds.map(id=>this.state.npcs[id]).filter(Boolean);
-    const observer=officers.find(a=>this.visible(a,suspect))||seenBy;
+    const observer=officers.find(a=>this.visible(a,suspect));
     if(observer){i.x=suspect.x;i.y=suspect.y;i.zone=suspect.zone;i.progress=0;team.lastKnown={zone:i.zone,point:{x:i.x,y:i.y},at:this.state.minutes};}
     const ws=suspect.wantedState||={};
     if(observer){
@@ -3002,7 +3488,9 @@ export class Simulation {
       i.progress+=gm;
       // Search ring around last-known; wanted decay (hiding) ends the hunt,
       // the case never silently closes while stars remain.
-      if(i.progress>12){i.progress=0;const ring=[{x:8,y:0},{x:-8,y:0},{x:0,y:8},{x:0,y:-8}][Math.floor(this.state.minutes/12)%4];i.x+=ring.x;i.y+=ring.y;}
+      // Sweep sectors are computed per-officer in policeResponse; the
+      // incident point stays the exact last-known location.
+      if(i.progress>12)i.progress=0;
     }
   }
   private incidents(gm:number){
@@ -3012,6 +3500,33 @@ export class Simulation {
     this.state.policeTeams=(this.state.policeTeams||[]).filter(team=>{const i=this.state.incidents.find(i=>i.id===team.incidentId);if(i&&!['resolved','treated'].includes(i.status))return true;for(const id of team.officerIds){const a=this.state.npcs[id];if(a)this.releaseResponder(a);}return false;});
     this.reportObservedBurglaryAttempts();
     this.dispatchWantedSuspects(gm);
+    // Injured watchdog: a critical patient must never wait in the queue
+    // for days because three ambulances cannot clear a mass-casualty
+    // backlog. After 120 game-minutes with no crew (or 240 with a crew
+    // still not arrived), a hospital van / bystander auto brings them in
+    // abstractly: real travel time is added to the hospital stay and the
+    // same ₹250 treatment charge applies. Recovery, not zombie limbo.
+    for(const i of this.state.incidents){
+      if(i.kind!=='injury'||['treated','resolved'].includes(i.status))continue;
+      const victim=i.actorId?this.actor(i.actorId):undefined;
+      if(!victim||victim.needs.health>25||victim.hospitalUntil>this.state.minutes||victim.jailUntil>this.state.minutes||victim.online===false)continue;
+      const age=this.state.minutes-i.at;
+      const stuckCrew=!!i.responderId&&age>240&&['dispatching','responding'].includes(i.status);
+      if((i.responderId&&!stuckCrew)||age<=120||this.activeGunfire(victim))continue;
+      if(stuckCrew){const responder=this.state.npcs[i.responderId||''];const vehicle=this.state.vehicles.find(v=>v.id===i.vehicleId);if(vehicle&&vehicle.driver===i.responderId)delete vehicle.driver;if(responder)this.releaseResponder(responder);delete i.responderId;delete i.vehicleId;}
+      const from=victim.zone==='town'?victim:building(victim.zone)?.door||victim;
+      const travel=Math.ceil(distance(from,building('hospital')!.door)/7.5)+10;
+      i.status='treated';i.progress=0;
+      this.releasePatient(victim);this.goals.delete(victim.id);this.inputs.delete(victim.id);
+      if(victim.vehicle){const v=this.state.vehicles.find(item=>item.id===victim.vehicle);if(v?.driver===victim.id)delete v.driver;delete victim.vehicle;}
+      victim.hospitalUntil=this.state.minutes+travel+180;
+      victim.needs.health=Math.max(8,victim.needs.health);
+      for(const k of Object.keys(victim.needs))(victim.needs as any)[k]=Math.max(20,(victim.needs as any)[k]??20);
+      victim.zone='hospital';Object.assign(victim,safePosition('hospital',{x:10,y:9},this.props('hospital')));
+      victim.activity='Hospital recovery';
+      if(!i.treatmentPrepaid){const paid=Math.min(250,Math.max(0,victim.cash));if(paid)this.transaction(victim,-paid,'Emergency ambulance and treatment');victim.debt=(victim.debt||0)+250-paid;recordPlayerBill(victim,{id:`medical-${i.id}`,category:'medical',title:'Emergency ambulance and treatment',amount:250,paidAmount:paid,outstanding:250-paid,createdAt:this.state.minutes,status:paid===250?'paid':'unpaid',...(paid===250?{paidAt:this.state.minutes}:{}),debtBacked:paid<250});i.treatmentPrepaid=true;}
+      this.say(victim.id,'Hospital van laayi hai — treatment shuru ho gaya hai.');
+    }
     const crimeResponders=new Set<string>();
     for(const i of this.state.incidents){
       if(['resolved','treated','extinguished'].includes(i.status))continue;
@@ -3031,11 +3546,13 @@ export class Simulation {
         const suspect=this.actor(i.suspectId||'');
         const memory=suspect?.crimeMemory?.find(record=>record.id===i.crimeMemoryId);
         if(memory?.resolvedAt!==undefined||suspect&&suspect.jailUntil>this.state.minutes){i.status='resolved';delete i.responderId;continue;}
-        if(suspect?.online===false){
-          const officer=this.state.npcs[i.responderId||''];delete i.responderId;if(officer)this.releaseResponder(officer);continue;
-        }
-        if(suspect&&(suspect.hospitalUntil>this.state.minutes||suspect.needs.health<=25)){
-          const officer=this.state.npcs[i.responderId||''];delete i.responderId;if(officer)this.releaseResponder(officer);continue;
+        if(suspect?.online===false||suspect&&(suspect.hospitalUntil>this.state.minutes||suspect.needs.health<=25)){
+          const officer=this.state.npcs[i.responderId||''];delete i.responderId;if(officer)this.releaseResponder(officer);
+          // Cold case: an incapacitated/offline suspect cannot hold an
+          // incident open for weeks. Wanted stars and crime memory stay
+          // on the suspect, so a fresh pursuit starts on recovery.
+          if(this.state.minutes-i.at>3*1440)i.status='resolved';
+          continue;
         }
         if(i.identified&&suspect&&suspect.wanted){
           this.policeResponse(i,suspect,gm,crimeResponders);
@@ -3066,7 +3583,11 @@ export class Simulation {
       if(victim&&['reported','dispatching','responding','arrived','loading','firstaid'].includes(i.status)){i.zone=victim.zone;i.x=victim.x;i.y=victim.y;}
       let responder:Actor|undefined=this.state.npcs[i.responderId||''];
       let vehicle=this.state.vehicles.find(v=>v.id===i.vehicleId);
-      const freeVehicle=()=>this.state.vehicles.filter(v=>v.kind===(i.kind==='fire'?'fireengine':'ambulance')&&!v.driver&&v.fuel>0&&v.health>=5&&!this.state.incidents.some(other=>other!==i&&other.vehicleId===v.id&&!['treated','resolved','extinguished'].includes(other.status))).sort((a,b)=>distance(a,i)-distance(b,i))[0];
+      // Indoor coordinates are room-local: rank crews/vans by their town
+      // door, not by interior x/y (which picked a medic whose home was
+      // across town from the van, adding an ~80-minute collect walk).
+      const townPos=(p:{zone:string,x:number,y:number})=>p.zone==='town'?p:building(p.zone)?.door||p;
+      const freeVehicle=()=>this.state.vehicles.filter(v=>v.kind===(i.kind==='fire'?'fireengine':'ambulance')&&!v.driver&&v.fuel>0&&v.health>=5&&!this.state.incidents.some(other=>other!==i&&other.vehicleId===v.id&&!['treated','resolved','extinguished'].includes(other.status))).sort((a,b)=>distance(a,townPos(i))-distance(b,townPos(i)))[0];
       if(!i.vehicleId)vehicle??=freeVehicle();
       if(i.responderId&&(!responder||!vehicle||vehicle.health<5||vehicle.fuel<=0||!this.capableEmergencyResponder(responder))){
         if(vehicle?.driver===i.responderId)delete vehicle.driver;
@@ -3081,7 +3602,51 @@ export class Simulation {
         }
         vehicle=freeVehicle();
       }
-      if(!responder){responder=available(i.kind==='fire'?'Firefighter':'Paramedic').sort((a,b)=>distance(a,vehicle||i)-distance(b,vehicle||i))[0];if(!responder||!vehicle||vehicle.driver)continue;i.responderId=responder.id;i.vehicleId=vehicle.id;i.status='dispatching';this.setGoal(responder,'town',vehicle,'Collecting emergency vehicle');}
+      // Status watchdog: a crew stuck in one stage (blocked path, van
+      // wedged, goal never reached) must not lock the patient, the crew
+      // and the vehicle for days. After 150 game-minutes in one stage
+      // the call goes back to the queue for a fresh crew/vehicle; the
+      // stuck crew is skipped for this call for 30 minutes.
+      if(i.statusSince===undefined||i.status!==i.statusTracked){i.statusSince=this.state.minutes;i.statusTracked=i.status;}
+      else if(responder&&this.state.minutes-i.statusSince>150&&['dispatching','responding','arrived','loading','firstaid','returning','transporting','escorting','extinguishing'].includes(i.status)){
+        i.watchdogResponderId=responder.id;i.watchdogAt=this.state.minutes;
+        if(vehicle?.driver===responder.id)delete vehicle.driver;
+        this.exitServiceVehicle(responder);responder.activity='Returning to duty';
+        delete i.responderId;delete i.vehicleId;i.status='reported';i.progress=0;i.statusSince=this.state.minutes;i.statusTracked=i.status;
+        if(i.kind==='injury'&&victim){this.releasePatient(victim);this.restorePosition(victim);i.zone=victim.zone;i.x=victim.x;i.y=victim.y;if(victim.needs.health<=25)victim.activity='Injured · awaiting ambulance';}
+        continue;
+      }
+      if(!responder){
+        const job=i.kind==='fire'?'Firefighter':'Paramedic';
+        const notStuck=(a:Actor)=>a.id!==i.watchdogResponderId||this.state.minutes-(i.watchdogAt||0)>30;
+        responder=available(job).filter(notStuck).sort((a,b)=>distance(townPos(a),vehicle||townPos(i))-distance(townPos(b),vehicle||townPos(i)))[0];
+        // Call-in: wake a capable off-shift crew member only when no
+        // on-shift crew exists at all (night gap / whole shift injured)
+        // or the call has waited 4+ hours. Waking someone at home while
+        // on-shift crews are merely busy locks a van behind their long
+        // collect walk and slows the queue down.
+        const onShiftCrewExists=Object.values(this.state.npcs).some(a=>a.job===job&&this.capableEmergencyResponder(a)&&this.activeShift(a));
+        const queuedCalls=this.state.incidents.filter(other=>other.kind===i.kind&&!['treated','resolved','extinguished'].includes(other.status)&&!other.responderId).length;
+        if(!responder&&(!onShiftCrewExists||this.state.minutes-i.at>60||queuedCalls>3)){
+          responder=Object.values(this.state.npcs).filter(a=>a.job===job&&this.capableEmergencyResponder(a)&&!assigned(a)&&notStuck(a))
+            .sort((a,b)=>distance(townPos(a),vehicle||townPos(i))-distance(townPos(b),vehicle||townPos(i)))[0];
+        }
+        // Empty-tank rescue: every idle ambulance/fire engine is dry
+        // (legacy saves from before service refuelling). The Patel
+        // Motors mechanic fills one on the spot — charged to the crew
+        // member, debt if they cannot pay — so dispatch can proceed
+        // instead of the patient waiting forever.
+        if(responder&&!vehicle){
+          const dry=this.state.vehicles.filter(v=>v.kind===(i.kind==='fire'?'fireengine':'ambulance')&&!v.driver&&v.fuel<=0&&v.health>=5&&!this.state.incidents.some(other=>other!==i&&other.vehicleId===v.id&&!['treated','resolved','extinguished'].includes(other.status))).sort((a,b)=>distance(a,townPos(i))-distance(b,townPos(i)))[0];
+          if(dry){callMechanicForFuel(this.state,responder,dry);vehicle=dry;}
+        }
+        if(!responder||!vehicle||vehicle.driver)continue;
+        i.responderId=responder.id;i.vehicleId=vehicle.id;i.status='dispatching';i.statusSince=this.state.minutes;i.statusTracked=i.status;
+        // The dispatched crew owns this vehicle afterwards, including
+        // driving it to the petrol pump when fuel runs low.
+        vehicle.assignedTo=responder.id;
+        this.setGoal(responder,'town',vehicle,'Collecting emergency vehicle');
+      }
       if(!vehicle)continue;
       if(i.status==='dispatching'){
         if(!this.goals.has(responder.id))this.setGoal(responder,'town',vehicle,'Collecting emergency vehicle');
@@ -3148,8 +3713,8 @@ export class Simulation {
         if(responder.zone==='hospital'&&distance(responder,{x:10,y:9})<2.5&&victim){i.status='treated';this.releasePatient(victim);victim.hospitalUntil=this.state.minutes+180;victim.needs.health=Math.max(8,victim.needs.health);victim.activity='Hospital recovery';(i as any).transportSince??=this.state.minutes;if(victim.needs)for(const k of Object.keys(victim.needs))(victim.needs as any)[k]=Math.max(20,(victim.needs as any)[k]??20);Object.assign(victim,safePosition('hospital',{x:10,y:9},this.props('hospital')));this.goals.delete(victim.id);if(!i.treatmentPrepaid){const paid=Math.min(250,Math.max(0,victim.cash));if(paid)this.transaction(victim,-paid,'Emergency ambulance and treatment');victim.debt=(victim.debt||0)+250-paid;recordPlayerBill(victim,{id:`medical-${i.id}`,category:'medical',title:'Emergency ambulance and treatment',amount:250,paidAmount:paid,outstanding:250-paid,createdAt:this.state.minutes,status:paid===250?'paid':'unpaid',...(paid===250?{paidAt:this.state.minutes}:{}),debtBacked:paid<250});i.treatmentPrepaid=true;}this.releaseResponder(responder);const doctor=this.state.npcs.neha;if(doctor)this.setGoal(doctor,'hospital',{x:9,y:9},'Treating emergency patient');this.say(victim.id,'You reached the hospital. Treatment is underway.');}
       }
     }
-    for(const call of this.state.emergencyCalls||[]){const i=this.state.incidents.find(i=>i.id===call.incidentId);call.status=!i||['resolved','treated','extinguished'].includes(i.status)?'resolved':i.responderId?i.status==='dispatching'?'dispatched':'responding':'queued';if(i){call.zone=i.zone;call.point={x:i.x,y:i.y};}}
-    if(this.state.incidents.length>100)this.state.incidents=this.state.incidents.filter(i=>!['resolved','treated','extinguished'].includes(i.status)).concat(this.state.incidents.filter(i=>['resolved','treated','extinguished'].includes(i.status)).slice(-30));
+    for(const call of this.state.emergencyCalls||[]){const i=this.state.incidents.find(i=>i.id===call.incidentId);const done=!i||['resolved','treated','extinguished'].includes(i.status);call.status=done?'resolved':i.responderId?i.status==='dispatching'?'dispatched':'responding':'queued';if(i){call.zone=i.zone;call.point={x:i.x,y:i.y};}if(done&&call.service==='ambulance'){const caller=this.actor(call.callerId);if(caller?.emergencyCooldowns)delete caller.emergencyCooldowns.ambulance;}}
+    pruneIncidentsAndCalls(this.state);
   }
   private activeGunfire(victim:Actor){
     return victim.zone==='town'&&!!this.state.gangs?.clashes?.some(c=>c.lastGunfireAt!==undefined&&this.state.minutes>=c.lastGunfireAt&&this.state.minutes-c.lastGunfireAt<=5
@@ -3228,18 +3793,19 @@ export class Simulation {
     if(old&&old.kind==='door')return 'The exit cannot be moved or removed.';
     if(old&&['toilet','shower','stove','fridge'].includes(old.kind)&&action==='remove')return 'Essential sanitation and cooking facilities must remain available.';
     if(old?.kind==='desk'&&old.id.includes(':freelance-')&&action==='remove')return 'Keep the household freelance laptop available. You can move its desk.';
-    if(old?.kind==='bed'&&action==='remove'&&props.filter(v=>v.kind==='bed').length<=Math.max(1,this.actors().filter(a=>a.home===p.home).length))return 'Keep one bed for every household member, including residents who are offline.';
+    if(old?.kind==='bed'&&action==='remove'&&props.filter(v=>v.id!==id&&v.kind==='bed').reduce((t,v)=>t+(v.bedCapacity||1),0)<Math.max(1,this.actors().filter(a=>a.home===p.home).length))return 'Keep one bed for every household member, including residents who are offline.';
     if(old?.kind==='bed'&&action==='remove'){
       const household=this.actors().filter(a=>a.home===p.home),remaining=props.filter(v=>v.id!==id);
       if(household.some(a=>!assignedBed(a,remaining,household)))return 'Keep an available bed for every household member. Reserved roommate beds cannot be replaced by guest beds.';
     }
-    if(action==='remove'){if(!old)return 'Select a furniture item.';this.state.furniture[p.zone]=props.filter(v=>v.id!==id);this.transaction(p,Math.round((FURNITURE_PRICES[old.kind]||0)*.4),'Sold used furniture');return 'Furniture sold.';}
+    if(action==='remove'){if(!old)return 'Select a furniture item.';this.state.furniture[p.zone]=props.filter(v=>v.id!==id);this.transaction(p,Math.round((FURNITURE_PRICES[old.bedVariant==='king'?'king_bed':old.bedVariant==='bunk'?'kids_bunk':old.kind]||0)*.4),'Sold used furniture');return 'Furniture sold.';}
     const kind=action==='move'?old?.kind:String(c.kind),price=FURNITURE_PRICES[kind||''];if(!kind||(!price&&action!=='move'))return 'Choose a listed furniture item.';
     if(action==='move'&&!old)return 'Select a furniture item.';if(action==='buy'&&p.cash<price)return 'Not enough cash for this furniture.';
     const room=building(p.zone)!.interior;
     const x=Number(c.x),y=Number(c.y);if(!Number.isFinite(x)||!Number.isFinite(y)||x<1||x>room.width-3||y<1||y>room.height-4)return 'Place furniture within the room, away from the exit.';
-    const dims:Record<string,[number,number]>={bed:[2,3],desk:[2,1],sofa:[3,1],stove:[2,1],fridge:[1,2],table:[2,2],shower:[1,2]};let [w,h]=old?[old.w||1,old.h||1]:dims[kind]||[1,1];const rotation=mod(Math.round((Number(c.rotation)||0)/90)*90,360);if(mod(rotation-(old?.rotation||0),180)===90)[w,h]=[h,w];
-    const candidate:Prop={id:old?.id||uid('furniture'),kind,name:old?.name||kind.charAt(0).toUpperCase()+kind.slice(1),x:Math.floor(x),y:Math.floor(y),w,h,rotation,...(old?.bedReservedFor?{bedReservedFor:old.bedReservedFor}:{}),...((old?.flatId||ownFlat?.id)?{flatId:old?.flatId||ownFlat!.id}:{})};
+    const catalog=FURNITURE_CATALOG[kind];
+    const dims:Record<string,[number,number]>={bed:[2,3],desk:[2,1],sofa:[3,1],stove:[2,1],fridge:[1,2],table:[2,2],shower:[1,2]};let [w,h]=old?[old.w||1,old.h||1]:catalog?[catalog.w,catalog.h]:dims[kind]||[1,1];const rotation=mod(Math.round((Number(c.rotation)||0)/90)*90,360);if(mod(rotation-(old?.rotation||0),180)===90)[w,h]=[h,w];
+    const candidate:Prop={id:old?.id||uid('furniture'),kind:old?.kind||catalog?.kind||kind,name:old?.name||catalog?.name||kind.charAt(0).toUpperCase()+kind.slice(1),x:Math.floor(x),y:Math.floor(y),w,h,rotation,...((old?.bedCapacity||catalog?.bedCapacity)?{bedCapacity:old?.bedCapacity||catalog?.bedCapacity}:{}),...((old?.bedVariant||catalog?.bedVariant)?{bedVariant:old?.bedVariant||catalog?.bedVariant}:{}),...(old?.bedReservedFor?{bedReservedFor:old.bedReservedFor}:{}),...((old?.flatId||ownFlat?.id)?{flatId:old?.flatId||ownFlat!.id}:{})};
     if(ownFlat&&(candidate.x<ownFlat.x+.4||candidate.y<ownFlat.y+.4||candidate.x+w>ownFlat.x+ownFlat.w-.4||candidate.y+h>ownFlat.y+ownFlat.h-.4))
       return `Place furniture inside your own Flat ${ownFlat.number}, not in a neighbour's flat or the corridor.`;
     if(candidate.x+w>room.width-1||candidate.y+h>room.height-2)return 'Furniture extends beyond the room.';

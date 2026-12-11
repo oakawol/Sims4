@@ -7,7 +7,7 @@ import { currentOutfit } from '../shared/clothing';
  * collision, seat rendering and animation timing stay untouched. Every
  * actor (player + NPC) uses this painter; textures/portraits cache by
  * appearance key, so 100+ NPCs cost one bake per unique look. */
-export const SPRITE_VERSION = 2;
+export const SPRITE_VERSION = 3;
 export type CharacterRole = 'poojari' | 'imam' | 'police' | 'zplus' | 'doctor' | 'nurse' | 'teacher' | 'kid' | 'teen' | 'elder' | 'gang' | 'chef' | 'firefighter' | 'mechanic' | 'office' | 'service' | 'civilian';
 export interface CharacterDescriptor {
   version: number; role: CharacterRole; width: 16; height: 24 | 28 | 32;
@@ -69,9 +69,59 @@ export function characterAppearanceKey(actor: Actor): string {
   return `v${SPRITE_VERSION}-${d.role}-${d.hairStyle}-${actor.gender}-${actor.ageGroup || 'adult'}-${actor.skin}-${actor.hair}-${actor.color}-${actor.outfitId || ''}-${actor.gangResident?.gang || actor.gang || ''}-${actor.faithPlace || ''}-${seedOf(actor.id) % 6}`;
 }
 
-type Ctx = Pick<CanvasRenderingContext2D, 'fillStyle' | 'fillRect'>;
+type Ctx = Pick<CanvasRenderingContext2D, 'fillStyle' | 'fillRect'> & Partial<Pick<CanvasRenderingContext2D, 'createImageData' | 'putImageData' | 'getImageData'>>;
+export const OUTLINE = '#231712';
+/** 16x32 offscreen pixel buffer: true pixel-by-pixel art (ImageData),
+ * not canvas rectangles. Shapes are stamped pixel by pixel, then a 1px
+ * warm-umber outline is grown around the silhouette, Stardew-style. */
+export class PixelBuffer {
+  readonly width = 16; readonly height = 32;
+  readonly data = new Uint8ClampedArray(16 * 32 * 4);
+  set(x: number, y: number, color: string) {
+    x = Math.round(x); y = Math.round(y);
+    if (x < 0 || y < 0 || x >= 16 || y >= 32) return;
+    const hex6 = color.length === 4 ? '#' + [...color.slice(1)].map(c => c + c).join('') : color;
+    const n = parseInt(hex6.slice(1), 16), i = (y * 16 + x) * 4;
+    this.data[i] = n >> 16; this.data[i + 1] = (n >> 8) & 255; this.data[i + 2] = n & 255; this.data[i + 3] = 255;
+  }
+  erase(x: number, y: number, w: number, h: number) {
+    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++)
+      if (xx >= 0 && yy >= 0 && xx < 16 && yy < 32) this.data.fill(0, (yy * 16 + xx) * 4, (yy * 16 + xx) * 4 + 4);
+  }
+  rect(x: number, y: number, w: number, h: number, color: string) {
+    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) this.set(xx, yy, color);
+  }
+  /** 1px dark outline on every transparent pixel touching the silhouette. */
+  outline(color = OUTLINE) {
+    const src = new Uint8ClampedArray(this.data);
+    const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < 16 && y < 32 && src[(y * 16 + x) * 4 + 3] > 0;
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 16; x++)
+      if (!opaque(x, y) && (opaque(x - 1, y) || opaque(x + 1, y) || opaque(x, y - 1) || opaque(x, y + 1))) this.set(x, y, color);
+  }
+  blit(ctx: Ctx, ox: number) {
+    const c = ctx as CanvasRenderingContext2D;
+    if (typeof c.createImageData === 'function' && typeof c.putImageData === 'function' && typeof c.getImageData === 'function') {
+      // Composite over whatever is already on the sheet (transparent-safe).
+      const img = c.getImageData(ox, 0, 16, 32);
+      for (let i = 0; i < this.data.length; i += 4) if (this.data[i + 3]) {
+        img.data[i] = this.data[i]; img.data[i + 1] = this.data[i + 1]; img.data[i + 2] = this.data[i + 2]; img.data[i + 3] = 255;
+      }
+      c.putImageData(img, ox, 0);
+    } else { // headless/test ctx: run-length fillRect per pixel row
+      for (let y = 0; y < 32; y++) { let x = 0; while (x < 16) {
+        const i = (y * 16 + x) * 4; if (!this.data[i + 3]) { x++; continue; }
+        let end = x + 1; const hex = '#' + [this.data[i], this.data[i + 1], this.data[i + 2]].map(v => v.toString(16).padStart(2, '0')).join('');
+        while (end < 16) { const j = (y * 16 + end) * 4;
+          if (!this.data[j + 3] || '#' + [this.data[j], this.data[j + 1], this.data[j + 2]].map(v => v.toString(16).padStart(2, '0')).join('') !== hex) break; end++; }
+        ctx.fillStyle = hex; ctx.fillRect(ox + x, y, end - x, 1); x = end;
+      } }
+    }
+  }
+}
+
 /** Paint one 16x32 frame. dir: 0 right,1 up,2 left,3 down (sheet order). */
-export function paintCharacterFrame(ctx: Ctx, actor: Actor, dir: number, frame: number, ox: number, sitting = false): void {
+export function paintCharacterPixels(actor: Actor, dir: number, frame: number, sitting = false): PixelBuffer {
+  const buf = new PixelBuffer();
   const d = characterDescriptor(actor), seed = seedOf(actor.id);
   const { skin, hair, top, bottom, accent } = d.palette;
   const outline = '#241a20', topD = shadeHex(top, -34), topL = shadeHex(top, 26);
@@ -80,8 +130,9 @@ export function paintCharacterFrame(ctx: Ctx, actor: Actor, dir: number, frame: 
   const walk = !sitting && frame >= 1 && frame <= 4;
   const step = walk ? [0, -2, 0, 2][frame - 1] : 0;
   const breathe = !walk && frame === 5 ? 1 : 0; // idle breathing frame
-  const r = (x: number, y: number, w: number, hh: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(ox + x, y0 + y, w, hh); };
-  const headY = breathe, torsoY = Math.round(h * .38) + breathe, hipY = Math.round(h * .66);
+  const r = (x: number, y: number, w: number, hh: number, c: string) => buf.rect(x, y0 + y, w, hh, c);
+  const bob = walk && frame % 2 === 0 ? -1 : 0; // step frames lift the whole upper body
+  const headY = breathe + bob, torsoY = Math.round(h * .40) + breathe + bob, hipY = Math.round(h * .68);
   // Legs + footwear (articulated swing; seated = bent forward)
   if (sitting) {
     r(3, hipY, 4, 3, bottom); r(9, hipY, 4, 3, shadeHex(bottom, -18));
@@ -93,21 +144,33 @@ export function paintCharacterFrame(ctx: Ctx, actor: Actor, dir: number, frame: 
     r(12, hipY - 2, 1, h - hipY, accent);
     r(4 + Math.max(0, step), h - 2, 4, 2, outline); r(9 + Math.min(0, step), h - 2, 4, 2, outline);
   } else {
-    r(4, hipY, 3, h - hipY - 2 + step, bottom); r(9, hipY, 3, h - hipY - 2 - step, shadeHex(bottom, -20));
-    r(3 + (step > 0 ? 1 : 0), h - 2 + Math.min(0, step), 5, 2, outline);
-    r(8 + (step < 0 ? 1 : 0), h - 2 + Math.min(0, -step), 5, 2, outline);
+    if ((dir === 0 || dir === 2) && walk) { // reference side stride: diagonal split legs
+      const fwd = dir === 0 ? 1 : -1, spread = frame % 2 === 0 ? 3 : 1;
+      for (let i = 0; i < h - hipY - 2; i++) { const t = i / Math.max(1, h - hipY - 3);
+        r(7 + Math.round(fwd * spread * t), hipY + i, 3, 1, bottom);
+        r(7 - Math.round(fwd * spread * t), hipY + i, 3, 1, shadeHex(bottom, -20)); }
+      r(7 + fwd * spread, h - 2, 4, 2, '#5b3a22'); r(5 - fwd * spread, h - 2, 4, 2, '#5b3a22');
+    } else { r(4, hipY, 3, h - hipY - 2 + step, bottom); r(9, hipY, 3, h - hipY - 2 - step, shadeHex(bottom, -20)); }
+    r(3 + (step > 0 ? 1 : 0), h - 2 + Math.min(0, step), 5, 2, '#5b3a22');
+    r(8 + (step < 0 ? 1 : 0), h - 2 + Math.min(0, -step), 5, 2, '#5b3a22');
+    if (step < 0) buf.erase(3, h + step, 5, -step);
+    if (step > 0) buf.erase(8, h - step, 5, step);
   }
   // Backpack behind torso (students), visible from back/side
   if (d.role === 'kid' || d.role === 'teen') {
     const bag = d.role === 'kid' ? '#c0392b' : '#2e6b8a';
     if (dir === 1) { r(3, torsoY, 10, hipY - torsoY + 2, bag); r(5, torsoY + 3, 6, 3, accent); }
   }
-  // Torso with 3-tone shading
-  r(3, torsoY, 10, hipY - torsoY + 2, topD); r(4, torsoY, 8, hipY - torsoY + 2, top); r(4, torsoY, 2, hipY - torsoY + 2, topL);
+  // Torso with 3-tone shading: tapered 10px shoulders -> 8px waist
+  // (reference sheet); side profile narrows to a 6px torso.
+  const side = dir === 0 || dir === 2;
+  if (side) { const tx = dir === 0 ? 5 : 5; r(tx, torsoY, 6, hipY - torsoY + 2, topD); r(tx + 1, torsoY, 4, hipY - torsoY + 2, top); r(tx + 1, torsoY, 1, hipY - torsoY + 2, topL); }
+  else { r(4, torsoY, 8, hipY - torsoY + 2, topD); r(5, torsoY, 6, hipY - torsoY + 2, top); r(5, torsoY, 2, hipY - torsoY + 2, topL);
+    r(3, hipY, 1, 2, shadeHex(bottom, -10)); r(12, hipY, 1, 2, shadeHex(bottom, -10)); }
   // Arms swing opposite the legs
   const armSwing = walk ? -step : 0;
-  r(1, torsoY + 1 + Math.max(0, armSwing), 2, hipY - torsoY, topD); r(1, hipY + Math.max(0, armSwing), 2, 3, skin);
-  r(13, torsoY + 1 + Math.max(0, -armSwing), 2, hipY - torsoY, topD); r(13, hipY + Math.max(0, -armSwing), 2, 3, skinD);
+  r(3, torsoY + 1 + Math.max(0, armSwing), 2, hipY - torsoY, topD); r(3, hipY + Math.max(0, armSwing), 2, 3, skin);
+  r(11, torsoY + 1 + Math.max(0, -armSwing), 2, hipY - torsoY, topD); r(11, hipY + Math.max(0, -armSwing), 2, 3, skinD);
   const front = dir === 3, back = dir === 1;
   // Role / cultural outfit detail
   if (front || back) {
@@ -126,13 +189,15 @@ export function paintCharacterFrame(ctx: Ctx, actor: Actor, dir: number, frame: 
     if (d.role === 'teacher' && front) { r(9, torsoY + 4, 3, 4, '#7c2d3e'); r(9, torsoY + 4, 3, 1, '#f2d154'); }
   }
   // Head: skin shading, ears, expressive eyes with highlights
-  const headH = Math.round(h * .34);
-  r(3, headY + 2, 10, headH - 2, skinD); r(4, headY + 2, 8, headH - 2, skin); r(4, headY + 2, 2, headH - 2, skinL);
-  r(2, headY + 6, 1, 3, skinD); r(13, headY + 6, 1, 3, skinD);
+  const headH = Math.round(h * .40);
+  r(3, headY + 2, 10, headH - 3, skinD); r(4, headY + 2, 8, headH - 3, skin); r(4, headY + 2, 2, headH - 3, skinL);
+  r(5, headY + headH - 1, 6, 1, skinD); // rounded chin
+  r(6, torsoY - 1, 4, 1, shadeHex(skin, -52)); // neck shadow
+  r(2, headY + 7, 1, 3, skinD); r(13, headY + 7, 1, 3, skinD); // ears
   if (front) {
     const eyeY = headY + Math.round(headH * .55);
     if (d.role === 'zplus') { r(4, eyeY - 1, 8, 2, '#0f172a'); r(5, eyeY - 1, 2, 1, '#475569'); }
-    else { r(5, eyeY, 2, 2, '#241a20'); r(9, eyeY, 2, 2, '#241a20'); r(5, eyeY, 1, 1, '#fff'); r(9, eyeY, 1, 1, '#fff'); }
+    else { r(5, eyeY, 2, 3, '#241a20'); r(9, eyeY, 2, 3, '#241a20'); r(5, eyeY, 1, 2, '#fff'); r(9, eyeY, 1, 2, '#fff'); }
     r(7, eyeY + 3, 2, 1, shadeHex(skin, -48)); // mouth
     if (actor.gender === 'female') r(7, headY + 4, 2, 1, '#b91c1c'); // bindi
     if (d.role === 'poojari') { r(7, headY + 3, 2, 3, '#dc2626'); r(7, headY + 6, 2, 1, '#facc15'); }
@@ -158,7 +223,7 @@ export function paintCharacterFrame(ctx: Ctx, actor: Actor, dir: number, frame: 
     const cap = d.role === 'imam' ? '#f8fafc' : ['#f8fafc', '#14532d', '#111827'][seed % 3];
     r(4, headY, 8, 4, cap); r(3, headY + 4, 10, 1, shadeHex(cap, -26));
   } else {
-    r(3, headY, 10, 4, hair); r(4, headY, 6, 1, hairL);
+    r(3, headY, 10, 5, hair); r(3, headY, 7, 1, hairL); r(3, headY + 4, 10, 1, shadeHex(hair, -18)); // bangs fringe
     if (d.hairStyle === 'bun') { r(6, headY - 2, 4, 3, hair); r(3, headY + 3, 2, 5, hair); r(11, headY + 3, 2, 5, hair); }
     else if (d.hairStyle === 'braid') { r(3, headY + 3, 2, 6, hair); r(11, headY + 3, 3, headH + 4, hair); r(11, headY + headH + 6, 2, 2, accent); }
     else if (d.hairStyle === 'long') { r(2, headY + 3, 3, headH + 3, hair); r(11, headY + 3, 3, headH + 3, shadeHex(hair, -16)); if (back) r(3, headY + 3, 10, headH + 2, hair); }
@@ -168,6 +233,11 @@ export function paintCharacterFrame(ctx: Ctx, actor: Actor, dir: number, frame: 
     else { r(3, headY + 3, 2, 4, hair); r(11, headY + 3, 2, 4, hair); if (front) r(4, headY + 3, 5, 1, hairL); }
     if (back && d.hairStyle !== 'long') r(3, headY + 3, 10, headH - 4, hair);
   }
+  buf.outline();
+  return buf;
+}
+export function paintCharacterFrame(ctx: Ctx, actor: Actor, dir: number, frame: number, ox: number, sitting = false): void {
+  paintCharacterPixels(actor, dir, frame, sitting).blit(ctx, ox);
 }
 /** Paint a full sheet: run 24 frames, sit/sit-front 12 frames. */
 export function paintCharacterSheet(ctx: Ctx, actor: Actor, pose: 'run' | 'sit' | 'sit-front'): void {

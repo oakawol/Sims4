@@ -115,32 +115,11 @@ export function grassBlockDecor(): readonly GrassDecor[] {
       if (rand() < .5) tryPlace(block, rand, 'footpath', Math.min(length, block.w - 1), .9);
       else tryPlace(block, rand, 'footpath', .9, Math.min(length, block.h - 1));
     }
-    // Painted parking bays along one block edge in about half the blocks:
-    // a row of three flat bays facing the avenue, only if the whole row fits.
-    if (rand() < .55) {
-      const edges = ['top', 'bottom', 'left', 'right'].sort(() => rand() - .5);
-      let parked = false;
-      for (const edge of edges) {
-        if (parked) break;
-        const horizontal = edge === 'top' || edge === 'bottom';
-        const bayW = horizontal ? 2.8 : 4.4, bayH = horizontal ? 4.4 : 2.8, gap = .35;
-        const rowW = horizontal ? bayW * 3 + gap * 2 : bayW;
-        const rowH = horizontal ? bayH : bayH * 3 + gap * 2;
-        if (rowW > block.w || rowH > block.h) continue;
-        for (let attempt = 0; attempt < 8 && !parked; attempt++) {
-          const startX = edge === 'left' ? block.x : edge === 'right' ? block.x + block.w - rowW
-            : block.x + rand() * (block.w - rowW);
-          const startY = edge === 'top' ? block.y : edge === 'bottom' ? block.y + block.h - rowH
-            : block.y + rand() * (block.h - rowH);
-          const bays: GrassDecor[] = [0, 1, 2].map(i => ({
-            kind: 'parking-bay' as const, seed: Math.floor(rand() * 1e9), w: bayW, h: bayH,
-            x: startX + (horizontal ? i * (bayW + gap) : 0),
-            y: startY + (horizontal ? 0 : i * (bayH + gap)),
-          }));
-          if (bays.every(bay => isClear(bay, placed))) { placed.push(...bays); parked = true; }
-        }
-      }
-    }
+    // No painted parking-bay decor: an empty box on the grass read as a
+    // permanent spot everywhere (homes included). Real parking is the
+    // small permanent lot on business/govt blocks only; anywhere else a
+    // bay marking is drawn only while a vehicle is actually parked there
+    // and disappears when it leaves (client/scene.ts parkingBayLayer).
     for (let i = 0; i < 2; i++) tryPlace(block, rand, 'bench', 1.9, .65);
     for (let i = 0; i < 2; i++) tryPlace(block, rand, 'flowerbed', 2.5, 1.25);
     for (let i = 0; i < 2; i++) tryPlace(block, rand, 'lamp', .45, .45);

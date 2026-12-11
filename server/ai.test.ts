@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 const { generateContent } = vi.hoisted(() => ({ generateContent: vi.fn() }));
-beforeEach(()=>{vi.spyOn(Math,'random').mockReturnValue(0.1);vi.stubEnv('ZAI_API_KEY','test-zai');vi.stubEnv('KILO_API_KEY','test-kilo');vi.stubEnv('CLOUDFLARE_ACCOUNT_ID','');vi.stubEnv('CLOUDFLARE_API_TOKEN','');vi.stubEnv('GOOGLE_API_KEY','');vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY','');vi.stubGlobal('fetch',vi.fn(async (_url,options)=>{
+beforeEach(()=>{vi.spyOn(Math,'random').mockReturnValue(0.1);vi.stubEnv('AI_PROVIDER_PACING_MS','0');vi.stubEnv('ZAI_API_KEY','test-zai');vi.stubEnv('KILO_API_KEY','test-kilo');vi.stubEnv('CLOUDFLARE_ACCOUNT_ID','');vi.stubEnv('CLOUDFLARE_API_TOKEN','');vi.stubEnv('GOOGLE_API_KEY','');vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY','');vi.stubGlobal('fetch',vi.fn(async (_url,options)=>{
   const request=JSON.parse(options.body);
   const value=await generateContent({...request,model:request.model||String(_url).match(/models\/([^:]+)/)?.[1],signal:options.signal});
   return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:value.text}]}}],choices:[{message:{content:value.text}}]})};
@@ -524,7 +524,7 @@ describe('nearby chat routing regressions',()=>{
   history.push({role:'user',content:'current'});
   const messages=buildNpcChatMessages('system',{recentDialogue:['hidden old'],nested:{transcript:'hidden transcript'},known:'fact'},'current',history);
   expect(messages[0]).toEqual({role:'system',content:'system'});
-  expect(messages.slice(2)).toHaveLength(12);
+  expect(messages.slice(2)).toHaveLength(7); // last 6 history turns + current (quota trim)
   expect(messages.filter(m=>m.content==='current')).toHaveLength(1);
   expect(JSON.stringify(messages)).not.toContain('hidden');
   const large=buildNpcChatMessages('system',{},'x'.repeat(25000),history);

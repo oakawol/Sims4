@@ -273,11 +273,12 @@ export class NightlifeService {
     const household = Object.values(this.state.npcs).filter(member => member.home === actor.home);
     const outFromHome = household.filter(member => member.leisure && venueOpen(member.leisure.venueId, now));
     const companion = outFromHome.length < 3 ? outFromHome.find(member => member.id !== actor.id) : undefined;
-    const busy=[4,5].includes(mod(night,7));
+    const festivalNight = !!(this.state.townLife as any)?.festival?.active;
+    const busy=[4,5].includes(mod(night,7)) || festivalNight;
     // Roughly half the town goes out on a normal evening (70% Fri/Sat),
     // staggered across the whole evening instead of one narrow window, so
     // every venue has seated customers whenever the player walks in.
-    if (!companion && mod(seed + night * 7, 10) >= (busy ? 7 : 5)) return false;
+    if (!companion && mod(seed + night * 7, 10) >= (festivalNight ? 9 : busy ? 7 : 5)) return false;
     const choices = Object.keys(NIGHTLIFE_VENUES);
     const venueId = companion?.leisure!.venueId || choices[mod(seed + night, choices.length)];
     const venue = nightlifeVenue(venueId)!;
@@ -294,7 +295,7 @@ export class NightlifeService {
       ? [...seats].sort((a, b) => distance(a, companionSeat) - distance(b, companionSeat))[0]
       : seats[seed % Math.max(1, seats.length)];
     const dancers = Object.values(this.state.npcs).filter(npc => npc.leisure?.venueId === venueId && !npc.leisure.seatId).length;
-    const capacity=venueId==='nightclub'?28:18;
+    const capacity=(venueId==='nightclub'?28:18) + (festivalNight ? 8 : 0);
     if([...Object.values(this.state.npcs),...Object.values(this.state.players)].filter(n=>n.leisure?.venueId===venueId).length>=capacity)return false;
     const occupiedPoints=Object.values(this.state.npcs).filter(n=>n.leisure?.venueId===venueId).map(n=>n.leisure?.socialPoint).filter((p):p is Point=>!!p);
     const room=building(venueId)!.interior;let socialPoint:Point|undefined;
@@ -334,7 +335,7 @@ export class NightlifeService {
     if ((stock?.[key] || 0) < 1 || npcPurchaseFunds(this.state,actor) < drink.price + reserve) { visit.drinks = 3; return; }
     stock[key]--; this.hooks.transaction(actor, -drink.price, `Evening drink: ${drink.name}`, visit.venueId); bartender.activity = `Serving ${drink.name} to ${actor.name}'s table`;
     actor.inventory[key] = (actor.inventory[key] || 0) + 1; this.drink(actor, drinkId);
-    visit.drinks++; visit.nextDrinkAt = this.state.minutes + (heavier ? 20 : 30);
+    visit.drinks++; visit.nextDrinkAt = this.state.minutes + ((this.state.townLife as any)?.festival?.active ? 18 : heavier ? 20 : 30);
   }
   tick(_minutes: number) {
     const now = this.state.minutes;

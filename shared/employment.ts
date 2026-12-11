@@ -6,7 +6,7 @@ import { PLAYER_WEEKLY_RENT } from './economy-constants';
 import { recordWorkplaceFine } from './bills';
 import { atRemoteWorkstation, remoteWorkStatus, REMOTE_WORK_DAYS_PER_WEEK, REMOTE_WORK_POLICY } from './remote-work';
 import { ensureLeaveBalance, leaveOnDay, onWorkBreak, requestWorkLeave } from './social-influence';
-import { careerDailyPay, careerTitle, contractShiftLength, ensureWorkRewards, MANAGER_POINTS_CAP, MANAGER_REPLY_POINTS, PERFECT_DAY_BONUS_RATE, PERFECT_WEEK_BONUS_RATE, PROMOTION_REQUIREMENTS, shiftPerformance, UNIFORM_BONUS_RATE } from './work-rewards';
+import { careerDailyPay, careerTitle, payslipBreakup, contractShiftLength, ensureWorkRewards, MANAGER_POINTS_CAP, MANAGER_REPLY_POINTS, PERFECT_DAY_BONUS_RATE, PERFECT_WEEK_BONUS_RATE, PROMOTION_REQUIREMENTS, shiftPerformance, UNIFORM_BONUS_RATE } from './work-rewards';
 
 export { PLAYER_WEEKLY_RENT } from './economy-constants';
 export const UNIFORM_FINE=60;
@@ -29,7 +29,27 @@ export function overtimeActiveToday(state:WorldState,p:Actor):boolean{
   const ot=p.employment?.overtime;
   return !!ot&&ot.status==='accepted'&&ot.day===dayOf(state);
 }
-export function employmentDailyPay(role:Role,level=0):number{return Math.floor(Math.floor((CAREERS[role].salary-900)*0.65)*(1+0.12*Math.max(0,Math.min(3,level))));}
+/** Player contract pay = design daily salary (coder ₹1,330/day gross).
+ *  The employer/department funds the gross; 5% tax goes to Community Aid
+ *  and 2% to PF before net pay is credited (see sim transaction). */
+export function employmentDailyPay(role:Role,level=0):number{return careerDailyPay(role,level);}
+/** Negation-aware overtime reply intent. A decline is checked BEFORE any
+ *  accept word, so "Sorry, I cannot accept this overtime" declines even
+ *  though it contains "accept". Genuine accepts still work, including
+ *  "no problem, accept" and "sorry for the late reply, accept". */
+export function overtimeReplyIntent(text:string):'accept'|'decline'|undefined{
+  const lower=' '+text.toLowerCase().replace(/['’]/g,"'")+' ';
+  // Friendly filler that contains a negation word but means yes.
+  const cleaned=lower.replace(/\b(no|not a|not any)\s+(problem|issue|worries|worry|bother)\b/g,' ok ');
+  const decline=
+    /\b(decline|declining|mana|skip|nahi|nahin|unable)\b/.test(cleaned)
+    ||/\b(can't|cannot|can not|couldn't|could not|won't|will not|wouldn't|don't want|do not want|not possible|not coming|not accept|not accepting|no thanks|no thank you)\b/.test(cleaned)
+    ||/\b(sorry|maaf)\b[^.!?]*\b(can't|cannot|can not|no|not|nahi|nahin|unable|won't)\b/.test(cleaned)
+    ||/^\s*no\b/.test(cleaned.trimStart());
+  if(decline)return 'decline';
+  if(/\b(accept|accepted|haan|yes|aa raha|aa rahi|karunga|karungi|ok|okay|theek hai|done|sure)\b/.test(cleaned))return 'accept';
+  return undefined;
+}
 export interface EmploymentHooks { transaction:(actor:Actor,amount:number,reason:string)=>void; say:(id:string,text:string)=>void }
 let sequence=0;
 const clock=(minute:number)=>`${String(Math.floor(minute/60)).padStart(2,'0')}:${String(Math.floor(minute%60)).padStart(2,'0')}`;
@@ -42,7 +62,10 @@ function mail(state:WorldState,p:Actor,kind:WorkEmail['kind'],subject:string,bod
   return email;
 }
 function applyContract(p:Actor,e:EmploymentState){
-  const job=CAREERS[e.role];p.salary=employmentDailyPay(e.role,e.rewards?.level);p.job=careerTitle(e.role,e.rewards?.level);p.shift=[job.shift[0],job.shift[0]+contractShiftLength(e)];p.workdays=e.role==='bartender'?5:e.role==='teacher'?6:Math.min(7,6+e.extraWorkdays);
+  const job=CAREERS[e.role];p.salary=employmentDailyPay(e.role,e.rewards?.level);
+  if(e.venueId&&e.shiftChoice){p.workplace=e.venueId;p.job=e.jobTitle||careerTitle(e.role,e.rewards?.level);p.shift=[...e.shiftChoice];}
+  else{p.job=careerTitle(e.role,e.rewards?.level);p.shift=[job.shift[0],job.shift[0]+contractShiftLength(e)];}
+  p.workdays=e.role==='bartender'?5:e.role==='teacher'?6:Math.min(7,6+e.extraWorkdays);
 }
 function resetDay(e:EmploymentState,day:number,eligible=true){e.day=day;e.attendanceMinutes=0;e.scheduledMinutes=0;e.tasks=0;e.reviewEligible=eligible;if(e.rewards)e.rewards.day={day,uniformTasks:0,uniformBonus:0,uniformMinutes:0,failedTasks:0};}
 const rewardRules='The correct uniform earns a 5% supplement on each completed task. A perfect shift earns another 15% of daily pay: finish all six tasks, attend at least 95% of the full shift, wear the uniform for at least 95% of duty time, and finish without a cancelled task or uniform deduction. Complete every scheduled shift perfectly in a calendar week for a 50% daily-pay bonus. Promotions require sustained attendance and productive shifts over several weeks; constructive manager replies have only a small, capped effect.';
@@ -92,7 +115,7 @@ function rewardReview(state:WorldState,p:Actor,e:EmploymentState,hooks:Employmen
   const week=Math.floor(e.day/7);
   if(r.week.week!==week)r.week={week,perfectDays:[],reviewedDays:[],paid:false};
   if(!r.week.reviewedDays.includes(e.day))r.week.reviewedDays.push(e.day);
-  const end=e.day*1440+CAREERS[e.role].shift[0]+contractShiftLength(e);
+  const end=e.day*1440+(e.shiftChoice?e.shiftChoice[1]:CAREERS[e.role].shift[0]+contractShiftLength(e));
   const performance=shiftPerformance(e);
   // Leaving a job, onboarding mid-shift, or reconnecting late cannot manufacture a full shift.
   const settled=state.minutes>=end && e.reviewEligible && e.scheduledMinutes>=60;
@@ -151,10 +174,11 @@ export function hireEmployment(state:WorldState,p:Actor,hooks:EmploymentHooks):v
   if(!p.role)return;
   const previous=p.employment;
   if(previous&&previous.role!==p.role)review(state,p,previous,hooks);
-  const day=dayOf(state),start=CAREERS[p.role].shift[0];
+  const day=dayOf(state),start=p.shift?.[0]??CAREERS[p.role].shift[0];
   const e:EmploymentState={role:p.role,day,hiredAt:state.minutes,attendanceMinutes:0,scheduledMinutes:0,tasks:0,misses:previous?.misses||0,fines:previous?.fines||0,fineDebt:previous?.fineDebt||0,extraShift:previous?.extraShift||0,extraWorkdays:previous?.extraWorkdays||0,reviewEligible:state.minutes-day*1440<=start};
+  if(p.workplace&&p.shift&&(p.workplace!==CAREERS[p.role].buildingId||p.shift[0]!==CAREERS[p.role].shift[0])){e.venueId=p.workplace;e.shiftChoice=[...p.shift];e.jobTitle=p.job;}
   p.employment=e;const rw=ensureWorkRewards(p,e);if(p.hasDegree&&rw.level<1)rw.level=1;applyContract(p,e);syncWorkOutfit(p,state.minutes);
-  mail(state,p,'welcome',`Your ${p.job} contract`,`${p.name}, report to ${building(p.workplace)?.name||p.workplace} at ${clock(p.shift![0])}. Your shift ends at ${clock(p.shift![1])}; you work ${p.workdays} days per week for ₹${p.salary}/day, paid across six completed tasks. ${remoteRequirement(p,state)} ${uniformRequirement(p)} ${rewardRules} This is a demanding workplace: attend at least half your online scheduled minutes and finish at least three tasks to avoid an attendance warning. Further misses bring deductions and longer unpaid shifts. Your first partial onboarding day and disconnected time are excluded. Weekly rent and utilities are ₹${PLAYER_WEEKLY_RENT}. Reply to this email if you need to address your manager.`,true);
+  mail(state,p,'welcome',`Your ${p.job} contract`,`${p.name}, report to ${building(p.workplace)?.name||p.workplace} at ${clock(p.shift![0])}. Your shift ends at ${clock(p.shift![1])}; you work ${p.workdays} days per week for ₹${p.salary}/day gross, paid across six completed tasks. Payslip: gross ₹${p.salary} − ${Math.round((state.communityAid?.salaryTaxRate??0.05)*100)}% salary tax ₹${payslipBreakup(p.salary||0,state.communityAid?.salaryTaxRate??0.05).tax} to Community Aid − 2% PF ₹${payslipBreakup(p.salary||0).pf} = net ₹${payslipBreakup(p.salary||0,state.communityAid?.salaryTaxRate??0.05).net}/day, funded by your employer. ${remoteRequirement(p,state)} ${uniformRequirement(p)} ${rewardRules} This is a demanding workplace: attend at least half your online scheduled minutes and finish at least three tasks to avoid an attendance warning. Further misses bring deductions and longer unpaid shifts. Your first partial onboarding day and disconnected time are excluded. Weekly rent and utilities are ₹${PLAYER_WEEKLY_RENT}. Reply to this email if you need to address your manager.`,true);
 }
 /** Reconnecting never invents attendance failures during suspended days. */
 export function employmentResumed(state:WorldState,p:Actor,hooks?:EmploymentHooks):void{
@@ -243,6 +267,9 @@ export function employmentTick(state:WorldState,gm:number,hooks:EmploymentHooks)
       const e=p.employment!;
       if(e.day!==day){review(state,p,e,hooks);resetDay(e,day);}
       ensureWorkRewards(p,e);
+      // Old saves may carry the pre-design contract rate; the WorkPlace
+      // rate and actual pay must both be the design salary.
+      p.salary=employmentDailyPay(e.role,e.rewards?.level);
       const leave=leaveOnDay(p,day);
       if(leave){
         e.reviewEligible=false;e.scheduledMinutes=0;
@@ -294,9 +321,10 @@ export function replyWorkEmail(state:WorldState,p:Actor,emailId:string,text:stri
   const balance=p.job&&p.job!=='Unemployed'?ensureLeaveBalance(p,state):undefined;
   let fallback:string;
   const leaveAsk=/\b(leave|chhutti|holiday|day off|sick|ill|fever|bimar|unwell)\b/.test(lower)&&/\b(can i|may i|take|need|want|please|today|tomorrow|kal|off|rest|am|is)\b/.test(lower);
-  if(email.kind==='overtime'&&email.overtime?.status==='offered'&&/\b(accept|haan|yes|aa raha|aa rahi|karunga|karungi|ok|theek hai)\b/.test(lower)){
+  const overtimeIntent=email.kind==='overtime'&&email.overtime?.status==='offered'?overtimeReplyIntent(message):undefined;
+  if(overtimeIntent==='accept'){
     fallback=respondSaturdayOvertime(state,p,email.id,true);
-  }else if(email.kind==='overtime'&&email.overtime?.status==='offered'&&/\b(decline|no|nahi|mana|skip)\b/.test(lower)){
+  }else if(overtimeIntent==='decline'){
     fallback=respondSaturdayOvertime(state,p,email.id,false);
   }else if(leaveAsk&&!balance){
     fallback=`${p.name}, you do not have a regular job right now, so there is no shift to take leave from. Apply in WorkPlace first, then I can approve leave.`;
@@ -307,9 +335,10 @@ export function replyWorkEmail(state:WorldState,p:Actor,emailId:string,text:stri
     if(existing)fallback=`Yes, ${p.name} — your ${existing.kind} leave for ${when} is already approved (${existing.paid?'paid':'unpaid but excused'}). No need to ask again. Balance left: sick ${balance.sick}, holiday ${balance.holiday}.`;
     else if(!daysAhead&&p.shift&&minute>=p.shift[1])fallback=`${p.name}, today's shift is already over, so you do not need leave for today. If you need tomorrow off, ask me or use the holiday button in WorkPlace.`;
     else{
-      requestWorkLeave(state,p,kind,{daysAhead});
-      const applied=p.workLeave;
-      fallback=`Yes, ${p.name} — take ${when} off. Your ${kind} leave is approved and recorded (${applied?.paid?'paid':'unpaid but excused, so no absence fine'}). Balance left: sick ${balance.sick}, holiday ${balance.holiday}. ${kind==='sick'?'Rest and get well soon.':'See you on your next shift.'}`;
+      const result=requestWorkLeave(state,p,kind,{daysAhead});
+      const applied=leaveOnDay(p,day+daysAhead);
+      fallback=applied?`Yes, ${p.name} — take ${when} off. Your ${kind} leave is approved and recorded (${applied.paid?'paid':'unpaid but excused, so no absence fine'}). Balance left: sick ${balance.sick}, holiday ${balance.holiday}. ${kind==='sick'?'Rest and get well soon.':'See you on your next shift.'}`
+        :`Sorry ${p.name}, abhi nahi. ${result}`;
     }
   }else if(/\b(work from home|wfh|home laptop)\b/.test(lower)&&p.role==='coder'){
     const remote=remoteWorkStatus(p,state.minutes);
@@ -321,8 +350,7 @@ export function replyWorkEmail(state:WorldState,p:Actor,emailId:string,text:stri
   }else if(e&&leaveOnDay(p,day)&&/\b(kal|tomorrow|aaun|aaon|come|report|next shift)\b/.test(lower)){
     fallback=`No need to come today, ${p.name} — your ${leaveOnDay(p,day)!.kind} leave for today is already approved. Come for your next shift tomorrow at ${clock(p.shift![0])}, unless tomorrow is your weekly off.`;
   }else if(/\b(half day|half-day|aadha din|early leave|jaldi ja)\b/.test(lower)&&balance){
-    requestWorkLeave(state,p,'break');
-    fallback=`${p.name}, I have recorded a two-hour excused break for you starting now — that is the short leave I can approve today. If you need the full day, ask for leave or use the holiday button in WorkPlace.`;
+    fallback=`${p.name}, half-day / break option ab nahi hai. Poora din chahiye to sick ya holiday leave maango, ya WorkPlace ke leave buttons use karo.`;
   }else if(/\b(overtime|extra hours|extra time)\b/.test(lower)&&e){
     fallback=overtimeActiveToday(state,p)?`${p.name}, today is your accepted Saturday overtime shift — every task pays 1.5x, up to ₹${Math.floor((p.salary||0)*SATURDAY_OVERTIME_PAY_MULTIPLIER)} for the full shift. Finish your tasks inside the ${clock(p.shift![0])}–${clock(p.shift![1])} shift.`:`${p.name}, normal pay is ₹${p.salary}/day across up to six tasks, shift ${clock(p.shift![0])}–${clock(p.shift![1])}. Kuch Saturdays par main email se overtime offer bhejta/bhejti hoon — 1.5x pay, chutti wale din bhi. Offer aaye to email me Accept karna.`;
   }else if(/\b(deadline|extension|more time|late ho|delay)\b/.test(lower)&&e){

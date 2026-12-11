@@ -9,8 +9,8 @@ describe('unemployed = 5% of population', () => {
     const { state } = new Simulation();
     const total = Object.keys(state.npcs).length;
     expect(unemployedCount(state)).toBe(unemployedTarget(total));
-    expect(total).toBe(159);
-    expect(unemployedCount(state)).toBe(8);
+    expect(total).toBe(450);
+    expect(unemployedCount(state)).toBe(23);
     const unemployed = Object.values(state.npcs).filter(a => a.job === 'Unemployed');
     for (const a of unemployed) {
       expect(a.home).toBe('community_aid');
@@ -25,10 +25,10 @@ describe('unemployed = 5% of population', () => {
     const sim = new Simulation();
     const saved = structuredClone(sim.state);
     for (const id of Object.keys(saved.npcs)) if (id.startsWith('unemployed_')) delete saved.npcs[id];
-    expect(Object.keys(saved.npcs)).toHaveLength(152);
+    expect(Object.keys(saved.npcs)).toHaveLength(443);
     const restored = new Simulation(saved);
-    expect(Object.keys(restored.state.npcs)).toHaveLength(159);
-    expect(unemployedCount(restored.state)).toBe(8);
+    expect(Object.keys(restored.state.npcs)).toHaveLength(449);
+    expect(unemployedCount(restored.state)).toBe(22);
   });
 
   it('₹400/day aid lands for each unemployed resident', () => {

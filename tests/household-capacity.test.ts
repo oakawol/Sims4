@@ -16,13 +16,15 @@ describe('households and the expanded neighbourhood', () => {
   it('gives every household enough separate reachable beds for all residents', () => {
     const s = fullApartment(), residents = [...Object.values(s.state.players),...Object.values(s.state.npcs)];
     expect(Object.keys(s.state.npcs)).toHaveLength(NPC_POPULATION_COUNT);
-    expect(TOWN.buildings.filter(b=>['home','playerhome'].includes(b.kind))).toHaveLength(16);
+    expect(TOWN.buildings.filter(b=>['home','playerhome'].includes(b.kind))).toHaveLength(32); // Phase 1 homes
     for (const home of new Set(residents.map(a=>a.home))) {
       const household=residents.filter(a=>a.home===home), props=s.state.furniture[home];
-      // A physical bed exists for every resident; only married couples share one.
-      expect(props.filter(p=>p.kind==='bed').length,home).toBeGreaterThanOrEqual(household.length);
+      // Sleep capacity covers every resident (king cap 3, bunk cap 2).
+      expect(props.filter(p=>p.kind==='bed').reduce((t,p)=>t+(p.bedCapacity||1),0),home)
+        .toBeGreaterThanOrEqual(household.length);
       const byBed=new Map<string,string[]>();for(const a of household){const bed=assignedBed(a,props,residents);expect(bed,a.id).toBeDefined();byBed.set(bed!.id,[...(byBed.get(bed!.id)||[]),a.id]);}
-      for(const ids of byBed.values())if(ids.length>1){expect(ids,home).toHaveLength(2);expect(residents.find(a=>a.id===ids[0])!.relationships[ids[1]]?.status,home).toBe('married');}
+      for(const [bedId,ids] of byBed){const bed=props.find(p=>p.id===bedId)!;
+        expect(ids.length,home).toBeLessThanOrEqual(bed.bedCapacity||1);}
       for (const bed of props.filter(p=>p.kind==='bed')) {
         const foot=bedFoot(bed);
         expect(isOpen(home,foot.x,foot.y,props),bed.id).toBe(true);
@@ -63,17 +65,14 @@ describe('households and the expanded neighbourhood', () => {
     Object.assign(n,{zone:p.zone,x:p.x,y:p.y,sleepBedId:'home_cafe:bed1',shift:undefined,npcRoster:[],job:'Unemployed',workplace:''});
     p.relationships[n.id]={trust:100,affection:100,attraction:100,status:'dating',memories:[]};
     n.relationships[p.id]={trust:100,affection:100,attraction:100,status:'dating',memories:[]};
-    const before=structuredClone(n);
-    expect(s.command(p.id,{type:'relationship',npcId:n.id,action})).toMatch(/eligible bed|unreserved bed/);
-    expect(n).toEqual(before);
-    expect(p.marriedTo).toBeUndefined();
-    expect(s.command(p.id,{type:'furniture',action:'buy',kind:'bed',x:3,y:3})).toContain('purchased');
+    // The flat's King Family Double Bed sleeps 3, so the couple can
+    // move in together without buying another bed.
     expect(s.command(p.id,{type:'relationship',npcId:n.id,action})).toContain('accepted cohabit');
     expect(n.home).toBe(p.home);
     expect(n.sleepBedId).toBeUndefined();
     const loaded=new Simulation(JSON.parse(JSON.stringify(s.state)));
     const residents=[...Object.values(loaded.state.players),...Object.values(loaded.state.npcs)].filter(a=>a.home===p.home);
-    expect(new Set(residents.map(a=>assignedBed(a,loaded.state.furniture[p.home],residents)!.id)).size).toBe(residents.length);
+    expect(residents.every(a=>assignedBed(a,loaded.state.furniture[p.home],residents))).toBe(true);
   });
 
   it('upgrades V6 apartments without resetting purchased or moved furniture', () => {
@@ -91,8 +90,8 @@ describe('households and the expanded neighbourhood', () => {
     ] as typeof state.furniture.playerhome;
     expect(migrateLayouts(state)).toBe(true);
     expect(state.interiorLayoutVersion).toBe(INTERIOR_LAYOUT_VERSION);
-    // Eight flats: 4 player + 3 neighbour + 1 spare (2 beds) = 9 beds.
-    expect(state.furniture.playerhome.filter(p=>p.kind==='bed')).toHaveLength(9);
+    // Eight flats, one King Family Double Bed (cap 3) in each.
+    expect(state.furniture.playerhome.filter(p=>p.kind==='bed')).toHaveLength(8);
     for (const item of [wardrobe,custom]) {
       const kept=state.furniture.playerhome.find(p=>p.id===item.id)!;
       expect(kept,item.id).toBeTruthy();

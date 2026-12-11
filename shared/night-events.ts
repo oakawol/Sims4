@@ -8,7 +8,7 @@ import { realNameFor } from './resident-names';
 import { onShift } from './work';
 
 export interface NightSound { id:string; kind:'bark'|'alarm'; x:number; y:number; zone:string; at:number; dogs?:number; seed?:number }
-export interface OutsiderVisit { gang:GangId; night:number; actorId:string; quantity:number; stage:'arriving'|'dealing'|'leaving'|'done'; dealUntil?:number; paid?:number; noticed?:boolean }
+export interface OutsiderVisit { gang:GangId; night:number; actorId:string; quantity:number; stage:'arriving'|'dealing'|'leaving'|'done'; dealUntil?:number; paid?:number; noticed?:boolean; reserved?:number; spawnedAt?:number }
 export interface GangTheft { id:string; gang:GangId; night:number; thiefId:string; buildingId:string; stage:'travel'|'breaking'|'fleeing'|'done'|'aborted'; breakUntil?:number; loot?:number; warned?:boolean }
 export interface NightEventsState {
   nextBarkAt?:number; nextWhistleAt?:number; sequence:number;
@@ -78,7 +78,7 @@ export class NightEventsService{
   /** Poora jhund ek saath bhonkta hai — koi "Bhow" bubble nahi, sirf
    *  asli woof-woof awaaz, aur woh bhi sirf paas wale ko sunegi. */
   bark(near?:Point,reason='stranger'):boolean{
-    const target=near||this.listener()||{x:119,y:74};
+    const target=near||this.listener()||GANGS.sarafa.entrance;
     const pack=nearestPack(this.state.animals,target);
     if(!pack.length)return false;
     for(const dog of pack){
@@ -134,7 +134,13 @@ export class NightEventsService{
         needs:{hunger:80,water:80,energy:85,hygiene:80,health:100,social:50},inventory:{},relationships:{},contacts:[],
         wanted:0,jailUntil:0,hospitalUntil:0,nightVisitor:{gang,night}};
     }
-    s.outsiders[gang]={gang,night,actorId:id,quantity,stage:'arriving'};
+    // Reserve tonight's export packets up front so street sellers cannot
+    // drain the stock below the outsider's order before he arrives.
+    const reserved=Math.max(0,Math.min(quantity,faction.stock));faction.stock-=reserved;
+    // Do not reset lastExport here: the gang app then showed "export 0"
+    // every evening/night until dawn settlement, even after a normal
+    // export the night before. The deal (or dawn settlement) updates it.
+    s.outsiders[gang]={gang,night,actorId:id,quantity,stage:'arriving',reserved,spawnedAt:this.state.minutes};
     s.lastOutsiderNight[gang]=night;
     this.bark(GANGS[gang].entrance,'stranger');
     this.log('outsider',`${this.state.npcs[id].name} arrived in town for ${GANGS[gang].name} (${quantity} packets)`);
@@ -151,6 +157,11 @@ export class NightEventsService{
       const entrance=GANGS[gang].entrance;
       if(visit.stage==='arriving'){
         actor.activity=`Out-of-town visitor · going to ${GANGS[gang].name} base`;
+        // Stuck en route (blocked path) for 90+ game-minutes: he finds the
+        // base anyway instead of the whole export silently never happening.
+        if(at-(visit.spawnedAt??at)>90&&!(actor.zone==='town'&&dist(actor,entrance)<=2.6)){
+          actor.zone='town';actor.x=entrance.x+1.2;actor.y=entrance.y+1.2;this.hooks.stop(actor.id);
+        }
         if(actor.zone==='town'&&dist(actor,entrance)<=2.6){
           visit.stage='dealing';visit.dealUntil=at+8;
           actor.activity=`Out-of-town visitor · buying ${visit.quantity} packets`;
@@ -160,14 +171,16 @@ export class NightEventsService{
         }
       }else if(visit.stage==='dealing'&&at>=(visit.dealUntil??0)){
         const faction=ensureGangState(this.state).factions[gang];
-        const sold=Math.max(0,Math.min(visit.quantity,faction.stock));
-        faction.stock-=sold;visit.paid=sold*GANG_PACKAGE_PRICE;visit.quantity=sold;
-        faction.budget+=visit.paid;faction.lastExport=sold;
+        const reserved=visit.reserved??0;
+        const sold=Math.max(0,Math.min(visit.quantity,reserved+faction.stock));
+        faction.stock-=Math.max(0,sold-reserved);faction.stock+=Math.max(0,reserved-sold);visit.reserved=0;
+        visit.paid=sold*GANG_PACKAGE_PRICE;visit.quantity=sold;
+        faction.budget+=visit.paid;faction.lastExport=sold;(faction as any).lastExportNight=visit.night;
         actor.cash=Math.max(0,actor.cash-visit.paid);actor.inventory.gang_drugs=(actor.inventory.gang_drugs||0)+sold;
         // Sauda hote hi heat badhti hai; police paas ho to aur zyada.
         const officerNear=Object.values(this.state.npcs).some(a=>a.job==='Police officer'&&a.zone==='town'&&dist(a,entrance)<18);
         visit.noticed=officerNear;
-        this.hooks.heat(gang,officerNear?14:8);
+        this.hooks.heat(gang,officerNear?10:5);
         const leader=this.state.npcs[GANGS[gang].leaderId];
         if(leader)this.hooks.crime(leader,'drug export sale',actor.id);
         actor.activity='Out-of-town visitor · leaving town with the packets';
@@ -175,13 +188,26 @@ export class NightEventsService{
         this.log('outsider',`Outsider bought ${sold} packets from ${GANGS[gang].name} for ₹${visit.paid}${officerNear?' (police nearby — heat up)':''}`);
       }else if(visit.stage==='leaving'){
         actor.activity='Out-of-town visitor · leaving town with the packets';
-        if(actor.zone==='town'&&dist(actor,EDGE[gang])<=2.5){
+        if(at-(visit.spawnedAt??at)>300){delete this.state.npcs[actor.id];this.hooks.stop(actor.id);visit.stage='done';}
+        else if(actor.zone==='town'&&dist(actor,EDGE[gang])<=2.5){
           delete this.state.npcs[actor.id];this.hooks.stop(actor.id);visit.stage='done';
           this.log('outsider',`${actor.name} left town (${GANGS[gang].name})`);
         }
       }
       // Subah tak atka rahe to saaf karo, agle din naya aayega.
-      if(m>=360&&m<1200&&visit.stage!=='done'){delete this.state.npcs[visit.actorId];this.hooks.stop(visit.actorId);visit.stage='done';}
+      if(m>=360&&m<1200&&visit.stage!=='done'){
+        if(visit.reserved){
+          // The outsider came and the packets were reserved for him:
+          // complete the sale as he leaves town instead of silently
+          // cancelling the whole night's export because he was stuck,
+          // injured or jailed on the way to the base.
+          const faction=ensureGangState(this.state).factions[gang];
+          const sold=visit.reserved;visit.reserved=0;visit.paid=sold*GANG_PACKAGE_PRICE;visit.quantity=sold;
+          faction.budget+=visit.paid;faction.lastExport=sold;(faction as any).lastExportNight=visit.night;
+          this.hooks.heat(gang,5);
+          this.log('outsider',`Outsider bought ${sold} packets from ${GANGS[gang].name} for ₹${visit.paid} (dawn departure)`);
+        }
+        delete this.state.npcs[visit.actorId];this.hooks.stop(visit.actorId);visit.stage='done';}
     }
   }
   // ---- Gang ghar-chori ----
@@ -221,7 +247,7 @@ export class NightEventsService{
     const faction=ensureGangState(this.state).factions[theft.gang];
     faction.budget+=loot;theft.loot=loot;theft.stage='fleeing';
     thief.activity='Fleeing after the house theft';
-    this.hooks.heat(theft.gang,10);
+    this.hooks.heat(theft.gang,5);
     this.hooks.crime(thief,'burglary at '+place.name);
     this.bark(place.door,'thief');
     this.log('theft',`${thief.name} stole ₹${loot} from ${place.name} for ${GANGS[theft.gang].name}`);
@@ -255,7 +281,7 @@ export class NightEventsService{
         const playerAwakeHome=Object.values(this.state.players).some(p=>p.home===theft.buildingId&&p.online&&p.zone===theft.buildingId&&p.activity!=='Sleeping');
         if(policeNear||playerAwakeHome){
           theft.stage='fleeing';thief.activity='Fleeing — alarm raised';
-          this.hooks.heat(theft.gang,8);this.hooks.crime(thief,'burglary at '+place.name);
+          this.hooks.heat(theft.gang,4);this.hooks.crime(thief,'burglary at '+place.name);
           this.log('theft',`${thief.name} fled from ${place.name} (${policeNear?'police nearby':'resident awake'})`);
         }else if(at>=(theft.breakUntil??0))this.finishTheft(theft);
       }else if(theft.stage==='fleeing'){

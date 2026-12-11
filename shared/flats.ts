@@ -69,6 +69,11 @@ export const APARTMENT_SPECS: Record<string, ApartmentSpec> = {
       ['petrol_day1'], ['bus_day1'], ['taxi_day1'], ['taxi_day2'],
     ],
   },
+  // Kamal Apartments (Phase 1 west block): furnished spare flats ready
+  // for the 450-NPC population phases; no canonical households yet.
+  kamal_apartments: { cols: 3, spare: 12, households: [] },
+  // Saraswati Apartments (Phase 1 west block): same spare-flat pattern.
+  saraswati_apartments: { cols: 4, spare: 12, households: [] },
   // Neelam Apartments (Rhea and Varun are siblings: one family flat).
   home_lake: {
     cols: 4, spare: 3,
@@ -136,7 +141,7 @@ export function apartmentLayout(id: string): ApartmentLayout {
       door: { x: doorX, y: north ? y + FLAT_H : y },
       entrance: { x: doorX, y: north ? y + FLAT_H - 1 : y + 1 },
       bathroomDoor: { x: x + 10, y: y + 5.7 },
-      beds: household === 'players' ? 1 : household.length ? household.length : 2,
+      beds: 3, // King Family Double Bed capacity in every flat (Phase 1)
       household,
     };
   });
@@ -189,11 +194,11 @@ export function apartmentProps(id: string): Prop[] {
     // Bedroom corner (north-west): a bed per household member (couples
     // share one and keep the second as a guest bed), wardrobe below.
     const members = Array.isArray(flat.household) ? flat.household : [];
-    for (let i = 0; i < flat.beds; i++) {
-      const reserved = flat.household === 'players' ? 'players' : members[i];
-      add(flat, `bed${i + 1}`, 'bed', `${label} bed`, x + 1.1 + i * 2, y + .7, 1.7, 3,
-        reserved ? { bedReservedFor: reserved } : undefined);
-    }
+    // Phase 1: every flat gets one 2-tile King Family Double Bed that
+    // sleeps 3 (couple + child), reserved for the household.
+    const reserved = flat.household === 'players' ? 'players' : members[0];
+    add(flat, 'bed1', 'bed', `${label} King Family Double Bed`, x + 1.1, y + .7, 2, 3,
+      { bedCapacity: 3, bedVariant: 'king', ...(reserved ? { bedReservedFor: reserved } : {}) });
     add(flat, 'wardrobe', 'wardrobe', `${label} wardrobe`,
       flat.beds > 1 ? x + 1.1 : x + 5.8, flat.beds > 1 ? y + 4.9 : y + 3.4, 2, flat.beds > 1 ? .9 : 1);
     // Study corner: desk + chair, bookshelf, reading chair.

@@ -1,5 +1,6 @@
 import type { Actor } from '../shared/types';
 import { characterAppearanceKey, paintCharacterSheet } from './character-sprites';
+import { externalSpriteSheets, loadExternalSpriteSheets, paintExternalSheet } from './sprite-sheet';
 import { currentOutfit } from '../shared/clothing';
 
 // Keep UI portraits and world sprites on the same character and clothing palette.
@@ -101,9 +102,10 @@ export const actorAppearance = (actor: Actor) => characterAppearanceKey(actor);
 export function actorPortrait(actor: Actor): Promise<string> {
   const key = actorAppearance(actor);
   const cached = portraits.get(key); if (cached) return cached;
-  const portrait = Promise.resolve().then(() => {
+  const portrait = loadExternalSpriteSheets().then(() => {
     const sheet = document.createElement('canvas'); sheet.width = 384; sheet.height = 32;
-    paintCharacterSheet(sheet.getContext('2d')!, actor, 'run');
+    const sctx = sheet.getContext('2d')!; sctx.imageSmoothingEnabled = false;
+    if (!externalSpriteSheets() || !paintExternalSheet(sctx, actor, 'run')) paintCharacterSheet(sctx, actor, 'run');
     const crop = document.createElement('canvas'); crop.width = 16; crop.height = 32;
     crop.getContext('2d')!.drawImage(sheet, 18 * 16, 0, 16, 32, 0, 0, 16, 32);
     return crop.toDataURL('image/png');

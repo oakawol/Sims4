@@ -138,19 +138,59 @@ export type MovablePose = Point & { id: string; zone: string; facing?: string };
  * so a dropped packet never freezes a moving vehicle.
  */
 export class RemoteMovement {
-  static readonly BUFFER_MS = 110;
-  static readonly EXTRAPOLATE_MS = 160;
+  static readonly BUFFER_MS = 170;
+  static readonly EXTRAPOLATE_MS = 350;
   private samples = new Map<string, Sample[]>();
+  private arrivals = new Map<string, number>();
   receive(entities: MovablePose[], now: number, keyPrefix = '') {
     for (const entity of entities) {
       const key = keyPrefix + entity.id;
       let list = this.samples.get(key);
       const last = list?.at(-1);
-      if (!list || !last || last.zone !== entity.zone || distance(last, entity) > 8) list = [];
-      else if (last.at === now) { last.x = entity.x; last.y = entity.y; last.facing = entity.facing || last.facing; continue; }
-      list.push({ x: entity.x, y: entity.y, zone: entity.zone, facing: entity.facing || 'down', at: now });
+      if (!list || !last || last.zone !== entity.zone || distance(last, entity) > 8) {
+        list = [];
+        list.push({ x: entity.x, y: entity.y, zone: entity.zone, facing: entity.facing || 'down', at: now });
+        this.samples.set(key, list);
+        this.arrivals.set(key, now);
+        continue;
+      }
+      const dtReal = now - (this.arrivals.get(key) ?? last.at);
+      this.arrivals.set(key, now);
+      // A snapshot landing a few ms after a movement packet (or vice
+      // versa) is the same pose twice: refresh the newest sample in
+      // place instead of adding a near-zero-length segment whose
+      // implied velocity is a huge spike.
+      if (dtReal < 25 && distance(last, entity) < .06) { last.x = entity.x; last.y = entity.y; last.facing = entity.facing || last.facing; continue; }
+      // Cadence-normalised sample times. Packets are sent at a steady
+      // 20 Hz but ARRIVE with +-15 ms network jitter; stamping samples
+      // with arrival time makes segment lengths swing 25-75 ms, so
+      // linear interpolation renders speed swinging ~3x packet to
+      // packet — the remaining taxi jerk. Near-nominal gaps are
+      // snapped toward 50 ms (real gaps/drops keep their length), with
+      // a slow drift pull so virtual time never wanders from real time.
+      let at: number;
+      if (dtReal <= 90) {
+        at = last.at + Math.max(46, Math.min(54, dtReal));
+        at += (now - at) * .03;
+        // A dropped packet hidden by jitter: arrival gap looks like
+        // ~75 ms but the entity moved two packets' worth. Stretch the
+        // segment back to its true length or rendered speed doubles
+        // for that segment, then halves — a visible lurch.
+        const prev = list.at(-2);
+        if (prev) {
+          const prevDist = distance(prev, last), dist = distance(last, entity);
+          if (prevDist > .08 && dist > prevDist * 1.55 && dtReal > 58)
+            at = last.at + Math.min(115, dtReal + 25);
+        }
+      } else at = last.at + dtReal;
+      if (at <= last.at) at = last.at + 1;
+      // Deadband: sub-centimetre server nudges (seated diners re-pinned to
+      // their chair, waiters squeezed in an aisle) must not restart the
+      // walk cycle or make the sprite tremble in place.
+      const still = distance(last, entity) < .02;
+      list.push({ x: still ? last.x : entity.x, y: still ? last.y : entity.y, zone: entity.zone, facing: entity.facing || 'down', at });
       // Keep ~1 second of history; older samples can never be rendered.
-      while (list.length > 2 && list[1].at < now - 1000) list.shift();
+      while (list.length > 2 && list[1].at < at - 1000) list.shift();
       this.samples.set(key, list.slice(-24));
     }
   }
@@ -160,23 +200,58 @@ export class RemoteMovement {
     const at = now - RemoteMovement.BUFFER_MS;
     if (at <= list[0].at) return list[0];
     for (let i = 1; i < list.length; i++) if (list[i].at >= at) {
-      const a = list[i - 1], b = list[i], t = (at - a.at) / Math.max(1, b.at - a.at);
-      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, facing: t < .5 ? a.facing : b.facing };
+      const a = list[i - 1], b = list[i], dt = Math.max(1, b.at - a.at), t = (at - a.at) / dt;
+      // Cubic Hermite with finite-difference end velocities: rendered
+      // velocity is continuous across packet boundaries instead of
+      // stepping at every sample (linear interpolation's jerk).
+      const prev = list[i - 2], next = list[i + 1];
+      const avg = { x: (b.x - a.x) / dt, y: (b.y - a.y) / dt };
+      const cap = (v: Point) => {
+        const limit = Math.hypot(avg.x, avg.y) * 1.3 + .001, mag = Math.hypot(v.x, v.y);
+        return mag > limit ? { x: v.x * limit / mag, y: v.y * limit / mag } : v;
+      };
+      const va = cap(prev && b.at > prev.at
+        ? { x: (b.x - prev.x) / (b.at - prev.at), y: (b.y - prev.y) / (b.at - prev.at) } : avg);
+      const vb = cap(next && next.at > a.at
+        ? { x: (next.x - a.x) / (next.at - a.at), y: (next.y - a.y) / (next.at - a.at) } : avg);
+      const t2 = t * t, t3 = t2 * t;
+      const h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
+      return {
+        x: h00 * a.x + h10 * dt * va.x + h01 * b.x + h11 * dt * vb.x,
+        y: h00 * a.y + h10 * dt * va.y + h01 * b.y + h11 * dt * vb.y,
+        facing: t < .5 ? a.facing : b.facing,
+      };
     }
-    const last = list.at(-1)!, prev = list[list.length - 2];
-    if (prev && prev.zone === last.zone && last.at > prev.at) {
-      const dt = Math.min(at - last.at, RemoteMovement.EXTRAPOLATE_MS);
-      if (dt > 0) {
-        const vx = (last.x - prev.x) / (last.at - prev.at), vy = (last.y - prev.y) / (last.at - prev.at);
+    const last = list.at(-1)!;
+    // Extrapolation is for vehicles only: extrapolating a walking NPC past
+    // their stop point, then snapping back on the next packet, is exactly
+    // the restaurant jitter (waiters/diners stop-start every few tiles).
+    // Velocity is measured over the last ~150 ms of samples (one packet
+    // pair is too noisy) and decays exponentially, so a late packet
+    // glides to a gentle stop instead of freezing mid-road and then
+    // jumping — the client half of the taxi atak-atak.
+    if (keyPrefix === 'v:' && at > last.at) {
+      let anchor = list[0];
+      for (let i = list.length - 2; i >= 0; i--) {
+        anchor = list[i];
+        if (last.at - anchor.at >= 120) break;
+      }
+      if (anchor.zone === last.zone && last.at > anchor.at) {
+        const vx = (last.x - anchor.x) / (last.at - anchor.at), vy = (last.y - anchor.y) / (last.at - anchor.at);
         // Cap extrapolation speed at a fast vehicle (~16 tiles/s) so a
         // teleport/respawn sample cannot fling the sprite across town.
-        if (Math.hypot(vx, vy) < 0.016) return { x: last.x + vx * dt, y: last.y + vy * dt, facing: last.facing };
+        if (Math.hypot(vx, vy) < 0.016) {
+          const dt = Math.min(at - last.at, RemoteMovement.EXTRAPOLATE_MS);
+          const tau = 180; // gentle decay: a late packet resumes without a speed step
+          const travel = tau * (1 - Math.exp(-dt / tau));
+          return { x: last.x + vx * travel, y: last.y + vy * travel, facing: last.facing };
+        }
       }
     }
     return last;
   }
   /** Drop samples for entities that left the world. */
   prune(liveKeys: Set<string>) {
-    for (const key of this.samples.keys()) if (!liveKeys.has(key)) this.samples.delete(key);
+    for (const key of this.samples.keys()) if (!liveKeys.has(key)) { this.samples.delete(key); this.arrivals.delete(key); }
   }
 }

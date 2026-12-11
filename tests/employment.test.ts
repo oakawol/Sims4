@@ -10,10 +10,10 @@ function finishDay(sim:Simulation){const end=Math.floor(sim.state.minutes/1440)*
 function nextMorning(sim:Simulation){sim.state.minutes=(Math.floor(sim.state.minutes/1440)+1)*1440+500;employmentTick(sim.state,.25,hooks(sim));}
 
 describe('demanding workplace contracts and manager emails',()=>{
- it('contracts lower wages, ten-hour shifts and six workdays with an actionable welcome email',()=>{
+ it('contracts design wages (coder ₹1,330/day gross), ten-hour shifts and six workdays with an actionable welcome email',()=>{
   const sim=employed(),p=sim.state.players.worker;
-  expect(p.salary).toBe(employmentDailyPay('coder'));expect(p.salary).toBe(585);expect(p.shift).toEqual([540,1140]);expect(p.workdays).toBe(6);
-  const welcome=sim.state.workEmails!.find(e=>e.kind==='welcome')!;expect(welcome.body).toContain('₹585');expect(welcome.body).toContain('09:00');expect(welcome.body).toContain('19:00');expect(welcome.body).toContain(`₹${PLAYER_WEEKLY_RENT}`);expect(welcome.source).toBe('authored');
+  expect(p.salary).toBe(employmentDailyPay('coder'));expect(p.salary).toBe(1330);expect(p.shift).toEqual([540,1140]);expect(p.workdays).toBe(6);
+  const welcome=sim.state.workEmails!.find(e=>e.kind==='welcome')!;expect(welcome.body).toContain('₹1330');expect(welcome.body).toMatch(/\d+% salary tax/);expect(welcome.body).toContain('PF');expect(welcome.body).toContain('09:00');expect(welcome.body).toContain('19:00');expect(welcome.body).toContain(`₹${PLAYER_WEEKLY_RENT}`);expect(welcome.source).toBe('authored');
  });
  it('reviews two online missed shifts once each, persists warnings, deducts only available cash and adds the remainder to debt',()=>{
   let sim=employed();sim.state.players.worker.cash=25;finishDay(sim);
@@ -46,7 +46,7 @@ describe('demanding workplace contracts and manager emails',()=>{
   expect(mail.replies).toHaveLength(2);expect(mail.replies![0]).toMatchObject({from:'player',text:'I need to discuss the shift.'});expect(mail.replies![1]).toMatchObject({from:'boss',source:'authored'});expect(mail.needsReply).toBe(false);
  });
  it('approves a leave request by email, applies it, and answers briefly without a policy dump',()=>{
-  const sim=employed(),p=sim.state.players.worker,mail=sim.state.workEmails![0];
+  const sim=employed(),p=sim.state.players.worker,mail=sim.state.workEmails![0];p.employment!.hiredAt-=7*1440;
   expect(replyWorkEmail(sim.state,p,mail.id,'can i take leave today')).toContain('sent');
   const boss=mail.replies!.at(-1)!;
   expect(boss.from).toBe('boss');expect(boss.pending).toBe(true);expect(boss.text).toBe('');expect(boss.pendingSince).toBeGreaterThan(0);
@@ -60,7 +60,7 @@ describe('demanding workplace contracts and manager emails',()=>{
   expect(p.leaveBalance!.holiday).toBe(9);
  });
  it('manager remembers the thread and decisions across follow-ups and save/reload',()=>{
-  const sim=employed(),p=sim.state.players.worker,mail=sim.state.workEmails![0];
+  const sim=employed(),p=sim.state.players.worker,mail=sim.state.workEmails![0];p.employment!.hiredAt-=7*1440;
   replyWorkEmail(sim.state,p,mail.id,'can i take leave today');
   replyWorkEmail(sim.state,p,mail.id,'to phir kal aaun?');
   const boss=mail.replies!.at(-1)!;
@@ -69,7 +69,7 @@ describe('demanding workplace contracts and manager emails',()=>{
   expect(context.playerMessage).toBe('to phir kal aaun?');
   expect(context.thread.map(entry=>entry.text)).toContain('can i take leave today');
   expect(context.recentDecisions.some(entry=>entry.decision.includes('leave is approved'))).toBe(true);
-  expect(context.employee).toMatchObject({job:p.job,salaryPerDay:585});
+  expect(context.employee).toMatchObject({job:p.job,salaryPerDay:1330});
   expect(context.leave).toMatchObject({holidayBalance:9});
   expect(context.today).toMatchObject({tasksDone:0,tasksTotal:6});
   expect(context.manager.name.length).toBeGreaterThan(0);
@@ -81,9 +81,9 @@ describe('demanding workplace contracts and manager emails',()=>{
   expect(rcontext.recentDecisions.some(entry=>entry.decision.includes('leave is approved'))).toBe(true);
   expect(rp.workLeave).toMatchObject({kind:'holiday',paid:true});
  });
- it('pays six tasks exactly the contracted daily wage',()=>{
+ it('pays six tasks the contracted gross wage minus salary tax and 2% PF',()=>{
   const sim=employed(600),p=sim.state.players.worker;Object.assign(p,{zone:'office',x:3,y:5.7});const cash=p.cash;
   for(let i=0;i<6;i++){expect(sim.command(p.id,{type:'work'})).toContain('Task started');sim.tick(12.25);}
-  expect(p.cash-cash).toBe(p.salary!+Math.floor(p.salary!*.05));expect(p.employment!.tasks).toBe(6);expect(sim.command(p.id,{type:'work'})).toContain('quota');
+  const gross=p.salary!+Math.floor(p.salary!*.05),rate=sim.state.communityAid.salaryTaxRate;expect(Math.abs((p.cash-cash)-(gross-Math.round(gross*rate)-Math.round(gross*.02)))).toBeLessThanOrEqual(6);expect(sim.state.ledger.some(e=>e.actor===p.id&&/gross ₹\d+ · salary tax \d+%/.test(e.reason)&&/PF 2%/.test(e.reason))).toBe(true);expect(p.employment!.tasks).toBe(6);expect(sim.command(p.id,{type:'work'})).toContain('quota');
  });
 });

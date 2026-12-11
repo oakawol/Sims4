@@ -12,7 +12,7 @@ import type { Prop } from '../shared/types';
 
 // Only "Apartments"-named buildings have flats (user rule 2026-12-10).
 const EXPECTED_FLATS: Record<string, number> = {
-  playerhome: 8, home_market: 32, home_garden: 18, home_lake: 16,
+  playerhome: 8, home_market: 32, home_garden: 18, home_lake: 16, kamal_apartments: 12, saraswati_apartments: 12,
 };
 
 describe('separate flats per household', () => {
@@ -90,9 +90,10 @@ describe('separate flats per household', () => {
         flatHouseholds.set(flatId!, group.map(m => m.id));
         const toilet = props.find(p => p.kind === 'toilet' && p.flatId === flatId);
         expect(toilet, `${id} ${flatId} toilet`).toBeTruthy();
-        // Beds in the flat cover the household; assigned bed is in-flat.
+        // King bed capacity in the flat covers the household.
         const beds = props.filter(p => p.kind === 'bed' && p.flatId === flatId);
-        expect(beds.length, `${id} ${flatId} beds`).toBeGreaterThanOrEqual(group.length);
+        expect(beds.reduce((t, p) => t + (p.bedCapacity || 1), 0), `${id} ${flatId} beds`)
+          .toBeGreaterThanOrEqual(group.length);
         for (const member of group) {
           const bed = assignedBed(member, props, everyone);
           expect(bed?.flatId, `${member.id} bed flat`).toBe(flatId);

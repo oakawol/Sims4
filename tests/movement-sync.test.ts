@@ -16,6 +16,14 @@ describe('movement sync channel', () => {
     const encoder = new MovementEncoder();
     const first = encoder.encode(sim.state, true);
     expect(first.actors.length).toBeGreaterThan(100);
+    expect(JSON.stringify(first).length).toBeLessThanOrEqual(12000);
+    // At 450 residents the first packet hits the 12 KB cap and dropped
+    // tuples stay dirty; drain them over later packets (each capped).
+    for (let i = 0; i < 10; i++) {
+      const drain = encoder.encode(sim.state);
+      expect(JSON.stringify(drain).length).toBeLessThanOrEqual(12000);
+      if (!drain.actors.length && !drain.vehicles.length) break;
+    }
     // Nothing moved: packet is essentially empty.
     const idle = encoder.encode(sim.state);
     expect(idle.actors).toHaveLength(0);

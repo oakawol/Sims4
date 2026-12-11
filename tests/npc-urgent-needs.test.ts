@@ -155,14 +155,10 @@ describe('NPC urgent needs override ordinary routines', () => {
     Object.assign(actor, { zone: 'town', x: 70, y: 27, inventory: { groceries: 1 } });
     sim.tick(2.2); expect(actor.activity).toContain(routine);
     actor.needs.hunger = 10;
-    advanceUntil(sim, () => actor.activity.includes('Cooking a meal'), 5);
-    for (let step = 0; step < 1000 && actor.needs.hunger < 45; step++) {
-      sim.tick(.1);
-      if (actor.needs.hunger < 45) expect(actor.activity).not.toContain(routine);
-    }
+    const cashBefore = actor.cash;
+    advanceUntil(sim, () => actor.needs.hunger >= 45, 5);
     expect(actor.needs.hunger).toBeGreaterThanOrEqual(45);
-    expect(actor.inventory.groceries).toBe(0);
-    expect(actor.zone).toBe(actor.home);
+    expect(actor.cash).toBeLessThan(cashBefore); // meal paid, never free
     advanceUntil(sim, () => actor.activity.includes(routine), 40);
   });
 

@@ -1,4 +1,5 @@
 import { giveGangOutfit } from './clothing';
+import { openCourtCase } from './court';
 import type { Actor, Command, Point, Prop, WorldState } from './types';
 import type { GangJobKind, GangMission, GangState } from './gang-types';
 import { GANGS, type GangId } from './gang-world';
@@ -34,7 +35,7 @@ export function ensureGangState(state:WorldState):GangState {
   const gangs=state.gangs ||= {factions:{} as GangState['factions']};
   for(const id of ['malwa','sarafa'] as const){
     const saved=gangs.factions[id];
-    if(!saved)gangs.factions[id]={heat:0,discovered:false,lastActivityAt:state.minutes,night:gangNightId(state.minutes),budget:12000,stock:12,reservedBudget:0,lastEconomyDay:gangEconomyDueDay(state.minutes)};
+    if(!saved)gangs.factions[id]={heat:0,discovered:false,lastActivityAt:state.minutes,night:gangNightId(state.minutes),budget:12000,stock:24,reservedBudget:0,lastEconomyDay:gangEconomyDueDay(state.minutes)};
     else if(saved.lastEconomyDay===undefined)saved.lastEconomyDay=gangEconomyDueDay(state.minutes);
   }
   return gangs;
@@ -240,7 +241,7 @@ export class GangService {
     }
     quota[kind]++;faction.budget-=pay;faction.reservedBudget+=pay;actor.gangMission=mission;
     actor.activity=kind==='lab'?'Working in the drug lab':kind==='sale'?'Carrying a gang drug package':'Joining a gang clash';
-    this.hooks.stop(actor.id);this.hooks.heat(gang,kind==='lab'?4:kind==='sale'?3:5);
+    this.hooks.stop(actor.id);this.hooks.heat(gang,kind==='clash'?2:0); // hidden lab/stash work is unwitnessed; heat comes from public crimes
     return kind==='lab'?`Lab task started. Stay at this workbench for 20 game minutes; reward ₹${pay}${roleMatch?' (produce role bonus)':''}.`:
       kind==='sale'?`Package collected. Meet ${this.state.npcs[mission.targetId!].name} in person and complete the handoff for ₹${pay}${roleMatch?' (sell role bonus)':''}.`:
       `Gang clash accepted. Take part in the marked fight, then return to your gang contact for ₹${pay}.`;
@@ -257,8 +258,8 @@ export class GangService {
       if(!(actor.inventory[GANG_PACKAGE]>0))return this.cancel(actor,'Your package is missing. No sale was paid.');
       actor.inventory[GANG_PACKAGE]--;mission.package=false;mission.buyerReserved=0;
       const faction=ensureGangState(this.state).factions[mission.gang];
-      faction.budget=Math.min(12000,faction.budget+GANG_SALE_PRICE);
-      this.hooks.heat(mission.gang,9);this.hooks.crime(actor,'drug sale',buyer!.id);
+      faction.budget+=GANG_SALE_PRICE; // no cap: sale revenue must not vanish
+      this.hooks.heat(mission.gang,1);this.hooks.crime(actor,'drug sale',buyer!.id);
       return this.pay(actor,mission);
     }
     if(!this.atContact(actor,mission.gang))return 'Return to your gang contact after the confrontation.';
@@ -291,7 +292,7 @@ export class GangService {
   tick(minutes:number):void {
     if(minutes<=0||this.state.speed<=0)return;
     const gangs=ensureGangState(this.state),night=gangNightId(this.state.minutes);
-    for(const faction of Object.values(gangs.factions))if(faction.night!==night){faction.night=night;} const day=Math.floor(this.state.minutes/1440);const allActors=this.actors();for(const [gid,faction] of Object.entries(gangs.factions)){const members=allActors.filter(a=>a.gangResident?.gang===gid);const dueDay=gangEconomyDueDay(this.state.minutes);if(dueDay>(faction.lastEconomyDay??dueDay)){const buyers=allActors.filter(a=>!a.gangResident&&!a.online&&a.cash>=600&&a.zone!==a.workplace&&!((a.engagedUntil??0)>this.state.minutes)).sort((x,y)=>((x.id.length+dueDay)%9)-((y.id.length+dueDay)%9)).slice(0,20);settleGangDay(gid,faction as any,members,buyers,dueDay,(a,amt,r)=>this.hooks.transaction(a,amt,r),(faction as any).aiExportTarget,{exportHandled:true});}}const aid=(this.state as any).communityAid;
+    for(const faction of Object.values(gangs.factions))if(faction.night!==night){faction.night=night;} const day=Math.floor(this.state.minutes/1440);const allActors=this.actors();for(const [gid,faction] of Object.entries(gangs.factions)){const members=allActors.filter(a=>a.gangResident?.gang===gid);const dueDay=gangEconomyDueDay(this.state.minutes);if(dueDay>(faction.lastEconomyDay??dueDay)){const buyers=allActors.filter(a=>!a.gangResident&&!a.online&&a.cash>=600&&a.zone!==a.workplace&&!((a.engagedUntil??0)>this.state.minutes)).sort((x,y)=>((x.id.length+dueDay)%9)-((y.id.length+dueDay)%9)).slice(0,20);settleGangDay(gid,faction as any,members,buyers,dueDay,(a,amt,r)=>this.hooks.transaction(a,amt,r),(faction as any).aiExportTarget,{exportHandled:true,exportSold:(faction as any).lastExportNight===dueDay?(faction.lastExport??0):0});}}const aid=(this.state as any).communityAid;
     // Physical heist: one shared run per gang/day. Members + police travel
     // to Community Aid Bhavan and the raid resolves once at 21:00 (or 45 min
     // after a late start) — loot leaves the fund exactly once, so a player
@@ -327,10 +328,10 @@ export class GangService {
       }else{
         for(const m of members){const fine=Math.min(run.finePerMember,Math.max(0,m.cash));if(fine>0)this.hooks.transaction(m,-fine,'Heist fine');if(aid)aid.balance+=fine;m.jailUntil=this.state.minutes+1440;}
         for(const pid of run.participants||[]){const p=this.state.players[pid];if(!p||!present(p))continue;
-          const fine=Math.min(run.finePerMember,Math.max(0,p.cash));
-          if(fine>0)this.hooks.transaction(p,-fine,'Heist fine');if(aid)aid.balance+=fine;
-          p.wanted=Math.min(5,(p.wanted||0)+2);p.jailUntil=this.state.minutes+1440;p.zone='police';p.activity='In jail after failed heist';
-          this.hooks.say(pid,`Heist failed — police ne gher liya. Fine ₹${fine}; jailed for a day.`);}
+          p.wanted=Math.min(5,Math.max(4,(p.wanted||0)+2));
+          const courtCase=openCourtCase(p,this.state.minutes,run.finePerMember,1440,{source:'heist',charges:['Armed Heist','Gang Syndicate']});
+          p.wanted=0;p.jailUntil=this.state.minutes+1440;p.zone='police';p.activity='In police custody — Adalat hearing pending';
+          this.hooks.say(pid,`Heist failed — police ne gher liya. Adalat hearing: Armed Heist · ${courtCase.wantedStars}★ · fine ₹${courtCase.fine}. Police app me bail/lawyer/guilty chuno.`);}
       }
     }
     for(const actor of allActors){
@@ -364,7 +365,7 @@ export class GangService {
         const station=this.props(actor.zone).find(prop=>prop.id===mission.stationId);
         if(actor.zone!==GANGS[mission.gang].roomId||!station||propDistance(actor,station)>3||actor.vehicle){this.cancel(actor,'Lab task cancelled: stay beside the workstation.');continue;}
         mission.progress=Math.min(20,mission.progress+minutes);actor.taskProgress=mission.progress/20*100;actor.activity='Working in the drug lab';
-        if(mission.progress>=20){gangs.factions[mission.gang].stock=Math.min(60,gangs.factions[mission.gang].stock+(((actor as any).gangApp?.role==='produce')?3:2));this.hooks.heat(mission.gang,6);this.hooks.crime(actor,'drug production');this.pay(actor,mission);}
+        if(mission.progress>=20){gangs.factions[mission.gang].stock=Math.min(60,gangs.factions[mission.gang].stock+(((actor as any).gangApp?.role==='produce')?3:2));this.hooks.crime(actor,'drug production');this.pay(actor,mission);} // hidden-base lab work: no heat unless police enter
       }
     }
   }
@@ -403,7 +404,7 @@ export class GangService {
     }
     if(resident.duty==='enforcer'){
       const rank=Number(actor.id.match(/(\d+)$/)?.[1]||1)-1;
-      const stops=gang==='malwa'?[{x:180,y:100},{x:175,y:102},{x:188,y:102},{x:196,y:100}]:[{x:112,y:74},{x:119,y:74},{x:126,y:74},{x:119,y:76}];
+      const stops=gang==='malwa'?[{x:190,y:94},{x:188,y:100},{x:196,y:100},{x:190,y:90}]:[{x:112,y:74},{x:116,y:74},{x:126,y:74},{x:129,y:70}];
       const stop=stops[(Math.floor(this.state.minutes/8)+rank)%stops.length];
       this.hooks.goal(actor,'town',standAt('town',stop),'Patrolling gang territory');return true;
     }

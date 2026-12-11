@@ -25,6 +25,20 @@ export function ensureLeaveBalance(actor: Actor, state: WorldState) {
   }
   return actor.leaveBalance;
 }
+/** Anti-abuse probation: paid leave unlocks after the first week in a job,
+ * so nobody can join and immediately burn sick/holiday balance. Genuine
+ * sickness during probation is still excused, just unpaid. */
+export const LEAVE_PROBATION_DAYS = 7;
+export function leaveProbation(actor: Actor, state: WorldState, targetDay = dayOf(state)) {
+  const hiredAt = actor.employment?.hiredAt;
+  if (hiredAt === undefined) return { locked: false, daysLeft: 0, unlockDay: targetDay, reason: '' };
+  const unlockDay = Math.floor(hiredAt / 1440) + LEAVE_PROBATION_DAYS;
+  const locked = targetDay < unlockDay;
+  const daysLeft = Math.max(0, unlockDay - targetDay);
+  return { locked, daysLeft, unlockDay, reason: locked
+    ? `Probation chal raha hai — joining ke pehle ${LEAVE_PROBATION_DAYS} din paid sick/holiday leave locked hai taaki log join karke turant chhutti abuse na karein. Leave Day ${unlockDay + 1} se unlock hogi (${daysLeft} din baki). Asli bimaari ho to sick leave unpaid lekin excused milegi, fine nahi lagega.`
+    : '' };
+}
 export function leaveOnDay(actor: Actor, day: number) {
   return actor.workLeave?.day === day && actor.workLeave.kind !== 'break' ? actor.workLeave : undefined;
 }
@@ -36,6 +50,9 @@ export function requestWorkLeave(state: WorldState, actor: Actor, kind: LeaveKin
   const balance = ensureLeaveBalance(actor, state);
   const now = state.minutes;
   if (kind === 'break') {
+    // The player's own "Take a break" option is removed; only a trusted NPC
+    // persuaded by someone else can still be sent on a break.
+    if ((options.source || 'self') === 'self') return 'Take a break option hata diya gaya hai. Chhutti chahiye to sick/holiday leave lo.';
     if (onWorkBreak(actor, now)) return `${actor.name} is already on a break.`;
     actor.socialBreakUntil = now + 120;
     actor.workLeave = { kind, day: dayOf(state), requestedAt: now, paid: true, source: options.source || 'self', influencedBy: options.influencedBy, breakUntil: actor.socialBreakUntil };
@@ -46,13 +63,15 @@ export function requestWorkLeave(state: WorldState, actor: Actor, kind: LeaveKin
   const day = (currentShift?.day ?? dayOf(state)) + Math.max(0, Math.min(7, Math.floor(options.daysAhead || 0)));
   if (actor.workLeave?.day === day && actor.workLeave.kind !== 'break') return `${actor.name} already has ${actor.workLeave.kind} leave on Day ${day + 1}.`;
   const genuinelySick = actor.needs.health < 80 || actor.needs.energy < 35 || actor.hospitalUntil > now;
+  const probation = (options.source || 'self') === 'self' ? leaveProbation(actor, state, day) : { locked: false, reason: '' };
+  if (probation.locked && !(kind === 'sick' && genuinelySick)) return probation.reason;
   let paid = false;
-  if (kind === 'holiday' && balance.holiday > 0) { balance.holiday--; paid = true; }
-  if (kind === 'sick' && genuinelySick && balance.sick > 0) { balance.sick--; paid = true; }
+  if (!probation.locked && kind === 'holiday' && balance.holiday > 0) { balance.holiday--; paid = true; }
+  if (!probation.locked && kind === 'sick' && genuinelySick && balance.sick > 0) { balance.sick--; paid = true; }
   actor.workLeave = { kind, day, requestedAt: now, paid, source: options.source || 'self', influencedBy: options.influencedBy };
   if (day === dayOf(state)) actor.activity = kind === 'sick' ? 'Resting on sick leave' : 'On holiday';
   const label = kind === 'sick' ? 'sick leave' : 'a holiday';
-  return `${actor.name} has ${label} on Day ${day + 1} (${paid ? 'paid' : 'unpaid, but excused'}). No absence fine will apply. Sick balance ${balance.sick}, holiday balance ${balance.holiday}.`;
+  return `${actor.name} has ${label} on Day ${day + 1} (${paid ? 'paid' : 'unpaid, but excused'}). No absence fine will apply.${probation.locked ? ' Probation me paid leave locked hai, isliye ye unpaid hai.' : ''} Sick balance ${balance.sick}, holiday balance ${balance.holiday}.`;
 }
 
 export function parseInfluenceRequest(text: string): InfluenceKind | undefined {

@@ -1,0 +1,97 @@
+/* Wardrobe (fashion-store) · Pets (health rings) · Car (vehicle hero) */
+.game-ui #phone-wrap .wpc { display:flex; flex-direction:column; gap:12px; }
+.game-ui #phone-wrap .wpc-store-head h2 { margin:6px 0 10px; font-size:24px; letter-spacing:-.5px; }
+.game-ui #phone-wrap .wpc-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.game-ui #phone-wrap .wpc-chips span { padding:5px 10px; border-radius:999px; border:1px solid #ffffff2b; background:#ffffff14; font-size:10px; font-weight:600; }
+.game-ui #phone-wrap .wpc-note { font-size:11px; line-height:1.65; opacity:.82; margin:0; }
+.game-ui #phone-wrap .wpc-group { margin:4px 0 0; font-size:11px; letter-spacing:1.4px; text-transform:uppercase; opacity:.75; }
+
+/* Wardrobe preview stage */
+.game-ui #phone-wrap .wpc-preview { flex-direction:row; align-items:center; gap:14px; text-align:left; padding:16px; border-radius:20px;
+  background:radial-gradient(ellipse at 18% 0%, color-mix(in srgb, var(--garment) 55%, transparent), transparent 65%), linear-gradient(150deg,#3a2b4d,#211a30); }
+.game-ui #phone-wrap .wpc-preview-stage { position:relative; flex-shrink:0; width:104px; height:118px; display:grid; place-items:center; border-radius:16px; background:#ffffff12; border:1px solid #ffffff22; overflow:hidden; }
+.game-ui #phone-wrap .wpc-preview-stage .avatar { width:78px; height:96px; }
+.game-ui #phone-wrap .wpc-preview-garment { position:absolute; right:-8px; bottom:-10px; opacity:.92; }
+.game-ui #phone-wrap .wpc-preview-garment .clothing-art { width:58px; height:58px; }
+.game-ui #phone-wrap .wpc-preview-copy { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.game-ui #phone-wrap .wpc-preview-copy small { font-size:8px; letter-spacing:1.8px; opacity:.75; }
+.game-ui #phone-wrap .wpc-preview-copy strong { font-size:17px; }
+.game-ui #phone-wrap .wpc-preview-copy span { font-size:11px; line-height:1.55; opacity:.85; }
+.game-ui #phone-wrap .wpc-preview-copy .btn { align-self:flex-start; margin-top:4px; padding:7px 12px; font-size:10px; }
+
+/* Uniform banner */
+.game-ui #phone-wrap .wpc-uniform { display:flex; align-items:center; gap:12px; padding:13px 14px; border-radius:18px; border:1px solid #daa97866; background:linear-gradient(140deg,#daa97826,#ffffff0d); }
+.game-ui #phone-wrap .wpc-uniform.is-missing { border-color:#e0785666; background:linear-gradient(140deg,#e0785626,#ffffff0d); }
+.game-ui #phone-wrap .wpc-uniform-art { flex-shrink:0; width:56px; height:56px; display:grid; place-items:center; border-radius:14px; background:#00000030; }
+.game-ui #phone-wrap .wpc-uniform-art .clothing-art { width:52px; height:52px; }
+.game-ui #phone-wrap .wpc-uniform > div { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+.game-ui #phone-wrap .wpc-uniform small { font-size:8px; letter-spacing:1.6px; opacity:.75; }
+.game-ui #phone-wrap .wpc-uniform strong { font-size:13px; }
+.game-ui #phone-wrap .wpc-uniform span { font-size:10.5px; line-height:1.55; opacity:.85; }
+.game-ui #phone-wrap .wpc-uniform .btn { flex-shrink:0; padding:8px 12px; font-size:10.5px; }
+
+/* Outfit grid (store cards) */
+.game-ui #phone-wrap .wpc-outfit-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.game-ui #phone-wrap .wpc-outfit { overflow:hidden; border-radius:18px; border:1px solid #ffffff24; background:#ffffff0f; display:flex; flex-direction:column; }
+.game-ui #phone-wrap .wpc-outfit.is-wearing { border-color:#7fd8a4aa; box-shadow:0 0 0 1px #7fd8a455; }
+.game-ui #phone-wrap .wpc-outfit-art { position:relative; display:grid; place-items:center; min-height:104px;
+  background:radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--garment) 60%, transparent), transparent 72%), #1d1829; }
+.game-ui #phone-wrap .wpc-outfit-art .clothing-art { width:88px; height:88px; }
+.game-ui #phone-wrap .wpc-outfit-tag { position:absolute; top:8px; left:8px; padding:3px 8px; border-radius:999px; background:#00000066; font-size:8px; letter-spacing:.8px; text-transform:uppercase; }
+.game-ui #phone-wrap .wpc-wearing-badge { position:absolute; top:8px; right:8px; padding:3px 8px; border-radius:999px; background:#1e7a4c; color:#eafff2; font-size:8px; font-weight:700; letter-spacing:.6px; }
+.game-ui #phone-wrap .wpc-outfit-copy { padding:10px 11px 12px; display:flex; flex-direction:column; gap:4px; flex:1; }
+.game-ui #phone-wrap .wpc-outfit-copy strong { font-size:12px; line-height:1.35; }
+.game-ui #phone-wrap .wpc-outfit-copy small { font-size:9.5px; line-height:1.5; opacity:.78; flex:1; }
+.game-ui #phone-wrap .wpc-outfit-actions { display:flex; gap:6px; margin-top:7px; }
+.game-ui #phone-wrap .wpc-outfit-actions .btn { flex:1; padding:8px 4px; font-size:10.5px; }
+
+/* Health rings */
+.game-ui #phone-wrap .wpc-ring { position:relative; flex-shrink:0; width:72px; height:72px; display:block; }
+.game-ui #phone-wrap .wpc-ring svg { width:72px; height:72px; transform:rotate(-90deg); }
+.game-ui #phone-wrap .wpc-ring circle { fill:none; stroke-width:6; stroke-linecap:round; }
+.game-ui #phone-wrap .wpc-ring-track { stroke:#ffffff22; }
+.game-ui #phone-wrap .wpc-ring-good .wpc-ring-fill { stroke:#4ade80; }
+.game-ui #phone-wrap .wpc-ring-warn .wpc-ring-fill { stroke:#fbbf24; }
+.game-ui #phone-wrap .wpc-ring-bad .wpc-ring-fill { stroke:#f87171; }
+.game-ui #phone-wrap .wpc-ring-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0; font-size:17px; line-height:1.1; }
+.game-ui #phone-wrap .wpc-ring-center b { font-size:12px; }
+.game-ui #phone-wrap .wpc-ring-center small { font-size:8px; letter-spacing:1px; text-transform:uppercase; opacity:.75; }
+
+/* Pets */
+.game-ui #phone-wrap .wpc-pet { align-items:flex-start; gap:13px; padding:15px 14px; border:1px solid #ffffff20; border-radius:20px; background:#ffffff0e; }
+.game-ui #phone-wrap .wpc-pet-copy { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+.game-ui #phone-wrap .wpc-pet-copy p { margin:2px 0; }
+.game-ui #phone-wrap .wpc-pet-status { align-self:flex-start; padding:3px 9px; border-radius:999px; font-size:9.5px; font-weight:700; background:#ffffff18; }
+.game-ui #phone-wrap .wpc-status-good { color:#86efac; } .game-ui #phone-wrap .wpc-status-warn { color:#fcd34d; } .game-ui #phone-wrap .wpc-status-bad { color:#fca5a5; }
+.game-ui #phone-wrap .wpc-pet-hint { opacity:.7; }
+.game-ui #phone-wrap .wpc-pet-side { display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+.game-ui #phone-wrap .wpc-pet-actions { display:flex; flex-direction:column; gap:6px; }
+.game-ui #phone-wrap .wpc-pet-actions .btn, .game-ui #phone-wrap .wpc-pet-main { padding:8px 13px; font-size:11px; white-space:nowrap; }
+
+/* Car hero + meters */
+.game-ui #phone-wrap .wpc-car-hero { padding:18px 16px 16px; border-radius:24px; color:#f4f6f8;
+  background:radial-gradient(ellipse at 50% -10%, #5b7fa655, transparent 60%), linear-gradient(165deg,#232a33,#0d1117 70%); border:1px solid #ffffff26; }
+.game-ui #phone-wrap .wpc-car-hero-top { display:flex; justify-content:space-between; align-items:center; }
+.game-ui #phone-wrap .wpc-car-hero .eyebrow { color:#9fb4c7; }
+.game-ui #phone-wrap .wpc-car-hero-art { display:grid; place-items:center; padding:6px 0 2px; }
+.game-ui #phone-wrap .wpc-car-hero-art .showroom-vehicle-art { width:230px; height:141px; }
+.game-ui #phone-wrap .wpc-car-hero h2 { margin:2px 0 3px; font-size:23px; letter-spacing:-.4px; text-align:center; }
+.game-ui #phone-wrap .wpc-car-hero > p { margin:0; text-align:center; font-size:11px; color:#b9c6d4; }
+.game-ui #phone-wrap .wpc-car-rings { display:flex; justify-content:center; gap:26px; margin:15px 0 6px; }
+.game-ui #phone-wrap .wpc-car-rings .wpc-ring-center b { font-size:15px; }
+.game-ui #phone-wrap .wpc-repair-status { margin:8px 0 0; font-size:11px; line-height:1.55; }
+.game-ui #phone-wrap .wpc-car-hero .wpc-repair-status { text-align:center; color:#cfe0ef; }
+.game-ui #phone-wrap .wpc-vehicle-actions { display:flex; flex-wrap:wrap; gap:7px; margin-top:11px; }
+.game-ui #phone-wrap .wpc-car-hero .wpc-vehicle-actions { justify-content:center; }
+.game-ui #phone-wrap .wpc-vehicle-actions .btn { padding:9px 14px; font-size:11px; }
+.game-ui #phone-wrap .wpc-gps { font-size:15px; line-height:1; }
+.game-ui #phone-wrap .wpc-meters { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+.game-ui #phone-wrap .wpc-meter > div { display:flex; justify-content:space-between; align-items:baseline; font-size:9px; letter-spacing:1.2px; text-transform:uppercase; opacity:.9; }
+.game-ui #phone-wrap .wpc-meter strong { font-size:15px; letter-spacing:0; }
+.game-ui #phone-wrap .wpc-meter-track { display:block; height:6px; margin:6px 0 5px; border-radius:999px; background:#ffffff20; overflow:hidden; }
+.game-ui #phone-wrap .wpc-meter-track i { display:block; height:100%; border-radius:999px; background:#4ade80; }
+.game-ui #phone-wrap .wpc-meter-warn .wpc-meter-track i { background:#fbbf24; }
+.game-ui #phone-wrap .wpc-meter-bad .wpc-meter-track i { background:#f87171; }
+.game-ui #phone-wrap .wpc-meter small { font-size:9.5px; line-height:1.45; opacity:.78; }
+.game-ui #phone-wrap .wpc-vehicle { border-radius:20px; }
+@media (max-width:380px){ .game-ui #phone-wrap .wpc-outfit-grid{grid-template-columns:1fr;} .game-ui #phone-wrap .wpc-meters{grid-template-columns:1fr;} }

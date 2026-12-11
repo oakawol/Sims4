@@ -3,6 +3,7 @@ import type { GangMission, GangState } from './gang-types';
 import type { Intoxication, LeisureVisit } from './nightlife';
 import type { TaxiRide, TaxiStatEntry } from './taxis';
 import type { BankLoan } from './loans';
+import type { CourtCase } from './court';
 export type Point = { x: number; y: number };
 export type Gender = 'male' | 'female';
 export type Need = 'hunger' | 'water' | 'energy' | 'hygiene' | 'health' | 'social';
@@ -11,16 +12,16 @@ export type AgeGroup = 'kid' | 'teen' | 'adult' | 'elder';
 export type LifeStage = AgeGroup;
 export interface Obituary { id:string; name:string; age?:number; job?:string; home?:string; diedAt?:number; at?:number; cause:string; location?:string; killerId?:string; killerName?:string }
 export interface BusStop { id: string; name: string; x: number; y: number; buildingId?: string }
-export interface Prop extends Point { id: string; kind: string; name: string; w?: number; h?: number; rotation?: number; bedReservedFor?: string; /** Apartment flat this prop belongs to (e.g. 'flat101'); absent for common areas. */ flatId?: string }
+export interface Prop extends Point { id: string; kind: string; name: string; w?: number; h?: number; rotation?: number; bedReservedFor?: string; /** Sleepers this bed holds (King Family Double Bed 3, Kids Bunk 2, ordinary bed 1). */ bedCapacity?: number; bedVariant?: 'king' | 'bunk' | 'single' | 'dorm'; /** Apartment flat this prop belongs to (e.g. 'flat101'); absent for common areas. */ flatId?: string }
 export interface Building extends Point { id: string; name: string; kind: string; w: number; h: number; door: Point; /** Centre anchor (town tiles) for map/overview name labels. */ labelAnchor?: Point; interior: { width: number; height: number; spawn: Point; props: Prop[] } }
 /** A spot (town tiles) where a road's name can be drawn; angle in degrees. */
 export interface RoadLabelAnchor extends Point { angle: number }
-export interface Road { id?: string; name?: string; points: Point[]; width: number; labelAnchors?: RoadLabelAnchor[] }
+export interface Road { id?: string; name?: string; points: Point[]; width: number; labelAnchors?: RoadLabelAnchor[]; /** Divided expressway metadata (Phase 1: 4 lanes, 2+2, central median). */ lanes?: number; lanesPerDirection?: number; medianWidth?: number; divided?: boolean }
 /** Named district of the 240x180 masterplan, for map watermarks/labels.
     Bounds and label anchor are in town tiles; alpha is the suggested
     watermark opacity so renderers stay consistent. */
 export interface TownDistrict { id: string; name: string; x: number; y: number; w: number; h: number; label: Point; alpha: number }
-export interface BusStop extends Point { id: string; name: string; buildingId?: string }
+export interface BusStop extends Point { id: string; name: string; buildingId?: string; zone?: 'west' | 'center' | 'east' }
 export interface Town { width: number; height: number; buildings: Building[]; roads: Road[]; trees: Point[]; busStops: BusStop[]; districts?: TownDistrict[] }
 export interface ConversationTurn { at: number; from: 'player' | 'npc'; text: string }
 export interface Relationship {
@@ -68,13 +69,16 @@ export interface EmploymentState {
   /** Accepted Saturday overtime shift for one day, paid at 1.5x per task. */
   overtime?: { day:number; week:number; status:'accepted'|'declined'; payMultiplier:number; tasksDone:number };
   rewards?: EmploymentRewards;
+  /** Phase 2 tech-office assignment: chosen venue, shift and job title.
+   * Absent for legacy careers (CAREERS defaults apply). */
+  venueId?: string; shiftChoice?: [number, number]; jobTitle?: string;
 }
 export interface RentalState {
   homeId: string; landlordId: string; startedAt: number; lastReminderDay?: number;
   lastBill?: { at: number; amount: number; status: 'paid' | 'missed' };
 }
 export interface PlayerBill {
-  id: string; category: 'rent' | 'workplace_fine' | 'traffic_fine' | 'medical' | 'electricity'; title: string;
+  id: string; category: 'rent' | 'workplace_fine' | 'traffic_fine' | 'medical' | 'electricity' | 'education'; title: string;
   amount: number; paidAmount: number; outstanding: number; createdAt: number; dueAt?: number;
   status: 'paid' | 'unpaid' | 'recorded'; paidAt?: number; debtBacked: boolean;
   /** Electricity enforcement: one-time late fee once past dueAt. */
@@ -90,7 +94,7 @@ export interface JointTransaction { id:string; at:number; actorId:string; amount
 export interface JointAccount { id:string; memberIds:[string,string]; balance:number; active:boolean; createdAt:number; transactions:JointTransaction[] }
 export interface SocialCommandReceipt { actorId:string; requestId:string; text:string; ok?:boolean }
 export interface Actor extends Point {
-  age?:number; ageGroup?:AgeGroup; lifeStage?:LifeStage; retired?:boolean; retiredAt?:number; parents?:string[]; bornAt?:number; pfBalance?:number; lastPensionDay?:number; griefUntil?:number; education?: { kind:'school'|'college'|'teacher'|'driver'; seatIndex?:number; busStopId?:string; classRoom?:'a'|'b' }; householdId?:string; jointAccountId?:string; approachNights?:Record<string,number>;
+  age?:number; ageGroup?:AgeGroup; lifeStage?:LifeStage; retired?:boolean; retiredAt?:number; parents?:string[]; parentIds?:string[]; childrenIds?:string[]; generationNumber?:number; familySurname?:string; schoolEnrollment?:'none'|'school'|'college'|'graduated'; educationProgress?:number; grades?:number; lastEducationFeeWeek?:number; lastEducationProgressDay?:number; bornAt?:number; pfBalance?:number; lastPensionDay?:number; griefUntil?:number; education?: { kind:'school'|'college'|'teacher'|'driver'; seatIndex?:number; busStopId?:string; classRoom?:'a'|'b' }; householdId?:string; jointAccountId?:string; approachNights?:Record<string,number>;
 
   id: string; name: string; gender: Gender; zone: string; home: string; job: string; workplace: string;
   color: number; skin: number; hair: number; facing: string; activity: string; cash: number; bank: number;
@@ -107,6 +111,10 @@ export interface Actor extends Point {
   lastNightlifeVisitAt?: number;
   leisureReturnUntil?: number;
   taxiRideId?: string; ridingVehicleId?: string;
+  /** iBus journey (East vehicle-first travel); optional for old saves. */
+  ibusTrip?: { destinationId: string; fromStopId: string; toStopId: string; stage: 'to-stop' | 'waiting' | 'riding' | 'done'; bookedAt: number; fare: number; vehicleId?: string; resumeActivity?: string; resumePoint?: Point };
+  /** Gig Earn Mode (player taxi/food duty); optional for old saves. */
+  playerGigMode?: 'off'|'taxi'|'food'; activePlayerGigId?: string; gigEarningsToday?: number; gigEarningsDay?: number;
   /** Patient is in the medic's care, including stretcher and hospital handoff. */
   medicalIncidentId?: string; assignedIncident?: string;
   dui?: { offences: number; episode?: number; chargedEpisode?: number; chargedCaseId?: string; lastMovedAt?: number };
@@ -191,8 +199,16 @@ export interface Actor extends Point {
   civicReputation?: number;
   /** Saved police record: crimes remain on the actor even after wanted stars are cleared. */
   crimeMemory?: CrimeMemory[];
+  /** Adalat: pending hearing, bail status and conviction record (optional, old saves default clean). */
+  activeCourtCase?: CourtCase | null; criminalConvictions?: number; onBail?: boolean;
+  felonyDisqualified?: boolean; lastConvictionAt?: number; crimeFreeSince?: number;
   /** Festival participation / gulal tint (see shared/town-life.ts). */
   festival?: { day:number; kind:string; until:number; tint?:number };
+  /** Monsoon: minutes spent soaked outdoors; fever from sustained rain. */
+  hasFever?: boolean; hasUmbrella?: boolean;
+  /** Monsoon soak accumulator + sardi-bukhar from rain exposure. */
+  rainExposure?: { wetMinutes:number };
+  rainSickness?: { kind:'sardi-bukhar'; since:number; until:number };
 }
 export interface VehicleParking extends Point { road: Point; facing: string; buildingId?: string; ownerId?: string; parkedAt?: number; temporary?: boolean; /** Actor who deliberately parked here; a manual spot is never migrated/retrieved away. */ parkedBy?: string; manual?: boolean }
 export interface Vehicle extends Point { id: string; kind: string; name: string; color: number; facing: string; driver?: string; occupants?: string[]; /** Flashing lights + siren while actively pursuing a wanted suspect. */ pursuit?: boolean; zone: string; fuel: number; health: number; /** Derived from health: >65 pristine, 25-65 dented, <25 wrecked. */ damageState?: 'pristine'|'dented'|'wrecked'; dentSide?: 'front'|'rear'|'side'; /** Game-minute of last collision/vandalism hit, drives client shake/sparks. */ lastImpactAt?: number; parking?: VehicleParking; parkingTarget?: VehicleParking; ownerId?: string; companyId?: string; assignedTo?: string; modelId?: string; purchasedAt?: number; power?: number; topSpeed?: number; /** Owner-granted borrowing permission (family needs none). */ permission?: { actorId: string; grantedBy: string; until: number }; /** Active vehicle-theft case id while stolen/unrecovered. */ theftCaseId?: string }
@@ -236,20 +252,26 @@ export interface News { id: string; title: string; body: string; at: number; sus
 export interface CrimeMemory { id: string; kind: string; at: number; identified: boolean; witnessIds: string[]; wantedPoints?: number; resolvedAt?: number; /** Civilian witness report reaches police at this minute. */ reportAt?: number }
 export interface Incident extends Point { id: string; kind: 'injury' | 'fire' | 'crime'; zone: string; status: string; actorId?: string; suspectId?: string; identified: boolean; responderId?: string; vehicleId?: string; crimeKind?: string; crimeMemoryId?: string; treatmentPrepaid?: boolean; hospitalTransport?: boolean; progress: number; at: number;
   /** Rangdari shake-down fields (crimeKind 'rangdari'); live ones use status 'rangdari-live'. */
-  rangdariTargetId?: string; rangdariGang?: string; rangdariAmount?: number; rangdariExpiresAt?: number; rangdariOutcome?: string; rescueDeadlineAt?: number; savedNewsAt?: number }
+  rangdariTargetId?: string; rangdariGang?: string; rangdariAmount?: number; rangdariExpiresAt?: number; rangdariOutcome?: string; rescueDeadlineAt?: number; savedNewsAt?: number;
+  /** Emergency-stage watchdog: when the current status began, and the
+   *  crew member last released for being stuck in one stage. */
+  statusSince?: number; statusTracked?: string; watchdogResponderId?: string; watchdogAt?: number }
 export interface FoodOrder {
   id: string; customerId: string; playerId: string; item: string; quantity: number; total: number;
   /** Optional multi-item cart; item/quantity remain for older saves and NPC orders. */
   items?: FoodOrderLine[];
   waterQuantity?: number;
   deliveryFee?: number; deliveryDistance?: number;
+  /** Payment split for refund-to-source (cash first, then bank/UPI). */
+  paidCash?: number; paidBank?: number;
   status: 'queued' | 'preparing' | 'delivering' | 'delivered' | 'cancelled';
   createdAt: number; updatedAt: number; expiresAt: number; courierId?: string; eta?: number;
   destinationZone?: string; destination?: Point; routedAt?: number; mealSlot?: number;
-  tip?:number; rating?:number; ratedAt?:number; pingedAt?:number;
+  kitchenId?: string;
+  tip?:number; /** Total tip paid for this order (checkout + instant); hides duplicate tip UI. */ tipAmount?:number; rating?:number; ratedAt?:number; pingedAt?:number;
   address?: { kind:'home'|'work'; zone:string; point:Point; availableUntil:number;
     /** Ordered from another building; customer is travelling to the address. */ orderedAway?:boolean };
-  refundedAt?:number;
+  refundedAt?:number; gigCollectedAt?:number;
 }
 export interface FoodOrderLine { item: string; quantity: number }
 /** Compact live rider telemetry for the ordering player's snapshot. */
@@ -257,7 +279,18 @@ export interface ActiveOrderTracking {
   orderId:string; stage:'queued'|'preparing'|'out_for_delivery'|'arriving'|'delivered';
   status:FoodOrder['status']; riderId?:string; riderName?:string; riderX:number; riderY:number; riderZone:string;
   restaurantId:string; restaurantName:string; restaurantX:number; restaurantY:number;
-  playerX:number; playerY:number; stepsRemaining:number; etaMinutes:number; headline:string;
+  playerX:number; playerY:number; stepsRemaining:number; etaMinutes:number; headline:string; tipAmount?:number;
+}
+/** Compact live taxi telemetry for the passenger's snapshot (see
+ *  getActiveTaxiTracking in shared/taxis.ts). Coordinates are town
+ *  tiles; driver/vehicle fields appear once a driver is assigned. */
+export interface ActiveTaxiTracking {
+  rideId: string; stage: string; tier: string; otp?: string; fare: number;
+  destinationId: string; etaMinutes?: number;
+  driverId?: string; driverName?: string; driverX?: number; driverY?: number; driverZone?: string;
+  vehicleId?: string; vehicleName?: string; vehicleX?: number; vehicleY?: number;
+  pickupX: number; pickupY: number; dropoffX: number; dropoffY: number;
+  driversOnDuty: number; headline: string;
 }
 /** Public, anonymous counts of NPC orders; player deliveries stay private. */
 export interface RestaurantDeliverySummary {
@@ -401,20 +434,30 @@ export interface JobOpening {
   filledBy?:string; status?:'open'|'filled'|'closed'; reason?:'retirement'|'death'|'vacancy';
   previousHolderId?:string; salary?:number; extensions?:number;
 }
+export interface GigOffer { id:string; kind:'taxi'|'food'; playerId:string; passengerId?:string; orderId?:string;
+  destinationId?:string; fare?:number; tier?:'bike'|'auto'|'mini'|'premier'; otp?:string;
+  pickup?:Point; drop?:Point; createdAt:number; expiresAt:number; status:'pending'|'accepted'|'skipped'|'expired' }
 export interface WorldState {
+  gigOffers?: GigOffer[];
   /** Town masterplan version; 2 = 240x180 spaced districts. */
   layoutVersion?: number;
   jobOpenings?: JobOpening[];
   roomId: string; name: string; hostId: string; minutes: number; speed: number; revision: number;
-  players: Record<string, Actor>; npcs: Record<string, Actor>; vehicles: Vehicle[]; communityAid?: any; election?: import('./elections').ElectionState; businessRevenue?: any; townLife?: any; animals: Animal[];
+  players: Record<string, Actor>; npcs: Record<string, Actor>; vehicles: Vehicle[]; communityAid?: any; election?: import('./elections').ElectionState; businessRevenue?: any; businessRevenueSettledDay?: number; townLife?: any; animals: Animal[];
   /** City pension treasury: 2% PF from all salaried wages; pays elder pensions. */
   pensionFund?: number; lastBijliCollectionDay?: number;
   vehicleEconomyVersion?: number; lastVehicleEconomyDay?: number;
   populationVersion?: number; npcRosterVersion?: number; gangRosterVersion?:number;
+  /** Phase 3 450-NPC seeding version; absent on pre-Phase-3 saves. */
+  town450Version?: number; town450Day?: number;
+  /** iBus east-corridor service state (compact; buses are vehicles). */
+  ibus?: { revenue: number; passengersCarried: number; lastDepartureAt?: number };
   lifeExpansionVersion?:number; emergencyCalls?:EmergencyCall[]; policeTeams?:PoliceTeam[];
   clashCooldowns?:Record<string,number>; lastRivalCheckAt?:number;
   invitations?:SocialInvitation[]; weddings?:WeddingEvent[]; /** Mirror of the latest unfinished wedding (compact, snapshot-capped). */ activeWedding?:WeddingEvent; dates?:DateActivity[]; socialPlans?:SocialPlan[]; households?:Record<string,Household>; jointAccounts?:Record<string,JointAccount>; socialCommandReceipts?:SocialCommandReceipt[]; socialSequence?:number;
   taxiRides?: TaxiRide[]; taxiStats?: TaxiStatEntry[];
+  /** Snapshot-only live telemetry for the viewing passenger's active ride. */
+  taxiTracking?: ActiveTaxiTracking;
   /** Patel Motors repair queue (player + NPC vehicles). */
   patelRepairs?: PatelRepairJob[];
   accidents?: AccidentScene[];
@@ -440,7 +483,7 @@ export interface WorldState {
   obituaries?: Obituary[]; lifecycle?: { lastDay:number; sequence:number };
   appointments: Appointment[]; messages: Message[]; news: News[]; incidents: Incident[];
   furniture: Record<string, Prop[]>; stock: Record<string, Record<string, number>>;
-  ledger: { at: number; actor: string; amount: number; reason: string; incomeKind?:'work'|'freelance'|'tip'|'commission'|'mission' }[];
+  ledger: { at: number; actor: string; amount: number; reason: string; incomeKind?:'work'|'freelance'|'tip'|'commission'|'mission'|'gig' }[];
   eventsEnabled: boolean; lastEventDay: number; pvp: boolean;
 }
 export type Command = { type: string; [key: string]: unknown };

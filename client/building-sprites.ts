@@ -101,6 +101,16 @@ Object.assign(PRESETS, {
   petrol: seed('petrol', 1, 0xf8f4e8, 0xe7dfc9, 0xb91c1c, 0x0f766e, 0xffffff, 'INDORE PETROL PUMP', 0xffd98a),
   utility: seed('electric', 2, 0xe4dcc0, 0xc6bc9c, 0x8a7a3a, 0xeab308, 0xfdfae8, 'NAGAR ELECTRIC WORKS', 0xfff0a0),
   cleaner: seed('recycle', 2, 0xd4e4dc, 0xaec6ba, 0x4e7d6e, 0x0891b2, 0xf2faf6, 'SWACHH NAGAR DEPOT', 0xb8ecdc),
+  indoregram_hq: seed('tower', 4, 0xa8c8e0, 0x7aa4c4, 0x2e4a66, 0x38bdf8, 0xeaf6fc, 'INDOREGRAM HQ', 0xa8e2ff),
+  dilse_labs: seed('tower', 4, 0xb8d4c8, 0x8ab4a4, 0x2e5a4a, 0x34d399, 0xeafcf4, 'DILSE LABS', 0xa8f0d4),
+  indore_maps_hq: seed('tower', 4, 0xd4c4e8, 0xb09cd0, 0x4a3670, 0xa78bfa, 0xf4eefc, 'INDORE MAPS OFFICE', 0xd4c4ff),
+  east_taxi_bay: seed('depot', 1, 0xf0e0b0, 0xd8c488, 0x8a6d2a, 0xf59e0b, 0xfff8e0, 'EAST TECH TAXI BAY', 0xffe2a0),
+  supermart: seed('kirana', 2, 0xd8ecc8, 0xb8d4a4, 0x3e7d3e, 0x16a34a, 0xf4fce8, 'INDORE SUPERMART', 0xc8f0b0),
+  pharmacy2: seed('pharmacy', 2, 0xe4f0e8, 0xc0d8cc, 0x2a7d64, 0x059669, 0xffffff, 'AROGYA PHARMACY', 0xa8ecc8),
+  dominos: seed('kirana', 1, 0xe8d8c8, 0xd0b8a0, 0x8a5a3a, 0x2563eb, 0xfff4e8, "DOMINO'S PIZZA", 0xbcd4ff),
+  wendys: seed('kirana', 1, 0xe8d0d0, 0xd0a8a8, 0x8a3a3a, 0xdc2626, 0xfff0f0, "WENDY'S", 0xffc4c4),
+  kamal_apartments: seed('apartment', 4, 0xf0dcc0, 0xd8bc94, 0x9c6b3a, 0xd97706, 0xfff6e8, 'KAMAL APARTMENTS', 0xffe0b0),
+  saraswati_apartments: seed('apartment', 4, 0xdce8f0, 0xb4c8d8, 0x4a6d8a, 0x0284c7, 0xf0f8fc, 'SARASWATI APARTMENTS', 0xbce0f8),
   road_depot: seed('depot', 2, 0xdccbb4, 0xbea888, 0x7a5a3a, 0xd97706, 0xfdf6e8, 'NAGAR ROAD DEPOT', 0xffd9a0),
 } as Record<string, PresetSeed>);
 

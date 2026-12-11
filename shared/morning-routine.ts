@@ -23,9 +23,9 @@ export interface MorningStep {
 }
 
 export const MORNING_STEPS: MorningStep[] = [
-  { id: 'toilet', prop: 'toilet', activity: 'Using the toilet', minutes: 5, bathroom: true },
-  { id: 'brush', prop: 'sink', activity: 'Brushing teeth', minutes: 4, bathroom: true },
-  { id: 'bath', prop: 'shower', activity: 'Taking a bath', minutes: 12, bathroom: true },
+  { id: 'toilet', prop: 'toilet', activity: 'Using the toilet', minutes: 3, bathroom: true },
+  { id: 'brush', prop: 'sink', activity: 'Brushing teeth', minutes: 2, bathroom: true },
+  { id: 'bath', prop: 'shower', activity: 'Taking a bath', minutes: 6, bathroom: true },
   { id: 'dress', prop: 'wardrobe', activity: 'Getting dressed', minutes: 5, bathroom: false },
   { id: 'chai', prop: 'stove', activity: 'Morning chai and breakfast', minutes: 8, bathroom: false },
 ];

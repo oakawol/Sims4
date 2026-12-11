@@ -90,7 +90,8 @@ describe('contacts dialer render', () => {
     expect(html).toContain('data-action="emergency-call" data-service="ambulance"');
     expect(html).toContain('🚑 108 · Ambulance');
     expect(html).toContain('data-action="dialer-fire"');
-    expect(html).toContain('data-action="app" data-app="nightlife"');
+    expect(html).toContain('data-action="waypoint" data-id="nightclub"');
+    expect(html).not.toContain('data-app="nightlife"');
     expect(html).toContain('Favourites');
     expect(html).toContain('data-actor-portrait="npc1"');
     expect(html).toContain('Around the mohalla');

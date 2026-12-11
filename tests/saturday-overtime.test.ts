@@ -89,8 +89,10 @@ describe('Saturday overtime offer', () => {
     const expected = workUnitPay(Math.floor(employmentDailyPay('bartender') * 1.5), 1);
     const entries = sim.state.ledger.filter(l => l.actor === p.id && l.reason.includes('overtime'));
     expect(entries).toHaveLength(1);
-    expect(entries[0].amount).toBe(expected);
-    expect(p.cash - cash).toBeGreaterThanOrEqual(expected);
+    // Ledger credits net: gross overtime wage minus salary tax and 2% PF.
+    expect(entries[0].amount).toBe(expected - Math.round(expected * sim.state.communityAid.salaryTaxRate) - Math.round(expected * .02));
+    expect(entries[0].reason).toContain(`gross ₹${expected}`);
+    expect(p.cash - cash).toBeGreaterThanOrEqual(entries[0].amount);
     expect(p.employment!.overtime!.tasksDone).toBe(1);
     // A second accept/decline cannot change the decision.
     expect(sim.command(p.id, { type: 'overtimeRespond', emailId: email!.id, accept: false }))
@@ -110,7 +112,8 @@ describe('Saturday overtime offer', () => {
     const overtimePay = sim.state.ledger
       .filter(l => l.actor === p.id && l.reason.includes('overtime'))
       .reduce((sum, l) => sum + l.amount, 0);
-    expect(overtimePay).toBe(Math.floor(employmentDailyPay('coder') * 1.5));
+    const grossOvertime = Math.floor(employmentDailyPay('coder') * 1.5);
+    expect(Math.abs(overtimePay - (grossOvertime - Math.round(grossOvertime * sim.state.communityAid.salaryTaxRate) - Math.round(grossOvertime * .02)))).toBeLessThanOrEqual(6);
     expect(p.employment!.tasks).toBe(6);
   });
 

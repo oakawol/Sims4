@@ -26,3 +26,42 @@ describe('capped police dispatch',()=>{
     for(const o of Object.values(sim.state.npcs))if(/police/i.test(o.job))expect(o.inventory.pistol).toBeGreaterThanOrEqual(1);
   });
 });
+import {hasActiveEmergencyLock,reliefHandover} from '../shared/police-dispatch';
+describe('emergency duty lock',()=>{
+  it('locked officer does not go home at bedtime; released officer sleeps',()=>{
+    const sim=new Simulation();sim.state.minutes=23*60+30;
+    const officer=Object.values(sim.state.npcs).find(n=>n.job==='Police officer')!;
+    Object.assign(officer,{zone:'town',x:100,y:74,assignedIncident:'clash1',activity:'Police responding to gang clash - sirens on'});
+    officer.needs.energy=5;
+    expect(hasActiveEmergencyLock(officer,sim.state)).toBe(true);
+    sim.fastForward(10);
+    expect(officer.activity).not.toBe('Sleeping');
+    expect(officer.assignedIncident).toBe('clash1');
+    delete officer.assignedIncident;officer.activity='Off duty';
+    expect(hasActiveEmergencyLock(officer,sim.state)).toBe(false);
+    for(let i=0;i<30&&officer.activity!=='Sleeping';i++)sim.fastForward(10);
+    expect(officer.activity).not.toContain('responding to gang clash');expect(officer.assignedIncident).toBeUndefined();
+  });
+  it('relief handover transfers incident to fresh on-duty officer',()=>{
+    const sim=new Simulation();
+    const officers=Object.values(sim.state.npcs).filter(n=>n.job==='Police officer').slice(0,2);
+    const [tired,fresh]=officers;
+    Object.assign(tired,{zone:'town',x:100,y:74,assignedIncident:'clash9',activity:'Police responding to gang clash - sirens on'});
+    tired.needs.energy=8;
+    Object.assign(fresh,{zone:'town',x:104,y:74});fresh.needs.energy=90;delete fresh.assignedIncident;
+    const relief=reliefHandover(sim.state,tired,{onDuty:o=>o.id===fresh.id});
+    expect(relief?.id).toBe(fresh.id);
+    expect(fresh.assignedIncident).toBe('clash9');
+    expect(tired.assignedIncident).toBeUndefined();
+    expect(hasActiveEmergencyLock(tired,sim.state)).toBe(false);
+  });
+  it('paramedic and firefighter locked on active incident',()=>{
+    const sim=new Simulation();
+    const medic=Object.values(sim.state.npcs).find(n=>n.job==='Paramedic')!;
+    medic.medicalIncidentId='med1';
+    expect(hasActiveEmergencyLock(medic,sim.state)).toBe(true);
+    const fire=Object.values(sim.state.npcs).find(n=>n.job==='Firefighter')!;
+    sim.state.incidents.push({id:'fire1',kind:'fire',zone:'town',x:10,y:10,status:'burning',identified:true,responderId:fire.id,progress:0,at:sim.state.minutes} as any);
+    expect(hasActiveEmergencyLock(fire,sim.state)).toBe(true);
+  });
+});

@@ -29,12 +29,12 @@ describe('Stardew-style character sprites', () => {
     expect(characterDescriptor(actor({ ageGroup: 'teen' })).height).toBe(28);
     expect(characterDescriptor(actor({ ageGroup: 'adult' })).height).toBe(32);
   });
-  it('paints a full sheet and appearance key carries spriteVersion 2', () => {
+  it('paints a full sheet and appearance key carries spriteVersion 3', () => {
     let rects = 0;
     const ctx = { fillStyle: '', fillRect: () => { rects++; } } as unknown as CanvasRenderingContext2D;
     paintCharacterSheet(ctx, actor({ job: 'Mandir Pujari', name: 'Pandit Ramesh Shastri' }), 'run');
     expect(rects).toBeGreaterThan(500);
-    expect(characterAppearanceKey(actor({}))).toMatch(/^v2-/);
+    expect(characterAppearanceKey(actor({}))).toMatch(/^v3-/);
   });
   it('distinct roles get distinct palettes/portraits', () => {
     const a = characterDescriptor(actor({ job: 'Police officer' }));
@@ -58,11 +58,11 @@ describe('compact nameplates', () => {
 });
 
 describe('legacy save sprite refresh', () => {
-  it('stamps spriteVersion=2 on every NPC and player', () => {
-    const state = { npcs: { a: actor({ id: 'a' }), b: actor({ id: 'b', spriteVersion: 2 }) },
+  it('stamps spriteVersion=3 on every NPC and player', () => {
+    const state = { npcs: { a: actor({ id: 'a' }), b: actor({ id: 'b', spriteVersion: 3 }) },
       players: { p: actor({ id: 'p', spriteVersion: 1 }) } } as unknown as WorldState;
     expect(refreshAllNpcSprites(state)).toBe(2);
-    expect(state.npcs.a.spriteVersion).toBe(2); expect(state.players.p.spriteVersion).toBe(2);
+    expect(state.npcs.a.spriteVersion).toBe(3); expect(state.players.p.spriteVersion).toBe(3);
     expect(refreshAllNpcSprites(state)).toBe(0);
   });
 });

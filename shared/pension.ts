@@ -1,5 +1,5 @@
 import type { Actor, WorldState } from './types';
-import { createCommunityAid } from './community-aid';
+import { createCommunityAid, recordAidIncome, recordAidSpend } from './community-aid';
 
 /** Provident Fund: 2% of every salaried wage, before net pay is credited. */
 export const PF_RATE = 0.02;
@@ -67,7 +67,7 @@ export function payElderPensions(state: WorldState, day: number): number {
     state.pensionFund = state.pensionFund! - fromFund;
     if (shortfall > 0) {
       const aid = ensureAidFunds(state, day, shortfall);
-      aid.balance -= shortfall;
+      aid.balance -= shortfall; recordAidSpend(aid, day, shortfall);
       aidLedger(state, day, 'community-aid', actor.id, shortfall,
         'Elder Pension Disbursement (Community Aid Fallback)');
     }
@@ -87,7 +87,7 @@ export function creditBijliRevenue(state: WorldState, payerId: string, amount: n
   if (!(amount > 0)) return 0;
   const day = Math.floor(state.minutes / 1440);
   const aid = state.communityAid ??= createCommunityAid();
-  aid.balance = (aid.balance ?? 0) + amount;
+  aid.balance = (aid.balance ?? 0) + amount; recordAidIncome(aid, day, amount);
   aidLedger(state, day, payerId, 'community-aid', amount, 'Bijli Vibhag electricity bill revenue');
   return amount;
 }

@@ -63,7 +63,7 @@ describe('240x180 masterplan + Mayor House relocation', () => {
   it('keeps Mohalla Park as open green space', () => {
     expect(STREET_PROPS.some(p => p.id === 'mohalla-park-sign')).toBe(true);
     expect(STREET_PROPS.filter(p => p.id.startsWith('mohalla-park-bench'))).toHaveLength(2);
-    expect(isOpen('town', 55, 17)).toBe(true);
+    expect(isOpen('town', 62, 44)).toBe(true); // relocated Mohalla pocket park
   });
 
   it('migrates mayor, guards and idle SUVs from the old plot in an old save', () => {

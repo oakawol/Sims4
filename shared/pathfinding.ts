@@ -11,9 +11,15 @@ const doorPaths=TOWN.buildings.flatMap(b=>{const path=entrancePath(b)||[b.door,c
 // only NPC route selection prefers the irregular roads, sidewalks and entrances.
 const townWalkCosts=new Float32Array(GRID_STRIDE*TOWN.height).fill(2.8);
 const townDriveCells=new Uint8Array(GRID_STRIDE*TOWN.height);
+// Divided expressway median (y=76): not a drive cell except at the
+// vertical-road junctions where traffic crosses / turns.
+const EXPRESSWAY_Y = 76;
+const JUNCTION_X = [34, 68, 102, 136, 170, 206];
+export const onExpresswayMedian = (p:Point) => Math.abs(p.y - EXPRESSWAY_Y) < .55
+  && !JUNCTION_X.some(x => Math.abs(p.x - x) <= 3);
 for(let y=1;y<TOWN.height;y++)for(let x=1;x<TOWN.width;x++){
   const p={x,y};let cost=2.8;
-  for(const r of TOWN.roads)for(let i=1;i<r.points.length;i++){const d=segmentDistance(p,r.points[i-1],r.points[i]);if(d<=r.width/2-.7)townDriveCells[key(x,y)]=1;if(d<=r.width/2)cost=Math.min(cost,1.12);else if(d<=r.width/2+1.3)cost=1;}
+  for(const r of TOWN.roads)for(let i=1;i<r.points.length;i++){const d=segmentDistance(p,r.points[i-1],r.points[i]);if(d<=r.width/2-.7&&!onExpresswayMedian(p))townDriveCells[key(x,y)]=1;if(d<=r.width/2)cost=Math.min(cost,1.12);else if(d<=r.width/2+1.3)cost=1;}
   if(cost>1.05&&doorPaths.some(v=>segmentDistance(p,v.a,v.b)<1))cost=1.05;
   townWalkCosts[key(x,y)]=cost;
 }
@@ -28,7 +34,7 @@ const ROAD_SEGMENTS=TOWN.roads.flatMap(r=>r.points.slice(1).map((b,i)=>{
 }));
 /** A vehicle keeps its body inside the carriageway, including between grid nodes. */
 export function isRoadPoint(p:Point):boolean {
-  return isOpen('town',p.x,p.y)&&ROAD_SEGMENTS.some(seg=>
+  return !onExpresswayMedian(p)&&isOpen('town',p.x,p.y)&&ROAD_SEGMENTS.some(seg=>
     p.x>=seg.minX&&p.x<=seg.maxX&&p.y>=seg.minY&&p.y<=seg.maxY
     &&segmentDistance(p,seg.a,seg.b)<=seg.radius+1e-6);
 }
@@ -99,7 +105,7 @@ const townRoutes=new Map<string,Point[]>();
  *  Callers that omit props (for example the free player movement plane) keep the
  *  existing grass collision contract. */
 const solidTownProp=(prop:Prop)=>!['chair','plant','cell','loot','secretGate','gangStairs','dancefloor'].includes(prop.kind);
-const solidInteriorProp=(prop:Prop)=>!['door','chair','plant','cell','loot','secretGate','gangStairs','dancefloor','blanket'].includes(prop.kind);
+const solidInteriorProp=(prop:Prop)=>!['door','chair','plant','cell','loot','secretGate','gangStairs','stairs','dancefloor','blanket'].includes(prop.kind);
 // Spatial hash of solid props so collision checks in large interiors
 // (apartment blocks now hold hundreds of flat props) stay O(1) instead
 // of scanning every prop for every A* cell. The index is cached per
@@ -236,9 +242,11 @@ function standAtWith(open:(x:number,y:number)=>boolean,zone:string,target:Point,
   };
   const offsets:{x:number,y:number}[]=[];
   for(let r=1;r<5;r++)for(const o of [{x:0,y:-r},{x:r,y:0},{x:-r,y:0},{x:0,y:r},{x:r,y:-r},{x:-r,y:-r},{x:r,y:r},{x:-r,y:r}])offsets.push(o);
+  const spawn=building(zone)?.interior.spawn;
+  const reachable=(point:Point)=>!spawn||findPath(zone,spawn,point,props).length>0;
   for(const o of offsets){
     const point={x:target.x+o.x,y:target.y+o.y};
-    if(open(point.x,point.y)&&anchored(point))return point;
+    if(open(point.x,point.y)&&anchored(point)&&reachable(point))return point;
   }
   for(const o of offsets){
     const point={x:target.x+o.x,y:target.y+o.y};

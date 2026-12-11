@@ -4,6 +4,7 @@ import { Simulation } from '../shared/sim.js';
 import { npcDeliverySummary } from '../shared/delivery-status.js';
 import type { WorldSnapshot, WorldState } from '../shared/types.js';
 import { createSnapshot } from '../server/snapshot.js';
+import { expandFurniturePropDelta } from '../shared/furniture-delta.js';
 
 const TICK_SECONDS = .1;
 const TICK_SAMPLES = 600;
@@ -126,15 +127,45 @@ function snapshots(source: WorldState, peers: number) {
     return playerIds.map(playerId => JSON.stringify(createSnapshot(state, playerId, ai, summary)));
   };
   const expected = previous(), current = projected();
+  // Semantic equivalence: the projection intentionally omits authored
+  // furniture defaults, other residents' follower lists and far-away
+  // shop stock, so byte equality with the legacy clone no longer
+  // applies. Verify everything the client actually renders matches the
+  // authoritative state (and the legacy packet) instead.
   const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([a],[b]) => a.localeCompare(b)).map(([key,item]) => [key,canonical(item)])) : value;
-  if (current.some((packet, index) => JSON.stringify(canonical(JSON.parse(packet))) !== JSON.stringify(canonical(JSON.parse(expected[index]))))) throw new BenchmarkError('Snapshot JSON equivalence failed. Do not use timings to accept a behavior change.');
+  const fail = (reason: string) => { throw new BenchmarkError(`Snapshot equivalence failed: ${reason}. Do not use timings to accept a behavior change.`); };
+  current.forEach((packet, index) => {
+    const view = JSON.parse(packet).state, legacy = JSON.parse(expected[index]).state, playerId = playerIds[index];
+    if (view.minutes !== state.minutes) fail('minutes');
+    if (Object.keys(view.npcs).length !== Object.keys(state.npcs).length) fail('npc count');
+    for (const [id, npc] of Object.entries<any>(view.npcs)) {
+      const truth = state.npcs[id];
+      if (!truth || npc.zone !== truth.zone || npc.activity !== truth.activity
+        || Math.abs(npc.x - truth.x) > .01 || Math.abs(npc.y - truth.y) > .01) fail(`npc ${id} pose/activity`);
+      if (Object.keys(npc.relationships || {}).some(other => other !== playerId)) fail(`npc ${id} relationship leak`);
+      if (npc.cash || npc.bank) fail(`npc ${id} finance leak`);
+    }
+    const expanded = expandFurniturePropDelta(view.furniture);
+    if (JSON.stringify(canonical(expanded)) !== JSON.stringify(canonical(state.furniture))) fail('furniture delta does not expand to authoritative furniture');
+    for (const [id, profile] of Object.entries<any>(view.indoreGram?.profiles || {})) {
+      const truth = state.indoreGram?.profiles?.[id];
+      if (truth && (profile.followerCount !== (truth.followers || []).length
+        || profile.followingCount !== (truth.following || []).length)) fail(`gram counts ${id}`);
+    }
+    for (const [zone, stock] of Object.entries<any>(view.stock || {})) {
+      if ('cash' in stock) fail(`stock cash leak ${zone}`);
+      for (const [item, qty] of Object.entries(stock)) if (state.stock[zone]?.[item] !== qty) fail(`stock ${zone}/${item}`);
+    }
+    if ((view.messages || []).some((m: any) => m.from !== playerId && m.to !== playerId && m.to !== '*')) fail('message leak');
+    if (legacy.minutes !== view.minutes) fail('legacy minutes mismatch');
+  });
   const rows = [];
   for (const [algorithm, run] of [['legacy', previous], ['projection', projected]] as const) {
     for (let i = 0; i < SNAPSHOT_WARMUP; i++) run();
     rows.push({ algorithm, ...measure(run, SNAPSHOT_SAMPLES) });
   }
   const bytes = current.reduce((total, packet) => total + Buffer.byteLength(packet), 0);
-  console.log(`Snapshot JSON equivalent: yes; ${peers} peer(s); raw bytes/broadcast: ${bytes}; raw bytes/second at 5 Hz: ${bytes * 5}`);
+  console.log(`Snapshot semantically equivalent: yes; ${peers} peer(s); raw bytes/broadcast: ${bytes}; raw bytes/second at 5 Hz: ${bytes * 5}`);
   console.table(rows);
 }
 

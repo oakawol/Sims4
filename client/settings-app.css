@@ -1,0 +1,288 @@
+/* Settings phone app — iOS 18 Settings: black canvas, grouped inset lists,
+   hairline separators, coloured icon tiles, green toggle switches.
+   Scoped to the Settings app only; imported by client/ui.ts. */
+
+.game-ui #phone-wrap .phone-content.app-settings {
+  background: #000;
+  padding: 6px 16px 30px;
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.game-ui #phone-wrap .ios-settings {
+  --ios-group: #1c1c1e;
+  --ios-group-2: #2c2c2e;
+  --ios-separator: rgba(84, 84, 88, .55);
+  --ios-secondary: #8e8e93;
+  --ios-tertiary: #636366;
+  --ios-blue: #0a84ff;
+  --ios-green: #30d158;
+  --ios-red: #ff453a;
+  box-sizing: border-box;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.game-ui #phone-wrap .ios-settings *,
+.game-ui #phone-wrap .ios-settings *::before,
+.game-ui #phone-wrap .ios-settings *::after { box-sizing: border-box; }
+
+/* Large title */
+.game-ui #phone-wrap .ios-settings-head { padding: 10px 4px 14px; }
+.game-ui #phone-wrap .ios-settings-head .eyebrow {
+  font: 600 11px/1.4 inherit; letter-spacing: 1.6px; color: var(--ios-secondary);
+}
+.game-ui #phone-wrap .ios-settings-head h2 {
+  margin: 2px 0 4px; color: #fff; font: 700 34px/1.12 inherit; letter-spacing: -.4px;
+}
+.game-ui #phone-wrap .ios-settings-head p { margin: 0; color: var(--ios-secondary); font-size: 13.5px; }
+
+/* Profile / device header card */
+.game-ui #phone-wrap .ios-profile-card {
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px 16px; border-radius: 12px; background: var(--ios-group);
+}
+.game-ui #phone-wrap .ios-profile-avatar {
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: 58px; height: 58px; border-radius: 50%;
+  background: linear-gradient(160deg, #aeaeb2, #636366);
+  color: #fff; font-size: 22px; font-weight: 600; letter-spacing: .5px;
+}
+.game-ui #phone-wrap .ios-profile-copy { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.game-ui #phone-wrap .ios-profile-copy strong {
+  font-size: 19px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.game-ui #phone-wrap .ios-profile-copy small { color: var(--ios-secondary); font-size: 13px; }
+.game-ui #phone-wrap .ios-chevron { color: var(--ios-tertiary); font-size: 19px; font-weight: 600; line-height: 1; }
+
+/* Grouped inset lists */
+.game-ui #phone-wrap .ios-group { margin-top: 26px; }
+.game-ui #phone-wrap .ios-group-title {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  margin: 0 16px 7px; padding: 0;
+}
+.game-ui #phone-wrap .ios-group-title h3 {
+  margin: 0; color: var(--ios-secondary);
+  font: 400 13px/1.35 inherit; letter-spacing: .4px; text-transform: uppercase;
+}
+.game-ui #phone-wrap .ios-group-title > span {
+  color: var(--ios-secondary); font-size: 12.5px; text-align: right;
+}
+.game-ui #phone-wrap .ios-settings .ios-group-card {
+  margin: 0; padding: 0; overflow: hidden;
+  border: 0; border-radius: 12px; background: var(--ios-group);
+  box-shadow: none; backdrop-filter: none; color: #fff;
+}
+.game-ui #phone-wrap .ios-row {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 46px; padding: 8px 16px; position: relative;
+}
+.game-ui #phone-wrap .ios-row + .ios-row,
+.game-ui #phone-wrap .about-phone-grid .ios-row,
+.game-ui #phone-wrap .storage-apps .ios-row + .ios-row,
+.game-ui #phone-wrap .ai-route-row + .ai-route-row { border-top: .5px solid var(--ios-separator); }
+.game-ui #phone-wrap .ios-row-copy { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.game-ui #phone-wrap .ios-row-copy strong { color: #fff; font-size: 15.5px; font-weight: 400; }
+.game-ui #phone-wrap .ios-row-copy small { color: var(--ios-secondary); font-size: 12.5px; }
+.game-ui #phone-wrap .ios-row-value { color: var(--ios-secondary); font-size: 14px; font-variant-numeric: tabular-nums; }
+.game-ui #phone-wrap .ios-tile {
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: 29px; height: 29px; border-radius: 7px;
+  background: var(--tile, #8e8e93); color: #fff;
+}
+.game-ui #phone-wrap .ios-tile svg { width: 17px; height: 17px; }
+.game-ui #phone-wrap .ios-eyebrow {
+  display: block; padding: 13px 16px 0;
+  color: var(--ios-secondary); font-size: 11px; font-weight: 600; letter-spacing: 1.2px;
+}
+.game-ui #phone-wrap .ios-settings .ios-footnote {
+  margin: 0; padding: 10px 16px 13px;
+  color: var(--ios-secondary); font-size: 12.5px; line-height: 1.5;
+}
+
+/* About phone */
+.game-ui #phone-wrap .ios-settings .about-phone-head { padding-top: 12px; padding-bottom: 12px; margin: 0; }
+.game-ui #phone-wrap .ios-settings .about-phone-head .storage-app-icon {
+  width: auto; height: auto; background: none; box-shadow: none;
+}
+.game-ui #phone-wrap .ios-settings .about-phone-head strong { font-size: 16.5px; font-weight: 600; }
+.game-ui #phone-wrap .ios-settings .about-phone-head small {
+  color: var(--ios-secondary); font-size: 12.5px; letter-spacing: 0; text-transform: none;
+}
+.game-ui #phone-wrap .ios-settings .about-phone-grid { display: block; margin: 0; }
+.game-ui #phone-wrap .ios-value-row dt { color: #fff; font-size: 15px; letter-spacing: 0; text-transform: none; }
+.game-ui #phone-wrap .ios-value-row dd {
+  margin: 0 0 0 auto; color: var(--ios-secondary);
+  font-size: 14.5px; font-weight: 400; text-align: right; overflow-wrap: anywhere;
+}
+
+/* Storage */
+.game-ui #phone-wrap .ios-settings .phone-storage { padding: 14px 16px 6px; }
+.game-ui #phone-wrap .ios-settings .storage-total { margin: 0 0 10px; color: var(--ios-secondary); font-size: 13.5px; }
+.game-ui #phone-wrap .ios-settings .storage-total strong { color: #fff; font-size: 21px; font-weight: 600; }
+.game-ui #phone-wrap .ios-settings .storage-bar {
+  height: 12px; border-radius: 6px; background: var(--ios-group-2); box-shadow: none;
+}
+.game-ui #phone-wrap .ios-settings .storage-legend { margin: 12px 0 2px; gap: 6px; color: #e5e5ea; font-size: 13px; }
+.game-ui #phone-wrap .ios-settings .storage-legend li i { width: 9px; height: 9px; border-radius: 50%; }
+.game-ui #phone-wrap .ios-settings .storage-legend strong { color: var(--ios-secondary); font-weight: 400; }
+.game-ui #phone-wrap .ios-settings .phone-storage .ios-footnote { padding-left: 0; padding-right: 0; }
+.game-ui #phone-wrap .ios-settings .storage-apps { margin: 0 -16px; gap: 0; }
+.game-ui #phone-wrap .ios-settings .storage-app-row { padding: 7px 16px; border-top: .5px solid var(--ios-separator); }
+.game-ui #phone-wrap .ios-settings .storage-app-icon {
+  width: 32px; height: 32px; border-radius: 8px; box-shadow: none;
+}
+.game-ui #phone-wrap .ios-settings .storage-app-icon .icon { width: 18px; height: 18px; }
+.game-ui #phone-wrap .ios-settings .storage-app-row strong { font-size: 15px; font-weight: 400; }
+.game-ui #phone-wrap .ios-settings .storage-app-row small { color: var(--ios-secondary); font-size: 12.5px; }
+.game-ui #phone-wrap .ios-settings .ios-delete-btn {
+  flex: 0 0 auto; min-height: 32px; padding: 4px 10px;
+  border: 0; border-radius: 8px; background: transparent;
+  color: var(--ios-red); font: 400 14.5px/1.3 inherit; box-shadow: none;
+}
+.game-ui #phone-wrap .ios-settings .ios-delete-btn:hover { background: rgba(255, 69, 58, .14); }
+
+/* Invite */
+.game-ui #phone-wrap .ios-settings .invite-large {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 4px 0 0; padding: 2px 16px 0; color: #fff;
+}
+.game-ui #phone-wrap .ios-invite-code { font-size: 27px; font-weight: 600; letter-spacing: 3px; overflow-wrap: anywhere; }
+.game-ui #phone-wrap .ios-copy-btn {
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: 36px; height: 36px; min-width: 36px; min-height: 36px;
+  border: 0; border-radius: 50%; background: var(--ios-group-2); color: var(--ios-blue); cursor: pointer;
+}
+.game-ui #phone-wrap .ios-copy-btn .icon { width: 17px; height: 17px; }
+.game-ui #phone-wrap .ios-copy-btn:hover { background: #3a3a3c; }
+
+/* Activity labels (HUD) select */
+.game-ui #phone-wrap .ios-select-wrap { position: relative; flex: 0 1 auto; min-width: 0; }
+.game-ui #phone-wrap .ios-select-wrap select {
+  appearance: none; -webkit-appearance: none;
+  max-width: 205px; min-height: 0; margin: 0; padding: 6px 20px 6px 4px;
+  border: 0; border-radius: 0; background: transparent;
+  color: var(--ios-secondary); font: 400 14px/1.35 inherit; text-align: right; cursor: pointer;
+}
+.game-ui #phone-wrap .ios-select-wrap select:focus { outline: none; color: #fff; }
+.game-ui #phone-wrap .ios-select-wrap .ios-chevron {
+  position: absolute; right: 2px; top: 50%; transform: translateY(-54%); pointer-events: none; font-size: 16px;
+}
+
+/* Audio sliders + mute toggle */
+.game-ui #phone-wrap .ios-settings .audio-controls { display: block; padding: 0; background: var(--ios-group); }
+.game-ui #phone-wrap .ios-slider-row { padding-top: 11px; padding-bottom: 11px; cursor: pointer; }
+.game-ui #phone-wrap .ios-slider-line { display: flex; align-items: center; gap: 12px; margin-top: 7px; }
+.game-ui #phone-wrap .ios-slider-line .ios-row-value { min-width: 40px; text-align: right; }
+.game-ui #phone-wrap .ios-settings input[type="range"] {
+  appearance: none; -webkit-appearance: none;
+  flex: 1; min-width: 0; height: 4px; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 2px; cursor: pointer;
+  background: linear-gradient(90deg, var(--ios-blue) var(--fill, 50%), #3a3a3c var(--fill, 50%));
+}
+.game-ui #phone-wrap .ios-settings input[type="range"]::-webkit-slider-thumb {
+  appearance: none; -webkit-appearance: none;
+  width: 26px; height: 26px; border: 0; border-radius: 50%;
+  background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .45), 0 0 0 .5px rgba(0, 0, 0, .12);
+}
+.game-ui #phone-wrap .ios-settings input[type="range"]::-moz-range-thumb {
+  width: 26px; height: 26px; border: 0; border-radius: 50%;
+  background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .45);
+}
+.game-ui #phone-wrap .ios-toggle-row { cursor: pointer; }
+.game-ui #phone-wrap .ios-switch { position: relative; flex: 0 0 auto; width: 51px; height: 31px; }
+.game-ui #phone-wrap .ios-switch input {
+  position: absolute; inset: 0; z-index: 2;
+  width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0;
+  opacity: 0; cursor: pointer;
+}
+.game-ui #phone-wrap .ios-switch i {
+  position: absolute; inset: 0; border-radius: 999px;
+  background: #39393d; transition: background .22s ease;
+}
+.game-ui #phone-wrap .ios-switch i::after {
+  content: ""; position: absolute; left: 2px; top: 2px;
+  width: 27px; height: 27px; border-radius: 50%;
+  background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .35);
+  transition: transform .22s ease;
+}
+.game-ui #phone-wrap .ios-switch input:checked + i { background: var(--ios-green); }
+.game-ui #phone-wrap .ios-switch input:checked + i::after { transform: translateX(20px); }
+.game-ui #phone-wrap .ios-switch input:focus-visible + i { outline: 2px solid var(--ios-blue); outline-offset: 2px; }
+
+/* Town clock segmented control */
+.game-ui #phone-wrap .ios-clock-row { padding-top: 11px; padding-bottom: 4px; }
+.game-ui #phone-wrap .ios-settings .ios-segmented {
+  display: flex; gap: 2px; margin: 8px 16px 4px; padding: 2px;
+  border-radius: 9px; background: var(--ios-group-2);
+}
+.game-ui #phone-wrap .ios-settings .ios-segment-btn {
+  flex: 1; min-height: 32px; padding: 5px 4px;
+  border: 0; border-radius: 7px; background: transparent;
+  color: #fff; font: 500 14px/1.3 inherit; box-shadow: none; cursor: pointer;
+}
+.game-ui #phone-wrap .ios-settings .ios-segment-btn.btn-primary {
+  background: #636366; color: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .4);
+}
+.game-ui #phone-wrap .ios-settings .ios-segment-btn:disabled { opacity: .35; cursor: default; }
+
+/* Residents */
+.game-ui #phone-wrap .ios-settings .resident-row { color: #fff; }
+.game-ui #phone-wrap .ios-settings .resident-row:hover { background: transparent; border-radius: 0; }
+.game-ui #phone-wrap .ios-settings .resident-row .avatar { width: 38px; height: 38px; flex: 0 0 auto; }
+.game-ui #phone-wrap .ios-host-badge {
+  margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+  background: rgba(10, 132, 255, .2); color: #64b5ff;
+  font-size: 10px; font-style: normal; font-weight: 700; letter-spacing: .6px; vertical-align: 2px;
+}
+.game-ui #phone-wrap .ios-settings .status-dot {
+  flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: #48484a;
+}
+.game-ui #phone-wrap .ios-settings .status-dot.online { background: var(--ios-green); }
+
+/* AI service status + model routing directory */
+.game-ui #phone-wrap .ios-ai-status { margin-top: 26px; padding: 14px 16px; }
+.game-ui #phone-wrap .ios-ai-status .live-dot,
+.game-ui #phone-wrap .ios-ai-status .offline-dot {
+  display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%;
+}
+.game-ui #phone-wrap .ios-ai-status .live-dot { background: var(--ios-green); }
+.game-ui #phone-wrap .ios-ai-status .offline-dot { background: var(--ios-tertiary); }
+.game-ui #phone-wrap .ios-ai-status strong { color: #fff; font-size: 15.5px; font-weight: 600; }
+.game-ui #phone-wrap .ios-ai-status p {
+  margin: 8px 0 0; color: #aeaeb2; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere;
+}
+.game-ui #phone-wrap .ios-settings .ai-models-note { padding-bottom: 4px; }
+.game-ui #phone-wrap .ai-route-list { list-style: none; margin: 0; padding: 0; }
+.game-ui #phone-wrap .ai-route-row { align-items: flex-start; padding-top: 11px; padding-bottom: 11px; }
+.game-ui #phone-wrap .ai-route-models {
+  list-style: none; display: flex; flex-wrap: wrap; gap: 6px;
+  margin: 8px 0 2px; padding: 0;
+}
+.game-ui #phone-wrap .ai-model-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px 4px 5px; border-radius: 999px;
+  background: var(--ios-group-2); color: #e5e5ea;
+  font-size: 12px; line-height: 1.35; overflow-wrap: anywhere;
+}
+.game-ui #phone-wrap .ai-model-order {
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #48484a; color: #fff; font-size: 10px; font-weight: 700;
+}
+.game-ui #phone-wrap .ai-model-first { background: rgba(10, 132, 255, .18); color: #64b5ff; }
+.game-ui #phone-wrap .ai-model-first .ai-model-order { background: var(--ios-blue); }
+
+/* Footer + help */
+.game-ui #phone-wrap .ios-settings-footnote { padding: 18px 16px 0; }
+.game-ui #phone-wrap .ios-settings .ios-help-btn {
+  width: 100%; min-height: 48px; margin-top: 18px; padding: 12px 16px;
+  border: 0; border-radius: 12px; background: var(--ios-group);
+  color: var(--ios-blue); font: 400 15.5px/1.35 inherit; box-shadow: none; cursor: pointer;
+}
+.game-ui #phone-wrap .ios-settings .ios-help-btn:hover { background: var(--ios-group-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .game-ui #phone-wrap .ios-switch i,
+  .game-ui #phone-wrap .ios-switch i::after { transition: none; }
+}

@@ -13,7 +13,7 @@ export function gf<T>(gender: Gender | string | undefined, male: T, female: T): 
 }
 export const GENDER_FORMS: Record<string, string> = {
   raha: 'rahi', karta: 'karti', gaya: 'gayi', tha: 'thi',
-  dega: 'degi', doge: 'dogi', dunga: 'dungi', aayega: 'aayegi',
+  dega: 'degi', doge: 'dogi', dunga: 'dungi', aayega: 'aayegi', poochega: 'poochegi',
   karega: 'karegi', chahta: 'chahti', sakta: 'sakti', hoga: 'hogi',
   lagta: 'lagti', bolta: 'bolti', jaata: 'jaati', jata: 'jati',
   aata: 'aati', rehta: 'rehti', khaata: 'khaati', khata: 'khati',
@@ -38,7 +38,7 @@ export const siblingAddress = (gender: Gender | string | undefined): string =>
 
 const SLASH_PAIRS: [string, string][] = [
   ['raha', 'rahi'], ['karta', 'karti'], ['gaya', 'gayi'], ['tha', 'thi'],
-  ['dega', 'degi'], ['doge', 'dogi'], ['dunga', 'dungi'], ['aayega', 'aayegi'],
+  ['dega', 'degi'], ['doge', 'dogi'], ['dunga', 'dungi'], ['aayega', 'aayegi'], ['poochega', 'poochegi'],
   ['karega', 'karegi'], ['chahta', 'chahti'], ['sakta', 'sakti'], ['hoga', 'hogi'],
   ['lagta', 'lagti'], ['bolta', 'bolti'], ['jaata', 'jaati'], ['aata', 'aati'],
   ['rehta', 'rehti'], ['phansa', 'phansi'], ['paya', 'payi'], ['utha', 'uthi'],

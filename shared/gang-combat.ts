@@ -4,7 +4,7 @@ import type { GangClash, GangMission } from './gang-types';
 import { ensureGangState, gangNight, gangNightId } from './gangs';
 import { building, TOWN } from './world';
 import { residentAssigned } from './resident-life';
-import { lineOfSight } from './pathfinding';
+import { isOpen, lineOfSight } from './pathfinding';
 import { npcNeedsRecovery } from './npc-needs';
 import { onShift } from './work';
 import { pruneGunfire, recordBurst } from './gunfire';
@@ -44,7 +44,62 @@ export class GangCombat {
     if(amount>0)faction.lastActivityAt=this.state.minutes;
   }
   busy(actor:Actor):boolean{
-    return this.assigned(actor);
+    return this.assigned(actor)||this.inBaseDefense(actor);
+  }
+  /** Officers inside a gang room while that gang's crew is also inside.
+   *  This is the screenshot case: a lone officer standing in the Malwa lab
+   *  at 06:49 (daytime, low heat, no raid mobilised) while the whole crew
+   *  carried on with bathroom queues. Entry itself is the trigger - no
+   *  night/heat/discovered/raid precondition - because the crew defends
+   *  its home the moment police cross the hatch. */
+  private baseDefenders(id:GangId):{officers:Actor[];members:Actor[]}|undefined{
+    const gang=GANGS[id],at=this.state.minutes;
+    const officers=Object.values(this.state.npcs).filter(a=>a.job==='Police officer'&&a.zone===gang.roomId&&!a.vehicle&&living(a,at));
+    if(!officers.length)return undefined;
+    const members=Object.values(this.state.npcs).filter(a=>this.faction(a)===id&&a.zone===gang.roomId&&living(a,at));
+    return members.length?{officers,members}:undefined;
+  }
+  /** True while a base gunfight owns this zone (handcuffs stay off). */
+  baseDefenseAt(zone:string):boolean{
+    const id=(Object.keys(GANGS) as GangId[]).find(key=>GANGS[key].roomId===zone);
+    return !!id&&!!this.baseDefenders(id);
+  }
+  inBaseDefense(actor:Actor):boolean{
+    if(actor.zone!=='gang_malwa'&&actor.zone!=='gang_sarafa')return false;
+    const id=actor.zone==='gang_malwa'?'malwa':'sarafa';
+    if(actor.job!=='Police officer'&&this.faction(actor)!==id)return false;
+    return !!this.baseDefenders(id);
+  }
+  private face(a:Actor,b:Point){a.facing=Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?b.x>a.x?'right':'left':b.y>a.y?'down':'up';}
+  /** Indoor gunfire line: only walls block a bullet. Counters, tables and
+   *  bunks are shot over - using full collision LOS left most of the crew
+   *  unable to fire at an officer standing in their own lab. */
+  private wallLos(zone:string,a:Point,b:Point):boolean{
+    const walls=this.props(zone).filter(prop=>prop.kind==='wall');
+    const steps=Math.max(1,Math.ceil(distance(a,b)*3));
+    for(let i=1;i<steps;i++){
+      const t=i/steps,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
+      if(walls.some(w=>x>=w.x-.1&&x<w.x+(w.w||1)+.1&&y>=w.y-.1&&y<w.y+(w.h||1)+.1))return false;
+    }
+    return true;
+  }
+  /** Nearest open ring point around the target with a clear shot, spread
+   *  away from positions already claimed this tick so the crew does not
+   *  stack on one tile. */
+  private firingPosition(zone:string,actor:Actor,target:Actor,index:number,claimed:Point[]):Point{
+    let best:Point|undefined,bestScore=Infinity;
+    for(const radius of [4.5,5.5,3.5,6.5,7.5]){
+      for(let k=0;k<16;k++){
+        const angle=index*Math.PI/4+k*Math.PI/8;
+        const point={x:Math.max(2,Math.min(30,target.x+Math.cos(angle)*radius)),y:Math.max(2,Math.min(22,target.y+Math.sin(angle)*radius))};
+        if(!isOpen(zone,point.x,point.y,this.props(zone))||!this.wallLos(zone,point,target))continue;
+        const crowd=claimed.some(other=>distance(other,point)<1.4)?8:0;
+        const score=distance(actor,point)+crowd;
+        if(score<bestScore){bestScore=score;best=point;}
+      }
+      if(best)break;
+    }
+    return best||{x:target.x,y:target.y};
   }
   private assigned(actor:Actor,ownPatrol?:GangId):boolean{
     return !!this.data.clashes?.some(clash=>clash.status!=='resolved'&&(clash.actorIds.includes(actor.id)||clash.policeResponderIds?.includes(actor.id)))
@@ -108,7 +163,6 @@ export class GangCombat {
     if(!clash||!Number.isFinite(damage)||damage<=0||!living(actor,this.state.minutes)||!living(target,this.state.minutes)
       ||actor.gangMission?.clashId!==clash.id||this.faction(actor)===this.faction(target)||actor.zone!=='town'||target.zone!=='town'||distance(actor,clash.point)>12)return;
     const progress=clash.participants[actor.id]||={damage:0,minutes:0};progress.damage+=Math.min(damage,target.needs.health);
-    this.heat(this.faction(actor)!,3);
   }
   clashComplete(actor:Actor,mission:GangMission):boolean{
     const clash=this.data.clashes?.find(item=>item.id===mission.clashId),participation=clash?.participants[actor.id];
@@ -135,8 +189,12 @@ export class GangCombat {
     }
     for(const id of ['malwa','sarafa'] as GangId[]){
       const faction=this.data.factions[id];
-      if(at-faction.lastActivityAt>60)this.heat(id,-minutes*.08);
+      // Cooling once the gang has been quiet for 30+ minutes, so heat
+      // from a crime night fades over the following day instead of
+      // accumulating forever; fresh heat is never decayed instantly.
+      if(faction.heat>0&&at-faction.lastActivityAt>30)this.heat(id,-minutes*.06);
       this.discover(id);
+      this.defendBase(id);
       this.pressure(id);
     }
     if(this.state.eventsEnabled&&gangNight(at)&&at-(this.state.lastRivalCheckAt??-100)>=2){
@@ -147,7 +205,7 @@ export class GangCombat {
         if(this.faction(a)!==this.faction(b)&&this.availableEnforcer(a)&&this.availableEnforcer(b)&&distance(a,b)<=8&&lineOfSight('town',a,b))this.startClash(undefined,{actorIds:[a.id,b.id],immediate:true});
       }
     }
-    if(this.state.eventsEnabled&&gangNight(at)&&at>=(this.data.nextClashAt??(Math.floor(at/1440)*1440+1230))){this.data.nextClashAt=at+30;this.startClash();}
+    if(this.state.eventsEnabled&&gangNight(at)&&at>=(this.data.nextClashAt??(Math.floor(at/1440)*1440+1230))){this.data.nextClashAt=at+180;this.startClash();}
     for(const clash of this.data.clashes||[])if(clash.status!=='resolved')this.fight(clash,minutes);
     this.data.clashes=(this.data.clashes||[]).filter(clash=>clash.status!=='resolved'||at-clash.startedAt<1440);
   }
@@ -179,6 +237,9 @@ export class GangCombat {
     const faction=this.data.factions[id],gang=GANGS[id],at=this.state.minutes;
     if(faction.raid&&faction.raid.status!=='resolved'){this.raid(id);return;}
     if(!gangNight(at))return;
+    // Raid heat (60) is unreachable on a fresh town's first night from
+    // routine crime alone after the heat tuning; base gunfights are
+    // handled separately by defendBase.
     if(faction.heat>=GANG_RAID_HEAT&&faction.discovered&&faction.lastRaidNight!==gangNightId(at)){
       const assigned=faction.patrolOfficerId?this.state.npcs[faction.patrolOfficerId]:undefined;
       const officers=[...(assigned&&this.officerAvailable(assigned,id)?[assigned]:[]),
@@ -196,8 +257,81 @@ export class GangCombat {
       if(officer){faction.lastPatrolAt=at;faction.patrolOfficerId=officer.id;faction.patrolUntil=at+30;this.hooks.goal(officer,'town',gang.entrance,'Investigating reported nighttime gang activity');}
     }
   }
+  /** Whole-crew base defence: every living member in the base arms up and
+   *  fires on the intruding officers together; officers return fire
+   *  directly. Volleys every 2 game-minutes like a street clash, tracers
+   *  and thud-thud audio recorded per shooter for the client. Members
+   *  behind walls (bathroom, bunks) rush to a firing position first. */
+  private defendBase(id:GangId){
+    const faction=this.data.factions[id],gang=GANGS[id],at=this.state.minutes;
+    const clash=this.baseDefenders(id);
+    if(!clash){delete faction.baseDefense;return;}
+    const {officers,members}=clash;
+    faction.discovered=true;
+    if(!faction.baseDefense){
+      faction.baseDefense={startedAt:at,officerIds:officers.map(o=>o.id)};
+      if(faction.lastBaseDefenseHeatNight!==gangNightId(at)){faction.lastBaseDefenseHeatNight=gangNightId(at);this.heat(id,10);}
+      this.announce('Police inside '+gang.name+' base',officers.length+' officer(s) entered the '+gang.name+' hideout - the whole crew opened fire and police are shooting back.');
+      for(const officer of officers){officer.speech={text:'Police! Hathiyaar phenko!',until:at+3};this.hooks.say?.(officer.id,'Police! Hathiyaar phenko!');}
+    }
+    const defense=faction.baseDefense;
+    for(const officer of officers)if(!defense.officerIds.includes(officer.id))defense.officerIds.push(officer.id);
+    const canShoot=(a:Actor,b:Actor)=>distance(a,b)<=11&&this.wallLos(gang.roomId,a,b);
+    const nearest=(a:Actor,list:Actor[])=>list.filter(b=>living(b,at)).sort((x,y)=>distance(a,x)-distance(a,y))[0];
+    const claimed:Point[]=[];
+    members.forEach((member,index)=>{
+      member.inventory.pistol=Math.max(1,member.inventory.pistol||0);
+      member.inventory.ammo=Math.max(30,member.inventory.ammo||0);
+      delete member.urgentNeed;delete member.handcuffProgress;
+      const target=nearest(member,officers);if(!target)return;
+      this.face(member,target);
+      if(canShoot(member,target)){this.hooks.stop(member.id);member.activity='Gang fight - defending base, firing at police';claimed.push({x:member.x,y:member.y});}
+      else{
+        const point=this.firingPosition(gang.roomId,member,target,index,claimed);
+        claimed.push(point);
+        this.hooks.goal(member,gang.roomId,point,'Gang fight - rushing to defend base');
+      }
+    });
+    officers.forEach((officer,index)=>{
+      officer.inventory.pistol=Math.max(1,officer.inventory.pistol||0);
+      officer.inventory.ammo=Math.max(12,officer.inventory.ammo||0);
+      delete officer.urgentNeed;
+      const target=nearest(officer,members);if(!target)return;
+      this.face(officer,target);
+      if(canShoot(officer,target)){this.hooks.stop(officer.id);officer.activity='Police - firing back inside gang base';}
+      else{
+        const point=this.firingPosition(gang.roomId,officer,target,index+2,claimed);
+        claimed.push(point);
+        this.hooks.goal(officer,gang.roomId,point,'Police - advancing under fire in gang base');
+      }
+    });
+    if(at-(defense.lastVolleyAt??-99)<2)return;
+    defense.lastVolleyAt=at;
+    const firstVolley=!defense.crimeRecorded;defense.crimeRecorded=true;
+    for(const member of members){
+      if(!living(member,at))continue;
+      const target=nearest(member,officers);
+      if(!target||!canShoot(member,target))continue;
+      const shots=Math.min(3,member.inventory.ammo);member.inventory.ammo-=shots;
+      recordBurst(this.state,member,target,{shots,hits:1,damagePerHit:2,side:'gang',zone:gang.roomId});
+      this.hooks.injure(target,2,'gang gunfire defending base');
+      if(firstVolley)this.hooks.crime(member,'gang gun assault',target.id);
+    }
+    for(const officer of officers){
+      if(!living(officer,at))continue;
+      const target=nearest(officer,members);
+      if(!target||!canShoot(officer,target))continue;
+      officer.inventory.ammo-=3;
+      recordBurst(this.state,officer,target,{shots:3,hits:2,damagePerHit:3,side:'police',zone:gang.roomId,delayBaseMs:420});
+      this.hooks.injure(target,6,'police return fire inside gang base');
+    }
+  }
   private raid(id:GangId){
     const faction=this.data.factions[id],raid=faction.raid!,gang=GANGS[id],at=this.state.minutes;
+    // Crew home + officers inside = base gunfight (defendBase). The raid
+    // search/arrest path below only runs against an empty base or a lone
+    // suspect; nobody is politely handcuffed through incoming fire.
+    if(this.baseDefenders(id)){raid.status='searching';raid.enteredAt=at;return;}
     const officers=raid.officerIds.map(officerId=>this.state.npcs[officerId]).filter(a=>a&&living(a,at)&&!npcNeedsRecovery(a));
     if(!officers.length||at-raid.startedAt>100){this.endRaid(id);return;}
     const room=building(gang.roomId)!;
@@ -224,7 +358,7 @@ export class GangCombat {
         continue;
       }
       if(suspect){
-        this.hooks.goal(officer,gang.roomId,suspect,'Searching gang hideout · approaching suspect');
+        this.hooks.goal(officer,gang.roomId,suspect,'Searching gang hideout Â· approaching suspect');
         if(!suspect.wanted)this.hooks.crime(suspect,'gang contraband possession');
         if(distance(officer,suspect)<1.5){suspect.inventory.gang_drugs=0;this.hooks.arrest(suspect);}
       }else{
@@ -234,9 +368,14 @@ export class GangCombat {
         const phase=Math.floor((at-raid.enteredAt)/5)+raid.officerIds.indexOf(officer.id)*2;
         this.hooks.goal(officer,gang.roomId,checkpoints[phase%checkpoints.length],'Searching gang hideout rooms and supply counter');
       }
-      if(distance(officer,{x:23,y:11})<3){
-        faction.stock=0;
-        const stock=this.state.stock[gang.roomId];if(stock){stock.ingredients=0;stock.gang_drugs=0;}
+      if(distance(officer,{x:23,y:11})<3&&!raid.stockSeized){
+        // Seize half the stash, once per raid. Zeroing the whole stock
+        // every raid night (heat stays high once a base is discovered)
+        // permanently killed the outsider export and bankrupted both
+        // gangs; a raid must hurt, not end the economy.
+        raid.stockSeized=true;
+        faction.stock=Math.floor(faction.stock/2);
+        const stock=this.state.stock[gang.roomId];if(stock){stock.ingredients=Math.floor((stock.ingredients||0)/2);stock.gang_drugs=Math.floor((stock.gang_drugs||0)/2);}
       }
     }
     if(raid.enteredAt!==undefined&&at-raid.enteredAt>=20){this.heat(id,-25);this.endRaid(id);}
@@ -339,6 +478,7 @@ export class GangCombat {
       else{this.hooks.stop(a.id);a.activity='Gang fight - firing at rivals from cover';}
       a.facing=Math.abs(enemy.x-a.x)>Math.abs(enemy.y-a.y)?enemy.x>a.x?'right':'left':enemy.y>a.y?'down':'up';
     }
+    if(clash.status==='fighting'&&!clash.heatCounted){clash.heatCounted=true;this.heat('malwa',4);this.heat('sarafa',4);}
     if(clash.status==='fighting')this.dispatchPoliceToClash(clash);
     if(clash.status!=='fighting'||at-clash.lastStrikeAt<2)return;
     clash.lastStrikeAt=at;
@@ -356,7 +496,7 @@ export class GangCombat {
         recordBurst(this.state,a,target,{shots,hits:shots>=2?2:1,damagePerHit:2.5,side:'gang'});
         if(!clash.gunfireNotified){clash.gunfireNotified=true;this.announce('Gang clash gunfire',`Shots fired near ${this.location(clash.point)}.`);}
       }
-      this.recordHit(a,target,5);this.hooks.injure(target,5,armed?'gang gunfire':'gang fight');this.hooks.crime(a,armed?'gang gun assault':'gang assault',target.id);this.heat(this.faction(a)!,2);if(target.needs.health<=25&&this.state.npcs[target.id]&&!this.fatalRolled.has(clash.id+':'+target.id)){this.fatalRolled.add(clash.id+':'+target.id);this.hooks.fatalBlow?.(a,target);}
+      this.recordHit(a,target,5);this.hooks.injure(target,5,armed?'gang gunfire':'gang fight');this.hooks.crime(a,armed?'gang gun assault':'gang assault',target.id);if(target.needs.health<=25&&this.state.npcs[target.id]&&!this.fatalRolled.has(clash.id+':'+target.id)){this.fatalRolled.add(clash.id+':'+target.id);this.hooks.fatalBlow?.(a,target);}
       const bystanders=Object.values(this.state.npcs).filter(n=>!n.gangResident&&n.job!=='Police officer'&&n.zone==='town'&&distance(n,target)<4&&living(n,at));
       for(const bystander of bystanders){if(!armed)continue;bystander.gangFleeUntil=at+30;this.hooks.injure(bystander,2,'stray gunfire during gang violence');this.flee(bystander);}
     }

@@ -10,9 +10,19 @@ export const OLD_AGE_DEATH_AGE = 75;
 export const OBITUARY_CAP = 30;
 export const APARTMENT_BLOCKS = ['playerhome', 'home_market', 'home_garden', 'home_lake'];
 
+/**
+ * Adult from 21: school kids are <15 and college students are seeded
+ * 17–19 (teen/student stage runs to 20), while workers are seeded from
+ * 21 (relationships age backfill, unemployed pool) and must count as
+ * adults for DilSe/Gram DM/voting/nightlife. 21 also matches MP's legal
+ * drinking age. The 18+ gates (vote, DilSe, alcohol) stay as they are;
+ * this boundary only stops 21-year-old workers being classed 'teen'.
+ */
+export const ADULT_AGE = 21;
+
 export function lifeStageForAge(age: number): LifeStage {
   if (age < 15) return 'kid';
-  if (age < 22) return 'teen';
+  if (age < ADULT_AGE) return 'teen';
   if (age < RETIREMENT_AGE) return 'adult';
   return 'elder';
 }
@@ -23,13 +33,13 @@ function backfillAge(a: Actor): number {
   if (Number.isFinite(a.age)) return a.age!;
   const r = hash(a.id + ':' + a.name);
   if (a.ageGroup === 'kid') return 8 + Math.floor(r * 7);
-  if (a.ageGroup === 'teen') return 15 + Math.floor(r * 7);
+  if (a.ageGroup === 'teen') return 15 + Math.floor(r * 6); // 15..20, still a student
   if (/Mayor/i.test(a.job)) return 45 + Math.floor(r * 14);
   if (/Pujari|Pandit/i.test(a.job)) return 52 + Math.floor(r * 7);
-  if (a.gangResident || a.gang) return 22 + Math.floor(r * 19);
+  if (a.gangResident || a.gang) return ADULT_AGE + Math.floor(r * 20); // 21..40
   if (/Teacher|Professor/i.test(a.job)) return 28 + Math.floor(r * 23);
-  if (/Unemployed/i.test(a.job)) return 22 + Math.floor(r * 34);
-  return 22 + Math.floor(r * 37); // 22..58, nobody employed starts retired
+  if (/Unemployed/i.test(a.job)) return ADULT_AGE + Math.floor(r * 35); // 21..55
+  return ADULT_AGE + Math.floor(r * 38); // 21..58, nobody employed starts retired
 }
 
 const ELDERS: [string, string, 'male' | 'female', number, string][] = [
@@ -79,7 +89,13 @@ function linkFamily(a: Actor, b: Actor, status = 'family') {
 }
 
 /** Backfill ages/stages, seed apartment elders, link families. Idempotent. */
+const lifecycleEnsured = new WeakMap<WorldState, number>();
 export function ensureLifecycle(state: WorldState): void {
+  // tickLifecycle calls this every tick; the full scan is O(n^2) in the
+  // family-link pass. Re-run only when the population size changes.
+  const population = Object.keys(state.npcs).length + Object.keys(state.players || {}).length;
+  if (lifecycleEnsured.get(state) === population && state.lifecycle) return;
+  lifecycleEnsured.set(state, population);
   state.obituaries ||= [];
   state.jobOpenings ||= [];
   state.lifecycle ||= { lastDay: Math.floor(state.minutes / 1440), sequence: 0 };
@@ -240,10 +256,19 @@ export function tickLifecycle(state: WorldState, gm: number, hooks: LifecycleHoo
       if (kids >= 3) continue;
       const residents = Object.values(state.npcs).filter(n => n.home === a.home).length;
       const beds = (state.furniture[a.home] || []).filter(p => p.kind === 'bed').length;
-      if (beds && residents >= beds + 2) continue;
+      // Bed cap: sleeping capacity is beds + married couples in the home
+      // (each couple shares one bed). No birth into a full house.
+      const couplesAtHome = Object.values(state.npcs)
+        .filter(n => n.home === a.home && n.marriedTo && state.npcs[n.marriedTo]?.home === a.home).length / 2;
+      if (beds && residents >= beds + couplesAtHome) continue;
       if (a.cash + a.bank + b.cash + b.bank < 2000) continue;
-      if (Object.keys(state.npcs).length >= 210) continue;
-      if (hash(`${a.id}:${b.id}:birth:${d}`) < 0.02) birth(state, a, b, hooks);
+      // Phase 3 band 420-480: births taper as the town fills so ~110
+      // couples do not overshoot; below the band they recover faster.
+      const population = Object.keys(state.npcs).length;
+      if (population >= 480) continue;
+      const chance = population < 420 ? 0.02 : population < 440 ? 0.008
+        : population < 460 ? 0.003 : 0.001;
+      if (hash(`${a.id}:${b.id}:birth:${d}`) < chance) birth(state, a, b, hooks);
     }
   }
   state.lifecycle.lastDay = day;

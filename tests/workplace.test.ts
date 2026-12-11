@@ -14,7 +14,9 @@ function hire(s: Simulation, role: Role) {
  s.state.players.p.inventory[clothingKey(uniformForRole(role)!.id)]=1;
  return s.command('p',{type:'job',role});
 }
-const firstTaskPay = (salary:number) => Math.floor(salary/6)+Math.floor(salary*.05/6);
+// Net of salary tax (fresh town BJP rate 4%) and 2% PF, per payslip.
+const netPay = (gross:number) => gross-Math.round(gross*.04)-Math.round(gross*.02);
+const firstTaskPay = (salary:number) => netPay(Math.floor(salary/6))+netPay(Math.floor(salary*.05/6));
 describe('workplace interactions and sprinting',()=>{
  it.each(Object.keys(CAREERS) as Role[])('reaches every %s station and completes paid work exactly once',role=>{
   const plan=sim(),job=CAREERS[role];plan.state.minutes=800;hire(plan,role);
@@ -32,8 +34,8 @@ describe('workplace interactions and sprinting',()=>{
    s.tick(13);expect(p.cash,station.id).toBe(cash+firstTaskPay(p.salary!));expect(p.workCount).toBe(1);
    s.tick(13);expect(p.cash).toBe(cash+firstTaskPay(p.salary!));
    expect(s.state.ledger.filter(row=>row.actor===p.id&&row.reason.startsWith('Completed'))).toHaveLength(1);
-   expect(s.state.ledger.find(row=>row.actor===p.id&&row.reason.startsWith('Completed'))?.amount).toBe(Math.floor(p.salary!/6));
-   expect(s.state.ledger.find(row=>row.actor===p.id&&row.reason==='Workplace uniform bonus')?.amount).toBe(Math.floor(p.salary!*.05/6));
+   expect(s.state.ledger.find(row=>row.actor===p.id&&row.reason.startsWith('Completed'))?.amount).toBe(netPay(Math.floor(p.salary!/6)));
+   expect(s.state.ledger.find(row=>row.actor===p.id&&row.reason.startsWith('Workplace uniform bonus'))?.amount).toBe(netPay(Math.floor(p.salary!*.05/6)));
   }
  });
 

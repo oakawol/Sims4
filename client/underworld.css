@@ -28,3 +28,73 @@
   .game-ui .inventory-toggle > span:last-child { display:none; }
   .phone-open .inventory-toggle { visibility:hidden; }
 }
+
+/* ---- Underworld: dark terminal, parcel radar, invite + heist ---- */
+.game-ui #phone-wrap .phone-content.app-underworld{background:radial-gradient(130% 60% at 50% 0%,#14251b 0%,#0a120d 55%,#060a07 100%)}
+.game-ui #phone-wrap .uw-terminal{display:grid;gap:12px;color:#d9f2df;font-family:"Noto Sans","Segoe UI",Roboto,Arial,sans-serif;padding-bottom:10px}
+.game-ui #phone-wrap .uw-terminal h3{margin:0;color:#eaffef;overflow-wrap:anywhere}
+.game-ui #phone-wrap .uw-terminal p{overflow-wrap:anywhere}
+.game-ui #phone-wrap .uw-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #4ade8038;border-radius:14px;background:#050b07d9;box-shadow:inset 0 1px #ffffff10}
+.game-ui #phone-wrap .uw-dots{display:flex;gap:5px;flex:0 0 auto}
+.game-ui #phone-wrap .uw-dots i{width:9px;height:9px;border-radius:50%;background:#f87171}
+.game-ui #phone-wrap .uw-dots i:nth-child(2){background:#fbbf24}
+.game-ui #phone-wrap .uw-dots i:nth-child(3){background:#4ade80}
+.game-ui #phone-wrap .uw-bar-title{flex:1;min-width:0;font:700 11px/1.4 Consolas,monospace;color:#8fe6a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.game-ui #phone-wrap .uw-chip{flex:0 0 auto;padding:4px 8px;border:1px solid #4ade8055;border-radius:999px;color:#a7f3c0;background:#22c55e12;font:700 9px/1.4 Consolas,monospace;letter-spacing:1px;white-space:nowrap}
+.game-ui #phone-wrap .uw-chip.is-live{color:#052e12;background:#4ade80;border-color:#bbf7d0}
+.game-ui #phone-wrap .uw-chip.is-alert{color:#fecaca;border-color:#f8717166;background:#ef444414}
+.game-ui #phone-wrap .uw-hero{text-align:left;padding:18px;border:1px solid #4ade8030;border-radius:20px;background:linear-gradient(160deg,#0d1f13,#07110a);box-shadow:0 14px 30px #00000060;position:relative;overflow:hidden}
+.game-ui #phone-wrap .uw-hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#ffffff05 0 1px,transparent 1px 4px)}
+.game-ui #phone-wrap .uw-hero .eyebrow{color:#6ee7a0!important}
+.game-ui #phone-wrap .uw-hero h2{color:#f0fff4!important;font-family:Consolas,monospace!important}
+.game-ui #phone-wrap .uw-hero p{color:#a9cbb2!important}
+.game-ui #phone-wrap .uw-prompt{margin-top:12px!important;font:700 11px/1.6 Consolas,monospace;color:#8fe6a8!important;text-transform:capitalize}
+.game-ui #phone-wrap .uw-caret{display:inline-block;width:8px;height:14px;margin-left:5px;vertical-align:-2px;background:#4ade80;animation:uw-blink 1.1s steps(1) infinite}
+@keyframes uw-blink{50%{opacity:0}}
+.game-ui #phone-wrap .uw-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.game-ui #phone-wrap .uw-tiles>span{display:grid;gap:3px;padding:11px;border:1px solid #4ade8026;border-radius:14px;background:#08130bd9;min-width:0}
+.game-ui #phone-wrap .uw-tiles small{font:700 9px/1.5 Consolas,monospace;letter-spacing:1.6px;color:#6fae82}
+.game-ui #phone-wrap .uw-tiles strong{font-size:14px;color:#eaffef;overflow-wrap:anywhere;text-transform:capitalize}
+.game-ui #phone-wrap .uw-card{display:grid;gap:10px;padding:15px;border:1px solid #4ade802b;border-radius:18px;background:linear-gradient(165deg,#0c1a10,#070f09);box-shadow:0 10px 24px #00000045}
+.game-ui #phone-wrap .uw-card p{margin:0;color:#b7d8bf;font-size:12px;line-height:1.65}
+.game-ui #phone-wrap .uw-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.game-ui #phone-wrap .uw-card-head h3{font-size:15px}
+.game-ui #phone-wrap .uw-radar-wrap{display:grid;grid-template-columns:118px minmax(0,1fr);gap:13px;align-items:center}
+.game-ui #phone-wrap .uw-radar{width:118px;height:118px;display:block}
+.game-ui #phone-wrap .uw-radar circle,.game-ui #phone-wrap .uw-radar path{fill:none;stroke:#4ade804d;stroke-width:1.4}
+.game-ui #phone-wrap .uw-radar .uw-sweep{fill:#4ade802e;stroke:none;transform-origin:60px 60px;animation:uw-spin 3.6s linear infinite}
+@keyframes uw-spin{to{transform:rotate(360deg)}}
+.game-ui #phone-wrap .uw-radar .uw-you{fill:#eaffef;stroke:#4ade80}
+.game-ui #phone-wrap .uw-radar .uw-blip{fill:#fbbf24;stroke:#fff7d6;animation:uw-ping 1.4s ease-out infinite}
+@keyframes uw-ping{0%{opacity:1}70%{opacity:.35}100%{opacity:1}}
+.game-ui #phone-wrap .uw-duo{display:grid;gap:12px}
+.game-ui #phone-wrap .uw-invite{border-style:dashed;border-color:#f2cf7e55;background:linear-gradient(165deg,#1a1608,#0d0f07)}
+.game-ui #phone-wrap .uw-invite p{color:#e6d9b8}
+.game-ui #phone-wrap .uw-code{display:grid;gap:3px}
+.game-ui #phone-wrap .uw-code small{font:700 9px/1.5 Consolas,monospace;letter-spacing:1.6px;color:#d8b96a;text-transform:uppercase}
+.game-ui #phone-wrap .uw-code strong{font:800 20px/1.3 Consolas,monospace;letter-spacing:2px;color:#ffe9b0;overflow-wrap:anywhere}
+.game-ui #phone-wrap .uw-steps{margin:0;padding-left:19px;display:grid;gap:5px;color:#cbbfa8;font-size:12px;line-height:1.6}
+.game-ui #phone-wrap .uw-heist{border-color:#f8717140;background:linear-gradient(165deg,#1d0f0c,#0d0908)}
+.game-ui #phone-wrap .uw-heist p{color:#e3c4ba}
+.game-ui #phone-wrap .uw-note{font-size:11px!important;color:#a99a7d!important}
+.game-ui #phone-wrap .uw-actions{display:flex;flex-wrap:wrap;gap:8px}
+.game-ui #phone-wrap .uw-terminal .uw-btn{min-height:44px;border-radius:12px;border:1px solid #4ade8055;background:#22c55e14;color:#d9f2df;font-weight:700;white-space:normal}
+.game-ui #phone-wrap .uw-terminal .uw-btn:hover:not(:disabled){background:#22c55e28}
+.game-ui #phone-wrap .uw-terminal .uw-btn:focus-visible{outline:2px solid #4ade80;outline-offset:2px}
+.game-ui #phone-wrap .uw-row{align-items:center;padding:12px;border:1px solid #4ade8024;border-radius:16px;background:#08130bd9;margin-bottom:9px}
+.game-ui #phone-wrap .uw-row strong{color:#eaffef}
+.game-ui #phone-wrap .uw-row small{color:#8fb89a}
+.game-ui #phone-wrap .uw-row p{color:#a9cbb2}
+.game-ui #phone-wrap .uw-parcel{border-left:3px solid #fbbf24;background:#fbbf240d;border-radius:0 12px 12px 0}
+.game-ui #phone-wrap .uw-terminal .underworld-rule{margin:0}
+.game-ui #phone-wrap .uw-terminal .underworld-rule strong{color:#eaffef}
+.game-ui #phone-wrap .uw-terminal .underworld-rule p{color:#b7d8bf}
+.game-ui #phone-wrap .uw-terminal .underworld-rule small{color:#8fb89a}
+.game-ui #phone-wrap .uw-terminal .underworld-rule progress{accent-color:#4ade80}
+.game-ui #phone-wrap .uw-terminal .dark-note{color:#8fb89a}
+.game-ui #phone-wrap .uw-terminal .dark-empty{border-color:#4ade8038;color:#a9cbb2;background:#22c55e08}
+.game-ui #phone-wrap .uw-terminal .underworld-stats{border-color:#4ade8038;background:#08130bd9;border-radius:14px}
+.game-ui #phone-wrap .uw-terminal .underworld-stats>span{color:#6fae82}
+.game-ui #phone-wrap .uw-terminal .underworld-stats strong{color:#eaffef;text-transform:capitalize}
+@media(max-width:760px){.game-ui #phone-wrap .uw-radar-wrap{grid-template-columns:96px minmax(0,1fr)}.game-ui #phone-wrap .uw-radar{width:96px;height:96px}}
+@media(prefers-reduced-motion:reduce){.game-ui #phone-wrap .uw-sweep,.game-ui #phone-wrap .uw-blip,.game-ui #phone-wrap .uw-caret{animation:none}}

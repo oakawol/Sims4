@@ -38,7 +38,7 @@ describe('IndoreGram follow / DM / notifications', () => {
     sim.addPlayer('q', 'Other', 'female');
     const npc = Object.values(sim.state.npcs).find(n => !/sleep|work|shift|duty/i.test(n.activity || ''))!;
     npc.activity = 'Relaxing at home';
-    expect(sim.command('p', { type: 'gramDm', toId: npc.id, text: 'Chai piyoge Sarafa me?' })).toBe('OK');
+    expect(sim.command('p', { type: 'gramDm', toId: npc.id, text: 'Chai piyoge Sarafa me?' })).toBe('');
     const dms = sim.state.indoreGram!.dms!;
     expect(dms.some(m => m.fromId === 'p' && m.toId === npc.id)).toBe(true);
     expect(dms.some(m => m.fromId === npc.id && m.toId === 'p')).toBe(true);
@@ -47,7 +47,7 @@ describe('IndoreGram follow / DM / notifications', () => {
     const snap = createSnapshot(sim.state, 'p', undefined);
     expect(snap.state.indoreGram!.dms!.some(m => m.text === 'secret hello')).toBe(false);
     expect(snap.state.indoreGram!.activityLog!.every(e => e.targetId === 'p')).toBe(true);
-    expect(sim.command('p', { type: 'gramMarkDmSeen', partnerId: npc.id })).toBe('OK');
+    expect(sim.command('p', { type: 'gramMarkDmSeen', partnerId: npc.id })).toBe('');
     expect(sim.state.indoreGram!.dms!.filter(m => m.toId === 'p').every(m => m.seen)).toBe(true);
     expect(player.id).toBe('p');
   });
@@ -102,7 +102,7 @@ describe('IndoreGram follow / DM / notifications', () => {
     } as unknown as HTMLFormElement;
     // FormData needs a real form in node; stub via global override is brittle,
     // so exercise the command path the submit handler sends instead.
-    expect(sim.command('p', { type: 'gramDm', toId: npc.id, text: 'Mast story!', storyReplyText: 'Sarafa nights' })).toBe('OK');
+    expect(sim.command('p', { type: 'gramDm', toId: npc.id, text: 'Mast story!', storyReplyText: 'Sarafa nights' })).toBe('');
     expect(sim.state.indoreGram!.dms!.some(m => m.storyReplyText === 'Sarafa nights')).toBe(true);
     expect(form.dataset.form).toBe('gram-story-reply');
     expect(sent).toEqual([]);

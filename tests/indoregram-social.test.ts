@@ -78,7 +78,7 @@ describe('IndoreGram profiles, follows, DMs, social context', () => {
     const thread = sim.state.indoreGram!.dms!.filter(m => m.fromId === 'p' || m.toId === 'p');
     expect(thread.length).toBeGreaterThanOrEqual(2);
     const partnerId = thread.find(m => m.toId === 'p')!.fromId;
-    expect(sim.command('p', { type: 'gramMarkDmSeen', partnerId })).toBe('OK');
+    expect(sim.command('p', { type: 'gramMarkDmSeen', partnerId })).toBe('');
     expect(sim.state.indoreGram!.dms!.filter(m => m.toId === 'p' && m.fromId === partnerId).every(m => m.seen)).toBe(true);
     expect(markGramDmSeen(sim.state, 'p', partnerId)).toBe(0);
     expect(sendGramDm(sim.state, 'p', 'ghost', 'hi')).toBeUndefined();

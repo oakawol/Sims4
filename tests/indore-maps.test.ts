@@ -31,11 +31,11 @@ describe('Indore Maps', () => {
   it('category chips group food, civic, shops and homes', () => {
     const { player } = setup();
     const food = filterMapPlaces(TOWN.buildings, '', 'food', player).map(b => b.id);
-    expect(food).toEqual(expect.arrayContaining(['cafe', 'poha', 'sarafa', 'bar', 'pub', 'nightclub']));
+    expect(food).toEqual(['cafe']); // Food & Chai = Aangan only; Joshi Jewellery is shopping
     const civic = filterMapPlaces(TOWN.buildings, '', 'civic', player).map(b => b.id);
     expect(civic).toEqual(expect.arrayContaining(['office', 'bank', 'police', 'hospital', 'firestation', 'election_bhavan', 'community_aid', 'mayor_house']));
     const shops = filterMapPlaces(TOWN.buildings, '', 'shops', player).map(b => b.id);
-    expect(shops).toEqual(expect.arrayContaining(['grocer', 'showroom', 'garage', 'pharmacy', 'tailor', 'gunshop']));
+    expect(shops).toEqual(expect.arrayContaining(['grocer', 'poha', 'showroom', 'garage', 'pharmacy', 'tailor', 'gunshop']));
     const homes = filterMapPlaces(TOWN.buildings, '', 'homes', player);
     expect(homes.map(b => b.id)).toContain('playerhome');
     expect(homes.every(b => mapCategoryOf(b, player) === 'homes')).toBe(true);
@@ -87,7 +87,7 @@ describe('Indore Maps', () => {
     indoreMapsState.selectedId = 'cafe';
     const cafe = indoreMapsHtml(state, player);
     expect(cafe).toContain('data-action="book-taxi" data-destination-id="cafe"');
-    expect(placeOpenStatus(TOWN.buildings.find(b => b.id === 'cafe')!, 23 * 60, player).open).toBe(false);
+    expect(placeOpenStatus(TOWN.buildings.find(b => b.id === 'cafe')!, 23 * 60, player).open).toBe(true); // Aangan till midnight
   });
 
   it('keeps ephemeral state across re-renders', () => {

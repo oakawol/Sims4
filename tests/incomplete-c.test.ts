@@ -27,8 +27,8 @@ describe('weather gameplay effects', () => {
 });
 
 describe('recharge gating downloads sensibly', () => {
-  it('essential apps free, social/underworld need recharge', () => {
-    for (const id of ['bank', 'work', 'bills', 'mail', 'food', 'travel', 'aid']) expect(appNeedsRecharge(id)).toBe(false);
+  it('every app needs recharge', () => {
+    for (const id of ['bank', 'work', 'bills', 'mail', 'food', 'travel', 'aid']) expect(appNeedsRecharge(id)).toBe(true);
     for (const id of ['dating', 'indoregram', 'underworld', 'nightlife']) expect(appNeedsRecharge(id)).toBe(true);
   });
 });

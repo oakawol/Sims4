@@ -85,10 +85,10 @@ export class StaticLayers {
     Diyas line Rajwada/Sarafa fronts and residential doorways on Diwali;
     kite anchors sit over Rajwada garden on Makar Sankranti. */
 export const FESTIVAL_DIYA_POINTS: { x: number; y: number }[] = [
-  ...Array.from({ length: 9 }, (_, i) => ({ x: 79 + i * 2, y: 74.6 })),
-  ...Array.from({ length: 8 }, (_, i) => ({ x: 112 + i * 2, y: 74.6 })),
+  ...Array.from({ length: 9 }, (_, i) => ({ x: 79 + i * 2, y: 70.6 })),
+  ...Array.from({ length: 8 }, (_, i) => ({ x: 112 + i * 2, y: 70.6 })),
   ...Array.from({ length: 7 }, (_, i) => ({ x: 6 + i * 6, y: 48.6 })),
-  ...Array.from({ length: 7 }, (_, i) => ({ x: 40 + i * 6, y: 74.6 })),
+  ...Array.from({ length: 7 }, (_, i) => ({ x: 40 + i * 6, y: 70.6 })),
 ];
 export const FESTIVAL_KITE_POINTS: { x: number; y: number; color: number }[] = [
   { x: 82, y: 64, color: 0xe91e63 }, { x: 87, y: 61, color: 0xff9800 },

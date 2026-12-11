@@ -1,0 +1,26 @@
+/* Google Messages / RCS redesign */
+.game-ui #phone-wrap .rcs-inbox-head{padding:6px 2px 10px}
+.game-ui #phone-wrap .rcs-title{font:700 24px/1.2 -apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,sans-serif;color:#f8fafc;letter-spacing:-.4px;margin:0 0 12px}
+.game-ui #phone-wrap .rcs-search{display:flex;align-items:center;gap:8px;padding:11px 16px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.10)}
+.game-ui #phone-wrap .rcs-search input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#f8fafc;font:inherit;font-size:13px}
+.game-ui #phone-wrap .rcs-search input::placeholder{color:#94a3b8}
+.game-ui #phone-wrap .rcs-filters{display:flex;gap:7px;padding:11px 0 4px;overflow-x:auto;scrollbar-width:none}
+.game-ui #phone-wrap .rcs-chip{flex:0 0 auto;padding:7px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:transparent;color:#e2e8f0;font:600 11px inherit;cursor:pointer}
+.game-ui #phone-wrap .rcs-chip.active{background:#a8c7fa;border-color:#a8c7fa;color:#062e6f}
+.game-ui #phone-wrap .rcs-row{position:relative}
+.game-ui #phone-wrap .rcs-unread-dot{position:absolute;right:14px;top:50%;transform:translateY(-50%);width:9px;height:9px;border-radius:50%;background:#8ab4f8}
+.game-ui #phone-wrap .rcs-row.unread strong{color:#fff}
+.game-ui #phone-wrap .conversation-head{backdrop-filter:blur(12px)}
+.game-ui #phone-wrap .message-list{background-image:none!important;display:flex;flex-direction:column;gap:3px}
+.game-ui #phone-wrap .message{max-width:78%;padding:9px 13px;border-radius:20px;border:0!important;box-shadow:none!important}
+.game-ui #phone-wrap .message-in{align-self:flex-start;background:#2b3444;color:#e8eaed;border-bottom-left-radius:6px}
+.game-ui #phone-wrap .message-out{align-self:flex-end;background:#0b57d0;color:#fff;border-bottom-right-radius:6px}
+.game-ui #phone-wrap .message p{margin:0;font-size:13px;line-height:1.45;color:inherit}
+.game-ui #phone-wrap .message small{display:block;margin-top:3px;font-size:9px;opacity:.75;color:inherit}
+.game-ui #phone-wrap .typing-bubble{align-self:flex-start;background:#2b3444;border-radius:20px;border-bottom-left-radius:6px;padding:10px 14px}
+.game-ui #phone-wrap .rcs-smart-replies{display:flex;gap:7px;overflow-x:auto;padding:8px 2px 2px;scrollbar-width:none}
+.game-ui #phone-wrap .rcs-smart-chip{flex:0 0 auto;padding:8px 13px;border-radius:999px;border:1px solid rgba(138,180,248,.5);background:transparent;color:#a8c7fa;font:600 11px inherit;cursor:pointer}
+.game-ui #phone-wrap .rcs-smart-chip:hover{background:rgba(138,180,248,.14)}
+.game-ui #phone-wrap .compose{border-radius:999px!important;margin:8px 2px 4px;padding:5px 5px 5px 16px!important;background:rgba(255,255,255,.07)!important;border:1px solid rgba(255,255,255,.10)!important}
+.game-ui #phone-wrap .compose input{background:transparent!important;border:0!important;color:#f8fafc}
+.game-ui #phone-wrap .compose button{border-radius:50%!important;background:#0b57d0!important;color:#fff!important}

@@ -19,7 +19,7 @@ describe('open-plan houses vs Apartments-named flats', () => {
       if (!namedApartments) expect(flatZones(room.id), room.id).toEqual([]);
     }
     expect(APARTMENT_BUILDING_IDS.sort()).toEqual(
-      ['home_garden', 'home_lake', 'home_market', 'playerhome']);
+      ['home_garden', 'home_lake', 'home_market', 'kamal_apartments', 'playerhome', 'saraswati_apartments']);
     for (const id of ['home_craft', 'home_police', 'home_medical', 'home_station'])
       expect(isOpenHome(id), id).toBe(true);
   });
@@ -42,7 +42,7 @@ describe('open-plan houses vs Apartments-named flats', () => {
       const residents = everyone.filter(a => a.home === id);
       // Every current resident has a reserved bed (freelancer_2 may have
       // moved to Community Aid, leaving a spare reserved bed).
-      for (const resident of residents) expect(spec.residents, resident.id).toContain(resident.id);
+      for (const resident of residents) expect([...spec.residents, ...residents.filter(a => a.education).map(a => a.id)], resident.id).toContain(resident.id);
       const beds = props.filter(p => p.kind === 'bed');
       expect(beds.length, id).toBeGreaterThanOrEqual(residents.length);
       for (const resident of residents) {

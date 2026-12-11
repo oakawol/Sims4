@@ -74,12 +74,18 @@ export const SERVICE_HOME_BAYS: Record<string, ParkingSpot[]> = {
   // idle Z+ SUVs are never migrated away or left on grass; their road
   // anchor is the y=50 avenue due south, reached by the driveway strip.
   mayor_house: [152.8, 158.2].map(x => ({ x, y: 48, road: { x, y: 52 }, facing: 'down', buildingId: 'mayor_house' })),
+  // Aangan delivery overflow bay on the cafe block's south-east apron:
+  // the 15-scooter fleet fills every roadside candidate bay.
+  cafe: [{ x: 160, y: 69.5, road: { x: 170, y: 69.5 }, facing: 'right', buildingId: 'cafe' }],
+  // School bus parks on the school apron between runs.
+  school: [{ x: 19.5, y: 93, road: { x: 19.5, y: 102 }, facing: 'down', buildingId: 'school' }],
 };
 export function serviceHomeBuilding(vehicle: Vehicle): string | undefined {
   if (vehicle.kind === 'ambulance') return 'hospital';
   if (vehicle.kind === 'fireengine') return 'firestation';
   if (vehicle.kind === 'police') return 'police';
   if (vehicle.id === 'safai-vehicle') return 'cleaner';
+  if (vehicle.kind === 'school_bus') return 'school';
   if (vehicle.id === 'mayor_suv_1' || vehicle.id === 'mayor_suv_2') return 'mayor_house';
   return undefined;
 }
@@ -170,6 +176,18 @@ function parkingCandidates(): ParkingSpot[] {
         if (!isValidParkingBay(spot)) continue;
         if (!TOWN.buildings.some(b => distance(b.door, spot) <= 17)) continue;
         if (!isRoadPoint(point) || !parkingConnector(point, spot).length) continue;
+        // The whole vehicle body must stay clear while manoeuvring in,
+        // not just once parked (dense Phase 1 plots squeeze some bays).
+        const alongRoad = spot.facing === 'left' || spot.facing === 'right';
+        const corners = alongRoad
+          ? [[-1.65, -1.05], [-1.65, 1.05], [1.65, -1.05], [1.65, 1.05]]
+          : [[-1.05, -1.65], [-1.05, 1.65], [1.05, -1.65], [1.05, 1.65]];
+        let bodyClear = true;
+        for (let i = 0; i <= 20 && bodyClear; i++) {
+          const t = i / 20, cx = point.x + (spot.x - point.x) * t, cy = point.y + (spot.y - point.y) * t;
+          if (corners.some(([ox, oy]) => !isOpen('town', cx + ox, cy + oy))) bodyClear = false;
+        }
+        if (!bodyClear) continue;
         result.push(spot);
       }
   }
@@ -205,23 +223,118 @@ function occupiedPoints(state: WorldState, vehicleId: string): Point[] {
   }
   return points;
 }
-const clearOf = (points: Point[], point: Point) =>
-  !points.some(p => Math.abs(p.x - point.x) < 3.1 && Math.abs(p.y - point.y) < 3.1 && distance(p, point) < 3.1);
+const clearOf = (points: Point[], point: Point, clearance = 3.1) =>
+  !points.some(p => Math.abs(p.x - point.x) < clearance && Math.abs(p.y - point.y) < clearance && distance(p, point) < clearance);
+
+/** Businesses whose vehicles get a dedicated lot on their own block. */
+export const BUSINESS_LOT_IDS = ['cafe','garage','grocer','poha','sarafa','bar','pub','nightclub','gunshop','showroom','pharmacy','pharmacy2','supermart','tailor','office','indoregram_hq','dilse_labs','indore_maps_hq','east_taxi_bay','dominos','wendys','bank','petrol','utility','cleaner','road_depot','hospital','firestation','police','community_aid','election_bhavan','multiplex','school','college'];
+const lotCache = new Map<string, ParkingSpot[]>();
+/** Dedicated neat bays for one business: marked candidates on its block,
+ *  spaced so vehicles never overlap, nearest the door first. */
+export const BUSINESS_LOT_SIZE = 8;
+/** Lots sized to the fleet that must live there: the cafe's 15 delivery
+ *  scooters and Patel Motors' 2 vans + 6 city taxis never fitted the
+ *  generic 8-bay lot, so migration left the overflow scattered across
+ *  the road on neighbouring blocks. Only the first BUSINESS_LOT_SIZE
+ *  bays are painted permanently; overflow bays are drawn only while a
+ *  vehicle is parked in them (see scene parking-bay layer). */
+export const BUSINESS_LOT_CAPACITY: Record<string, number> = { cafe: 16, garage: 10, office: 12, indoregram_hq: 12, dilse_labs: 12, indore_maps_hq: 12, east_taxi_bay: 12, supermart: 10 };
+export function businessParkingLot(buildingId: string): ParkingSpot[] {
+  const hit = lotCache.get(buildingId); if (hit) return hit.map(s => ({ ...s, road: { ...s.road } }));
+  const home = building(buildingId); if (!home) return [];
+  const service = SERVICE_HOME_BAYS[buildingId] || [];
+  // Small permanent lot on the building's OWN block only: bays across a
+  // carriageway from the door belong to the opposite block, so a lot
+  // never scatters painted boxes over the neighbours' grass.
+  const ownBlock = (spot: Point) => {
+    for (let i = 1; i < 12; i++) {
+      const t = i / 12;
+      if (isRoadTile({ x: home.door.x + (spot.x - home.door.x) * t, y: home.door.y + (spot.y - home.door.y) * t })) return false;
+    }
+    return true;
+  };
+  const capacity = Math.max(BUSINESS_LOT_SIZE, service.length, BUSINESS_LOT_CAPACITY[buildingId] || 0);
+  // Fleet-sized lots search a little farther along their own block for
+  // enough spaced bays; ordinary lots keep the tight 18-tile radius.
+  const radius = capacity >= 16 ? 27 : capacity > BUSINESS_LOT_SIZE ? 22 : 18;
+  const near = parkingCandidates()
+    .filter(s => distance(s, home.door) <= radius && ownBlock(s))
+    .sort((a, b) => distance(a, home.door) - distance(b, home.door) || a.x - b.x || a.y - b.y);
+  const lot: ParkingSpot[] = [...service];
+  for (const spot of near) {
+    if (lot.length >= capacity) break;
+    if (lot.some(s => distance(s, spot) < 3.2)) continue;
+    lot.push({ ...spot, buildingId });
+  }
+  lotCache.set(buildingId, lot);
+  return lot.map(s => ({ ...s, road: { ...s.road } }));
+}
+export function businessLotBuilding(vehicle: Vehicle): string | undefined {
+  if (!vehicle.companyId) return undefined;
+  const id = vehicle.companyId === 'taxi' ? 'garage' : vehicle.companyId;
+  return BUSINESS_LOT_IDS.includes(id) ? id : undefined;
+}
+export function vehicleInBusinessLot(vehicle: Vehicle): boolean {
+  const id = businessLotBuilding(vehicle); if (!id) return false;
+  return businessParkingLot(id).some(bay => distance(bay, vehicle) <= .8);
+}
+export function chooseBusinessParkingSpot(state: WorldState, buildingId: string, vehicleId: string, clearance = 3.1): ParkingSpot | undefined {
+  const occupied = occupiedPoints(state, vehicleId);
+  const bay = businessParkingLot(buildingId).find(s => clearOf(occupied, s, clearance));
+  return bay ? { ...bay, road: { ...bay.road } } : undefined;
+}
+
+const reservedLotKeyCache = new Map<string, Set<string>>();
+function reservedLotKeySet(lotId: string | undefined, addressId: string | undefined): Set<string> {
+  const cacheKey = `${lotId || ''}|${addressId || ''}`;
+  let keys = reservedLotKeyCache.get(cacheKey);
+  if (!keys) {
+    keys = new Set(BUSINESS_LOT_IDS.filter(id => id !== lotId && id !== addressId)
+      .flatMap(id => businessParkingLot(id).map(s => `${s.x},${s.y}`)));
+    reservedLotKeyCache.set(cacheKey, keys);
+  }
+  return keys;
+}
+const candidatesByBuildingCache = new Map<string, ParkingSpot[]>();
+function candidatesByBuilding(buildingId: string, door: Point): ParkingSpot[] {
+  let sorted = candidatesByBuildingCache.get(buildingId);
+  if (!sorted) {
+    sorted = [...parkingCandidates()]
+      .sort((a, b) => distance(a, door) - distance(b, door) || a.x - b.x || a.y - b.y);
+    candidatesByBuildingCache.set(buildingId, sorted);
+  }
+  return sorted;
+}
 
 /** Return a nearby free grass bay, reservable before the resident starts driving. */
-export function chooseParkingSpot(state: WorldState, destination: string | Point, vehicleId: string, maxDistance = 28): ParkingSpot | undefined {
+export function chooseParkingSpot(state: WorldState, destination: string | Point, vehicleId: string, maxDistance = 28, clearance = 3.1): ParkingSpot | undefined {
   const address = typeof destination === 'string' ? building(destination) : undefined;
   if (typeof destination === 'string' && !address) return;
   const target = address?.door || destination as Point;
-  // Nearest free bay by linear scan (same ordering/tie-breaks as sorting
-  // every candidate, which ran on most NPC journey decisions).
+  const own = state.vehicles.find(v => v.id === vehicleId);
+  const lotId = own ? businessLotBuilding(own) : undefined;
+  // Business/govt blocks have one small permanent lot and everybody
+  // headed there (staff, visitors, company fleet) parks in it first.
+  // Homes have no lot: a bay marking there exists only while a vehicle
+  // is parked in it. Overflow (lot full) falls through to nearby bays.
+  if (address && BUSINESS_LOT_IDS.includes(address.id)) {
+    const lotSpot = chooseBusinessParkingSpot(state, address.id, vehicleId, clearance);
+    if (lotSpot) return lotSpot;
+  }
+  // Nearest free bay (same ordering/tie-breaks as sorting every
+  // candidate). Candidates are pre-sorted per building door and the
+  // reserved-lot key set is cached: rebuilding both on every journey
+  // decision was a top tick cost at 450 residents.
   let selected: ParkingSpot | undefined, best = Infinity;
   const occupied = occupiedPoints(state, vehicleId);
-  for (const spot of parkingCandidates()) {
+  const reservedLotKeys = reservedLotKeySet(lotId, address?.id);
+  for (const spot of address ? candidatesByBuilding(address.id, address.door) : parkingCandidates()) {
+    if (reservedLotKeys.has(`${spot.x},${spot.y}`)) continue;
     const d = distance(spot, target);
+    if (address && (d > maxDistance || d > best)) break; // pre-sorted by distance
     if (d > maxDistance || d > best) continue;
     if (d === best && selected && (spot.x > selected.x || spot.x === selected.x && spot.y >= selected.y)) continue;
-    if (!clearOf(occupied, spot)) continue;
+    if (!clearOf(occupied, spot, clearance)) continue;
     selected = spot; best = d;
   }
   return selected ? { ...selected, road: { ...selected.road }, ...(address ? { buildingId: address.id } : {}) } : undefined;
@@ -412,16 +525,19 @@ export function forgetParkedVehicle(state: WorldState, vehicle: Vehicle, driverI
 export function migrateParking(state: WorldState): number {
   let moved = 0;
   // Service fleets first so ambulances/fire/police reclaim their home bays
-  // before general traffic fills the apron.
-  const ordered = [...state.vehicles].sort((a, b) =>
-    Number(!!serviceHomeBuilding(b)) - Number(!!serviceHomeBuilding(a)));
+  // before general traffic fills the apron, then business fleets so a
+  // cafe scooter/taxi claims its own lot before a visitor's car does.
+  const rank = (v: Vehicle) => serviceHomeBuilding(v) ? 0 : businessLotBuilding(v) ? 1 : 2;
+  const ordered = [...state.vehicles].sort((a, b) => rank(a) - rank(b));
   for (const vehicle of ordered) {
     if (vehicle.zone !== 'town' || vehicle.driver) continue;
+    if (vehicle.kind === 'ibus') continue; // iBus fleet lives on its route, not in a bay
     if (vehicle.parkingTarget && (vehicle.parkingTarget.temporary
       || !markedParkingBay(vehicle.parkingTarget))) delete vehicle.parkingTarget;
     // Manually parked (exactly where someone left it) and stolen vehicles
     // persist in place across reloads — never migrated away or deleted.
-    if ((vehicle.parking?.manual || activeTheftCase(state, vehicle.id))
+    const lotId = businessLotBuilding(vehicle);
+    if ((vehicle.parking?.manual && !lotId || activeTheftCase(state, vehicle.id))
       && vehicle.parking && distance(vehicle, vehicle.parking) < .01) {
       rememberParkedVehicle(state, vehicle, vehicle.parking, vehicle.parking.parkedBy);
       continue;
@@ -431,7 +547,7 @@ export function migrateParking(state: WorldState): number {
     const overlapping = state.vehicles.some(v => v !== vehicle && v.zone === 'town' && !v.driver
       && distance(v, vehicle) < 3.1
       && ordered.indexOf(v) < ordered.indexOf(vehicle));
-    const inHomeBay = !home || vehicleInServiceHomeBay(vehicle);
+    const inHomeBay = (!home || vehicleInServiceHomeBay(vehicle)) && (!lotId || vehicleInBusinessLot(vehicle));
     if (bay && !overlapping && inHomeBay) {
       // Snap to the bay centre/heading so orientation aligns with the bay.
       vehicle.x = bay.x; vehicle.y = bay.y; vehicle.facing = bay.facing;
@@ -445,7 +561,8 @@ export function migrateParking(state: WorldState): number {
     const anchors = [home, vehicle.companyId === 'taxi' ? 'garage' : vehicle.companyId,
       owner?.home, owner?.workplace]
       .filter((id): id is string => !!id && !!building(id));
-    const spot = (home ? chooseServiceHomeBay(state, vehicle) : undefined)
+    const spot = (lotId ? chooseBusinessParkingSpot(state, lotId, vehicle.id) : undefined)
+      ?? (home ? chooseServiceHomeBay(state, vehicle) : undefined)
       ?? anchors.map(id => chooseParkingSpot(state, id, vehicle.id)).find(Boolean)
       ?? chooseParkingSpot(state, vehicle, vehicle.id)
       ?? anchors.map(id => chooseParkingSpot(state, id, vehicle.id, 70)).find(Boolean)

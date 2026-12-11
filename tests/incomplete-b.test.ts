@@ -55,7 +55,7 @@ describe('taxi fare settlement', () => {
     const ride = { id: 'r1', driverId: driver.id } as TaxiRide;
     const { driverShare, companyShare } = settleTaxiFare(sim.state, 100, ride);
     expect(driverShare).toBe(70); expect(companyShare).toBe(30);
-    expect(driver.bank).toBe(bank + 70);
+    expect(driver.bank).toBe(bank + 67); // 70 gross, BJP 4% salary tax = 3 to Community Aid
     expect(sim.state.stock.garage.cash).toBe(till + 30);
     expect(sim.state.ledger.some(l => l.actor === driver.id && /Taxi fare earnings/.test(l.reason))).toBe(true);
     // Every rupee is accounted: driver 70 + company till 30 = full fare,

@@ -87,10 +87,11 @@ function fallbackProposal(state: WorldState) {
   const aid = state.communityAid ?? createCommunityAid();
   const need = obligations(state);
   let salary = aid.salaryTaxRate ?? 0.05, business = aid.businessTaxRate ?? 0.30, reason = 'Balance healthy, tax rates rakhe.';
-  if ((aid.balance ?? 0) < need || (aid.debt ?? 0) > 0) {
-    salary += 0.01; business += 0.03; reason = 'Fund kam / karz hai, tax thoda badhaya taaki support aur civic salary chalti rahe.';
-  } else if ((aid.balance ?? 0) > need * 3) {
-    salary -= 0.005; business -= 0.02; reason = 'Fund me surplus hai, tax thoda kam kiya.';
+  const debtGrowing = (aid.debt ?? 0) > (aid.lastReviewDebt ?? 0);
+  if (debtGrowing || (aid.balance ?? 0) < need) {
+    business += 0.02; reason = 'Karz badh raha hai, business tax thoda badhaya (salary tax same, common logo par bojh nahi).';
+  } else if ((aid.debt ?? 0) === 0 && (aid.balance ?? 0) > need * 3) {
+    business -= 0.02; reason = 'Fund me surplus hai aur karz nahi, business tax thoda kam kiya.';
   }
   const gangs = ensureGangState(state).factions as Record<string, any>;
   const day = Math.floor(state.minutes / 1440);
@@ -151,8 +152,8 @@ export function applyTownDecision(state: WorldState, proposal?: any, source: 'ki
   aid.ledger ??= []; aid.reviews ??= [];
   const oldSalary = aid.salaryTaxRate ?? 0.05, oldBusiness = aid.businessTaxRate ?? 0.30;
   // Step-limit AI moves so one review can never swing taxes wildly.
-  const salary = clamp(finite(proposal?.salaryTaxRate) ?? fb.salaryTaxRate, oldSalary - 0.01, oldSalary + 0.01);
-  const business = clamp(finite(proposal?.businessTaxRate) ?? fb.businessTaxRate, oldBusiness - 0.03, oldBusiness + 0.03);
+  const salary = oldSalary; // Salary tax par haath nahi — sirf business tax adjust hota hai.
+  const business = clamp(finite(proposal?.businessTaxRate) ?? fb.businessTaxRate, oldBusiness - 0.02, oldBusiness + 0.02);
   aid.salaryTaxRate = clamp(Math.round(salary * 1000) / 1000, SALARY_TAX_MIN, SALARY_TAX_MAX);
   aid.businessTaxRate = clamp(Math.round(business * 1000) / 1000, BUSINESS_TAX_MIN, BUSINESS_TAX_MAX);
   const reason = String(proposal?.reason || fb.reason).slice(0, 240);
@@ -175,7 +176,7 @@ export function applyTownDecision(state: WorldState, proposal?: any, source: 'ki
     day, source, reason, salaryTaxRate: aid.salaryTaxRate, businessTaxRate: aid.businessTaxRate,
     gangExport, venueKind: venue?.kind,
   };
-  decisions.lastReviewDay = day;
+  decisions.lastReviewDay = day; aid.lastReviewDebt = aid.debt ?? 0;
   decisions.history = [...decisions.history, record].slice(-12);
   aid.reviews.push({
     day, balance: aid.balance, debt: aid.debt ?? 0,

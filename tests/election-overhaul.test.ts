@@ -145,21 +145,24 @@ describe('election overhaul', () => {
     const aid = sim.state.communityAid;
     aid.balance = 10000;
     const cashBefore = mayor.cash;
+    // Gross 2000 from fund, salary tax (BJP 4% = 80) retained back,
+    // PF 2% = 40: Mayor nets 1880, fund net spend 1920.
     expect(payMayorDailySalary(sim.state)).toBe(2000);
-    expect(aid.balance).toBe(8000);
-    expect(mayor.cash).toBe(cashBefore + 2000);
-    expect(aid.ledger[0].reason).toContain('Mayor Daily Salary (Community Aid Fund)');
-    expect(sim.state.ledger.some(l => l.actor === mayor.id && l.amount === 2000
-      && l.reason === 'Mayor Daily Salary (Community Aid Fund)')).toBe(true);
+    expect(aid.balance).toBe(8080);
+    expect(mayor.cash).toBe(cashBefore + 1880);
+    expect(aid.ledger.some((l: any) => l.reason === 'Mayor Daily Salary (Community Aid Fund)' && l.amount === 2000)).toBe(true);
+    expect(aid.ledger.some((l: any) => l.reason === 'Salary tax retained' && l.amount === 80)).toBe(true);
+    expect(sim.state.ledger.some(l => l.actor === mayor.id && l.amount === 1880
+      && /Mayor Daily Salary/.test(l.reason))).toBe(true);
     // Same day again: no double pay.
     expect(payMayorDailySalary(sim.state)).toBe(0);
-    expect(aid.balance).toBe(8000);
-    // Short fund: clamped, shortfall logged, never negative.
+    expect(aid.balance).toBe(8080);
+    // Short fund: borrows from community bank, full gross still paid.
     sim.state.minutes += 1440;
-    aid.balance = 500;
-    expect(payMayorDailySalary(sim.state)).toBe(500);
-    expect(aid.balance).toBe(0);
-    expect(e.mayorSalaryShortfall).toBe(1500);
-    expect(aid.ledger[0].reason).toContain('shortfall');
+    aid.balance = 500; const debtBefore = aid.debt;
+    expect(payMayorDailySalary(sim.state)).toBe(2000);
+    expect(aid.debt).toBe(debtBefore + 1500);
+    expect(aid.balance).toBe(80);
+    expect(e.mayorSalaryShortfall).toBe(0);
   });
 });

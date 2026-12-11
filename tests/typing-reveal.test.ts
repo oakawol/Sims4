@@ -49,7 +49,7 @@ describe('typing reveal timing', () => {
 describe('manager mail typing reveal', () => {
   it('boss reply is held with no placeholder leak, while leave is already applied', () => {
     const sim = new Simulation(); const player = sim.addPlayer('worker', 'Worker', 'male');
-    sim.state.minutes = 500; sim.command(player.id, { type: 'job', role: 'coder' });
+    sim.state.minutes = 500; sim.command(player.id, { type: 'job', role: 'coder' }); player.employment!.hiredAt -= 7*1440;
     const mail = sim.state.workEmails![0];
     const before = Date.now();
     expect(replyWorkEmail(sim.state, player, mail.id, 'can i take leave today')).toContain('sent');

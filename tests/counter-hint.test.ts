@@ -56,7 +56,7 @@ describe('counter hint routing', () => {
     for (const zone of ['grocer', 'pharmacy', 'gunshop', 'tailor', 'cafe', 'poha']) {
       expect(isShopCounterZone(zone)).toBe(true);
       expect(counterHint(zone, 'counter')).toMatch(/Open Shops in your phone/);
-      expect(counterServiceApp(zone, 'counter', SHOP_COUNTER_ZONES)).toBe('shops');
+      expect(counterServiceApp(zone, 'counter', SHOP_COUNTER_ZONES)).toBe('shop');
     }
     const { sim, counter } = simAtCounter('grocer');
     expect(sim.command('p1', { type: 'interact', propId: counter.id }))

@@ -1,5 +1,6 @@
 /**
- * IndoreGram phone app UI (feed / explore / camera / profile).
+ * IndoreGram phone app UI — flagship Instagram-style dark mode
+ * (stories / feed / explore / AI camera / profile / DMs / comments).
  * Plain HTML template strings; the parent (client/ui.ts) delegates clicks
  * for data-action="gram-*" to handleGramAction and submits for
  * data-form="gram-*" to handleGramSubmit, imports indoregram.css, and
@@ -44,6 +45,9 @@ export const gramUiState: {
   dmDrafts: Record<string, string>;
   selectedPostId: string;
   storyReplyDraft: string;
+  /** Per-post comment drafts, so the 900ms rerender never eats typing. */
+  commentDrafts: Record<string, string>;
+  dmSearchQuery: string;
 } = {
   tab: 'feed',
   exploreChip: 'all',
@@ -64,6 +68,8 @@ export const gramUiState: {
   dmDrafts: {},
   selectedPostId: '',
   storyReplyDraft: '',
+  commentDrafts: {},
+  dmSearchQuery: '',
 };
 
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c =>
@@ -101,6 +107,9 @@ const ICON = {
   camera: () => svg('<path d="M4 8h3l2-2.5h6L17 8h3v11H4Z"/><circle cx="12" cy="13" r="3.4"/>'),
   dm: () => svg('<path d="M21 3 10.5 13.5"/><path d="M21 3l-6.8 18-3.7-7.5L3 9.8Z"/>'),
   back: () => svg('<path d="m14.5 5-7 7 7 7"/>'),
+  search: () => svg('<circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.6-4.6"/>'),
+  grid: () => svg('<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>'),
+  sparkle: () => svg('<path d="M12 3.5 13.8 9 19.5 12 13.8 15 12 20.5 10.2 15 4.5 12 10.2 9Z"/><path d="M18.5 3v3M17 4.5h3"/>'),
   verified: () => svg('<circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-5"/>', true),
 };
 
@@ -137,6 +146,7 @@ const photoImg = (photo: GramPhoto, id: string, cls: string, alt: string) =>
 const avatar = (authorId: string, name: string, cls = '') =>
   `<span class="gram-avatar ${cls}"><span class="gram-avatar-initial" aria-hidden="true">${esc((name || '?').trim().charAt(0).toUpperCase() || '?')}</span><img data-actor-portrait="${esc(authorId)}" alt="" hidden></span>`;
 
+function clockTime(at: number): string { const mins=((Math.floor(at)%1440)+1440)%1440; return `${String(Math.floor(mins/60)).padStart(2,'0')}:${String(mins%60).padStart(2,'0')}`; }
 function relTime(state: WorldState, at: number): string {
   const diff = Math.max(0, Math.floor(state.minutes - at));
   if (diff < 1) return 'just now';
@@ -154,6 +164,26 @@ const actorName = (state: WorldState, id: string) =>
 
 const liveStories = (state: WorldState): GramStory[] =>
   (state.indoreGram?.stories ?? []).filter(s => state.minutes < s.expiresAt);
+
+/**
+ * Instagram tray order: your story first, then unseen rings, then seen
+ * (grey) rings — newest first inside each group. One ring per author:
+ * an author's first unseen story wins, else their newest story.
+ */
+function orderedStories(state: WorldState, player: Actor): GramStory[] {
+  const byAuthor = new Map<string, GramStory>();
+  for (const story of [...liveStories(state)].sort((a, b) => b.at - a.at)) {
+    const kept = byAuthor.get(story.authorId);
+    if (!kept || (kept.viewedBy.includes(player.id) && !story.viewedBy.includes(player.id))) {
+      byAuthor.set(story.authorId, story);
+    }
+  }
+  const rank = (story: GramStory) =>
+    story.authorId === player.id ? 0 : story.viewedBy.includes(player.id) ? 2 : 1;
+  return [...byAuthor.values()].sort((a, b) => rank(a) - rank(b) || b.at - a.at);
+}
+const hasUnseenStory = (state: WorldState, player: Actor, authorId: string) =>
+  liveStories(state).some(s => s.authorId === authorId && !s.viewedBy.includes(player.id));
 
 const waypointAttrs = (post: GramPost) =>
   `data-action="gram-waypoint" data-building="${esc(post.buildingId || post.photo?.buildingId || '')}" data-x="${esc(post.photo?.x ?? 0)}" data-y="${esc(post.photo?.y ?? 0)}" data-label="${esc(post.location)}"`;
@@ -182,7 +212,7 @@ function headerHtml(state: WorldState, player: Actor): string {
     : gramUiState.view === 'post' ? 'Post' : 'IndoreGram';
   return `<header class="gram-header">
     ${inSub ? `<button type="button" class="gram-icon-btn" data-action="gram-back" aria-label="Back">${ICON.back()}</button>` : ''}
-    <h2 class="gram-logo ${title !== 'IndoreGram' ? 'gram-logo-sm' : ''}">${esc(title)}</h2>
+    <h2 class="gram-logo ${title !== 'IndoreGram' ? 'gram-logo-sm' : ''}">${esc(title)}${title === 'IndoreGram' ? '<span class="gram-logo-dot" aria-hidden="true"></span>' : ''}</h2>
     <div class="gram-header-actions">
       <button type="button" class="gram-icon-btn" data-action="gram-notifications" aria-label="Notifications">${ICON.heart(gramUiState.view === 'notifications')}${badge(unreadActivityCount(state, player))}</button>
       <button type="button" class="gram-icon-btn" data-action="gram-dm-inbox" aria-label="Direct messages">${ICON.dm()}${badge(unreadDmCount(state, player))}</button>
@@ -192,12 +222,12 @@ function headerHtml(state: WorldState, player: Actor): string {
 }
 
 function storiesHtml(state: WorldState, player: Actor): string {
-  const stories = liveStories(state);
+  const stories = orderedStories(state, player);
   const own = stories.find(s => s.authorId === player.id);
   const others = stories.filter(s => s.authorId !== player.id);
   const tile = (story: GramStory) => {
     const seen = story.viewedBy.includes(player.id);
-    return `<button type="button" class="gram-story" data-action="gram-story" data-id="${esc(story.id)}" aria-label="Story by ${esc(story.authorName)}">
+    return `<button type="button" class="gram-story ${seen ? 'gram-story-seen' : 'gram-story-unseen'}" data-action="gram-story" data-id="${esc(story.id)}" aria-label="Story by ${esc(story.authorName)}${seen ? ' (seen)' : ''}">
       <span class="gram-ring ${seen ? 'gram-ring-seen' : ''}">${avatar(story.authorId, story.authorName)}</span>
       <span class="gram-story-handle">${esc(story.handle)}</span>
     </button>`;
@@ -206,13 +236,19 @@ function storiesHtml(state: WorldState, player: Actor): string {
       <span class="gram-ring gram-ring-own">${avatar(player.id, player.name)}<span class="gram-story-plus">${ICON.plus()}</span></span>
       <span class="gram-story-handle">Your story</span>
     </button>`;
-  return `<div class="gram-stories" aria-label="Stories">${playerTile}${others.map(tile).join('')}</div>`;
+  return `<div class="gram-stories" data-hscroll="gram-stories" aria-label="Stories">${playerTile}${others.map(tile).join('')}</div>`;
 }
 
 function storyViewerHtml(state: WorldState, player: Actor): string {
-  const stories = liveStories(state);
-  const story = stories.find(s => s.id === gramUiState.storyId);
-  if (!story) return '';
+  const ordered = orderedStories(state, player);
+  // A story opened before its author posted a newer one is not in the
+  // deduped tray list; keep showing it instead of vanishing mid-view.
+  const opened = liveStories(state).find(s => s.id === gramUiState.storyId);
+  if (!opened) return '';
+  const stories = ordered.some(s => s.id === opened.id)
+    ? ordered
+    : [opened, ...ordered.filter(s => s.authorId !== opened.authorId)];
+  const story = opened;
   const index = stories.indexOf(story);
   const hasNext = index >= 0 && index < stories.length - 1;
   return `<div class="gram-story-viewer" role="dialog" aria-label="Story by ${esc(story.authorName)}">
@@ -249,7 +285,7 @@ function likedByHtml(state: WorldState, player: Actor, post: GramPost): string {
 function commentsHtml(state: WorldState, post: GramPost): string {
   const open = gramUiState.openComments.has(post.id);
   const shown = open ? post.comments : post.comments.slice(-2);
-  const list = shown.map(c => `<p class="gram-comment"><button type="button" class="gram-comment-author" data-action="gram-profile" data-id="${esc(c.authorId)}"><strong>${esc(c.authorName)}</strong></button> ${richText(c.text)} <span class="gram-muted">${esc(relTime(state, c.at))}</span></p>`).join('');
+  const list = shown.map(c => `<div class="gram-comment">${avatar(c.authorId, c.authorName, 'gram-avatar-xs')}<p class="gram-comment-text"><button type="button" class="gram-comment-author" data-action="gram-profile" data-id="${esc(c.authorId)}"><strong>${esc(c.authorName)}</strong></button> ${richText(c.text)} <span class="gram-muted gram-comment-time">${esc(relTime(state, c.at))}</span></p></div>`).join('');
   const toggle = post.comments.length > 2
     ? `<button type="button" class="gram-view-comments" data-action="gram-comments" data-id="${esc(post.id)}">${open ? 'Hide comments' : `View all ${post.comments.length} comments`}</button>`
     : '';
@@ -262,12 +298,14 @@ function postCardHtml(state: WorldState, player: Actor, post: GramPost): string 
   const burst = gramUiState.burstId === post.id;
   return `<article class="gram-card" data-gram-card="${esc(post.id)}">
     <div class="gram-card-head">
-      <button type="button" class="gram-avatar-btn" data-action="gram-profile" data-id="${esc(post.authorId)}" aria-label="Open @${esc(post.handle)} profile">${avatar(post.authorId, post.authorName)}</button>
+      <button type="button" class="gram-avatar-btn ${hasUnseenStory(state, player, post.authorId) ? 'gram-avatar-story' : ''}" data-action="gram-profile" data-id="${esc(post.authorId)}" aria-label="Open @${esc(post.handle)} profile">${avatar(post.authorId, post.authorName)}</button>
       <span class="gram-card-who">
-        <button type="button" class="gram-card-name gram-author-btn" data-action="gram-profile" data-id="${esc(post.authorId)}"><strong>@${esc(post.handle)}</strong>${post.roleTag ? `<span class="gram-role">${esc(post.roleTag)}</span>` : ''}</button>
+        <span class="gram-card-name-row">
+          <button type="button" class="gram-card-name gram-author-btn" data-action="gram-profile" data-id="${esc(post.authorId)}"><strong>@${esc(post.handle)}</strong>${post.roleTag ? `<span class="gram-role">${esc(post.roleTag)}</span>` : ''}</button>
+          <span class="gram-muted gram-card-time">· ${esc(relTime(state, post.at))}</span>
+        </span>
         <button type="button" class="gram-location" ${waypointAttrs(post)}>${ICON.pin()}<span>${esc(post.location)}</span></button>
       </span>
-      <span class="gram-muted gram-card-time">${esc(relTime(state, post.at))}</span>
     </div>
     <div class="gram-photo-wrap" data-action="gram-photo" data-id="${esc(post.id)}" role="button" aria-label="Photo by ${esc(post.authorName)}. Double-tap to like">
       ${photoImg(post.photo, post.id, 'gram-photo', `Photo by ${post.authorName} at ${post.location}`)}
@@ -275,7 +313,7 @@ function postCardHtml(state: WorldState, player: Actor, post: GramPost): string 
     </div>
     <div class="gram-actions">
       <button type="button" class="gram-icon-btn ${liked ? 'gram-liked' : ''}" data-action="gram-like" data-id="${esc(post.id)}" aria-label="${liked ? 'Unlike' : 'Like'} post" aria-pressed="${liked}">${ICON.heart(liked)}</button>
-      <button type="button" class="gram-icon-btn" data-action="gram-comments" data-id="${esc(post.id)}" aria-label="Comments">${ICON.comment()}</button>
+      <button type="button" class="gram-icon-btn gram-icon-btn-count" data-action="gram-comments" data-id="${esc(post.id)}" aria-label="Comments (${post.comments.length})">${ICON.comment()}${post.comments.length ? `<span class="gram-action-count">${post.comments.length}</span>` : ''}</button>
       ${post.authorId !== player.id ? `<button type="button" class="gram-icon-btn" data-action="gram-share-post" data-id="${esc(post.id)}" data-author="${esc(post.authorId)}" aria-label="Share post in DM">${ICON.dm()}</button>` : ''}
       <button type="button" class="gram-icon-btn" ${waypointAttrs(post)} aria-label="Show ${esc(post.location)} on map">${ICON.pin()}</button>
       <span class="gram-actions-spacer"></span>
@@ -285,9 +323,9 @@ function postCardHtml(state: WorldState, player: Actor, post: GramPost): string 
       ${likedByHtml(state, player, post)}
       <p class="gram-caption"><strong>@${esc(post.handle)}</strong> ${richText(post.caption)}</p>
       ${commentsHtml(state, post)}
-      <form class="gram-comment-form" data-form="gram-comment" data-post-id="${esc(post.id)}">
+      <form class="gram-comment-form" data-form="gram-comment" data-post-id="${esc(post.id)}" data-recipient="${esc(post.id)}">
         ${avatar(player.id, player.name, 'gram-avatar-xs')}
-        <input name="text" maxlength="140" placeholder="Add a comment…" aria-label="Add a comment" autocomplete="off">
+        <input name="text" value="${esc(gramUiState.commentDrafts[post.id] || '')}" data-input="gram-comment-draft" maxlength="140" placeholder="Add a comment…" aria-label="Add a comment" autocomplete="off">
         <button type="submit" class="gram-post-btn">Post</button>
       </form>
     </div>
@@ -321,16 +359,32 @@ function explorePosts(state: WorldState): GramPost[] {
   }
 }
 
-const thumbHtml = (post: GramPost) =>
-  `<button type="button" class="gram-thumb" data-action="gram-open" data-id="${esc(post.id)}" aria-label="Open post by ${esc(post.authorName)} at ${esc(post.location)}">
+const thumbHtml = (post: GramPost, cls = '') =>
+  `<button type="button" class="gram-thumb ${cls}" data-action="gram-open" data-id="${esc(post.id)}" aria-label="Open post by ${esc(post.authorName)} at ${esc(post.location)}">
     ${photoImg(post.photo, post.id, 'gram-thumb-img', '')}
-    <span class="gram-thumb-meta">${ICON.heart(true)} ${post.likes.length}</span>
+    <span class="gram-thumb-meta">${ICON.heart(true)} ${post.likes.length}${post.comments.length ? ` · ${ICON.comment()} ${post.comments.length}` : ''}</span>
   </button>`;
 
 function followBtn(state: WorldState, player: Actor, targetId: string, cls = ''): string {
   if (targetId === player.id) return '';
   const following = gramIsFollowing(state, player.id, targetId);
   return `<button type="button" class="gram-follow-btn ${following ? 'gram-following' : ''} ${cls}" data-action="gram-follow" data-id="${esc(targetId)}" aria-pressed="${following}">${following ? 'Following ✓' : 'Follow'}</button>`;
+}
+/** "Suggested for you" rail: adults you don't follow yet, most-followed first. */
+function suggestedHtml(state: WorldState, player: Actor): string {
+  const people = [...Object.values(state.npcs), ...Object.values(state.players)]
+    .filter(a => a.id !== player.id && (a.age === undefined || a.age >= 18) && !gramIsFollowing(state, player.id, a.id))
+    .sort((a, b) => gramFollowerCount(state, b) - gramFollowerCount(state, a))
+    .slice(0, 8);
+  if (!people.length) return '';
+  return `<div class="gram-suggested"><h3 class="gram-section-title gram-suggested-title">Suggested for you</h3>
+    <div class="gram-suggested-rail" data-hscroll="gram-suggested">${people.map(a => `<div class="gram-suggested-card">
+      <button type="button" class="gram-suggested-main" data-action="gram-profile" data-id="${esc(a.id)}">
+        <span class="gram-ring gram-ring-md ${hasUnseenStory(state, player, a.id) ? '' : 'gram-ring-seen'}">${avatar(a.id, a.name)}</span>
+        <strong>@${esc(instagramHandleFor(a))}</strong>
+        <small>${esc(a.job || 'Indori')} · ${gramFollowerCount(state, a)} followers</small>
+      </button>${followBtn(state, player, a.id, 'gram-follow-sm')}
+    </div>`).join('')}</div></div>`;
 }
 function exploreHtml(state: WorldState, player: Actor): string {
   const query = gramUiState.searchQuery.trim().toLowerCase().replace(/^@/, '');
@@ -346,10 +400,12 @@ function exploreHtml(state: WorldState, player: Actor): string {
   const chips = CHIPS.map(chip =>
     `<button type="button" class="gram-chip ${gramUiState.exploreChip === chip.id ? 'gram-chip-active' : ''}" data-action="gram-chip" data-chip="${esc(chip.id)}" aria-pressed="${gramUiState.exploreChip === chip.id}">${esc(chip.label)}</button>`).join('');
   const posts = explorePosts(state);
+  // Explore mosaic: every 10th tile runs large (2x2), like Instagram Explore.
   const grid = posts.length
-    ? `<div class="gram-grid">${posts.map(thumbHtml).join('')}</div>`
+    ? `<div class="gram-grid gram-grid-explore">${posts.map((post, i) => thumbHtml(post, i % 10 === 4 ? 'gram-thumb-large' : '')).join('')}</div>`
     : `<div class="gram-empty"><h3>Nothing here yet</h3><p>No posts in this corner of Indore right now. Try another chip, or post the first one.</p></div>`;
-  return `<form class="gram-search-form" data-form="gram-search"><input name="query" value="${esc(gramUiState.searchQuery)}" data-input="gram-search" placeholder="Search people, @handles, jobs, Rajwada, Sarafa…" autocomplete="off" aria-label="Search IndoreGram people"></form>${peopleHtml}<div class="gram-chips">${chips}</div>${grid}`;
+  const suggested = query ? '' : suggestedHtml(state, player);
+  return `<form class="gram-search-form" data-form="gram-search"><span class="gram-search-icon">${ICON.search()}</span><input name="query" value="${esc(gramUiState.searchQuery)}" data-input="gram-search" placeholder="Search people, @handles, jobs, Rajwada, Sarafa…" autocomplete="off" aria-label="Search IndoreGram people">${gramUiState.searchQuery ? `<button type="button" class="gram-search-clear" data-action="gram-search-clear" aria-label="Clear search">${ICON.close()}</button>` : ''}</form>${peopleHtml}<div class="gram-chips" data-hscroll="gram-chips">${chips}</div>${suggested}${grid}`;
 }
 
 /* ---------- camera ---------- */
@@ -371,21 +427,23 @@ function cameraHtml(state: WorldState, player: Actor): string {
   const url = viewfinderUrl(state, player);
   const target = gramUiState.postTarget;
   const filters = GRAM_FILTERS.map(filter =>
-    `<button type="button" class="gram-chip ${gramUiState.filter === filter ? 'gram-chip-active' : ''}" data-action="gram-filter" data-filter="${esc(filter)}" aria-pressed="${gramUiState.filter === filter}">${esc(FILTER_LABELS[filter])}</button>`).join('');
+    `<button type="button" class="gram-filter-chip ${gramUiState.filter === filter ? 'gram-filter-active' : ''}" data-action="gram-filter" data-filter="${esc(filter)}" aria-pressed="${gramUiState.filter === filter}"><span class="gram-filter-swatch gram-filter-${esc(filter)}" aria-hidden="true"></span>${esc(FILTER_LABELS[filter])}</button>`).join('');
   return `<div class="gram-camera">
     <div class="gram-viewfinder">
       ${url ? `<img class="gram-viewfinder-img" src="${esc(url)}" alt="Live viewfinder preview">` : `<div class="gram-viewfinder-empty">${ICON.camera()}<span>Viewfinder warming up…</span></div>`}
+      <span class="gram-viewfinder-ai">${ICON.sparkle()} AI scene photo</span>
       <span class="gram-viewfinder-loc">${ICON.pin()} ${esc(gramLocation(player).location)}</span>
       <span class="gram-viewfinder-filter">${esc(FILTER_LABELS[gramUiState.filter])}</span>
     </div>
-    <p class="gram-note">Your photo is a scene snapshot of your current surroundings — where you stand is what Indore sees.</p>
-    <div class="gram-chips gram-filter-chips" aria-label="Photo filter">${filters}</div>
+    <p class="gram-note">AI paints a photo of your current surroundings — where you stand is what Indore sees.</p>
+    <div class="gram-filter-rail" data-hscroll="gram-filters" aria-label="Photo filter">${filters}</div>
     <form class="gram-post-form" data-form="gram-post">
       <div class="gram-target-toggle" role="group" aria-label="Share to">
         <button type="button" class="gram-target ${target === 'feed' ? 'gram-target-active' : ''}" data-action="gram-post-target" data-target="feed" aria-pressed="${target === 'feed'}">Feed</button>
         <button type="button" class="gram-target ${target === 'story' ? 'gram-target-active' : ''}" data-action="gram-post-target" data-target="story" aria-pressed="${target === 'story'}">Story</button>
       </div>
-      <textarea name="caption" maxlength="220" rows="3" placeholder="${target === 'story' ? 'Add a line for your story…' : 'Write a caption… #IndoreGram'}" aria-label="Caption">${esc(gramUiState.captionDraft)}</textarea>
+      <textarea name="caption" data-input="gram-caption-draft" maxlength="220" rows="3" placeholder="${target === 'story' ? 'Add a line for your story…' : 'Write a caption… #IndoreGram'}" aria-label="Caption">${esc(gramUiState.captionDraft)}</textarea>
+      <span class="gram-caption-count" aria-hidden="true">${gramUiState.captionDraft.length} / 220</span>
       <div class="gram-camera-actions">
         <button type="submit" class="gram-primary-btn gram-grow">${target === 'story' ? 'Share Story' : 'Post'}</button>
         <button type="button" class="gram-secondary-btn" data-action="gram-add-story">Add Story</button>
@@ -418,11 +476,12 @@ function profileHtml(state: WorldState, player: Actor): string {
     ${isOwn
       ? `<div class="gram-profile-actions"><button type="button" class="gram-secondary-btn gram-grow" data-action="gram-tab" data-tab="camera">Share a photo</button><button type="button" class="gram-secondary-btn gram-grow" data-action="gram-dm-inbox">Messages${unreadDmCount(state, player) ? ` (${unreadDmCount(state, player)})` : ''}</button></div>`
       : `<div class="gram-profile-actions">${followBtn(state, player, subject.id, 'gram-grow')}<button type="button" class="gram-secondary-btn gram-grow" data-action="gram-open-dm" data-id="${esc(subject.id)}">Message</button></div>`}
+    <div class="gram-profile-tabs" aria-hidden="true"><span class="gram-profile-tab gram-profile-tab-active">${ICON.grid()}</span><span class="gram-profile-tab">${ICON.bookmark()}</span></div>
     <h3 class="gram-section-title">${isOwn ? 'Your posts' : 'Posts'}</h3>
-    ${own.length ? `<div class="gram-grid">${own.map(thumbHtml).join('')}</div>`
+    ${own.length ? `<div class="gram-grid">${own.map(post => thumbHtml(post)).join('')}</div>`
       : `<div class="gram-empty gram-empty-sm"><p>${isOwn ? 'No posts yet — your first Indore moment is waiting.' : 'Abhi koi post nahi hai.'}</p></div>`}
     ${isOwn ? '<h3 class="gram-section-title">Saved</h3>' : ''}
-    ${isOwn ? (savedPosts.length ? `<div class="gram-grid">${savedPosts.map(thumbHtml).join('')}</div>`
+    ${isOwn ? (savedPosts.length ? `<div class="gram-grid">${savedPosts.map(post => thumbHtml(post)).join('')}</div>`
       : `<div class="gram-empty gram-empty-sm"><p>Nothing saved yet. Tap the bookmark on any post to keep it here.</p></div>`) : ''}
   </div>`;
 }
@@ -431,19 +490,26 @@ function profileHtml(state: WorldState, player: Actor): string {
 function notificationsHtml(state: WorldState, player: Actor): string {
   const events = [...(state.indoreGram?.activityLog ?? [])].filter(e => e.targetId === player.id).reverse();
   if (!events.length) return `<div class="gram-empty">${ICON.heart()}<h3>No notifications yet</h3><p>Likes, comments, follows aur story views yahan dikhenge.</p></div>`;
-  return `<div class="gram-notifications">${events.map(e => `
+  const row = (e: typeof events[number]) => `
     <div class="gram-notif-row ${e.seen ? '' : 'gram-notif-unread'}">
       <button type="button" class="gram-person-main" data-action="gram-profile" data-id="${esc(e.actorId)}">
         ${avatar(e.actorId, e.actorName || e.actorId)}<span><strong>${esc(e.text)}</strong><small>${esc(relTime(state, e.at))}</small></span>
       </button>
       ${e.postId ? `<button type="button" class="gram-notif-post" data-action="gram-open" data-id="${esc(e.postId)}">Post</button>` : followBtn(state, player, e.actorId)}
-    </div>`).join('')}</div>`;
+    </div>`;
+  const fresh = events.filter(e => !e.seen);
+  const earlier = events.filter(e => e.seen);
+  return `<div class="gram-notifications">
+    ${fresh.length ? `<h3 class="gram-section-title">New</h3>${fresh.map(row).join('')}` : ''}
+    ${earlier.length ? `<h3 class="gram-section-title">Earlier</h3>${earlier.map(row).join('')}` : ''}
+  </div>`;
 }
 const gramFree = (a: Actor) => !/sleep|work|shift|duty|jail|hospital|teaching|studying/i.test(a.activity || '');
 function dmInboxHtml(state: WorldState, player: Actor): string {
   const dms = state.indoreGram?.dms ?? [];
   const partners = new Map<string, { lastAt: number; lastText: string; unread: number }>();
   for (const m of dms) {
+    if (m.aiPending || !m.text.trim()) continue;
     const partner = m.fromId === player.id ? m.toId : m.fromId;
     const cur = partners.get(partner) || { lastAt: 0, lastText: '', unread: 0 };
     if (m.at >= cur.lastAt) { cur.lastAt = m.at; cur.lastText = (m.fromId === player.id ? 'You: ' : '') + m.text; }
@@ -453,38 +519,56 @@ function dmInboxHtml(state: WorldState, player: Actor): string {
   // Suggestions: people you follow / mutuals, even before first DM.
   for (const id of state.indoreGram?.profiles?.[player.id]?.following ?? [])
     if (!partners.has(id)) partners.set(id, { lastAt: 0, lastText: 'Say hello 👋', unread: 0 });
+  const query = gramUiState.dmSearchQuery.trim().toLowerCase().replace(/^@/, '');
   const rows = [...partners.entries()]
     .map(([id, info]) => ({ actor: state.npcs[id] || state.players[id], info }))
-    .filter(r => r.actor)
+    .filter(r => r.actor && (!query ||
+      `${r.actor.name} ${instagramHandleFor(r.actor)} ${r.info.lastText}`.toLowerCase().includes(query)))
     .sort((a, b) => b.info.lastAt - a.info.lastAt);
-  if (!rows.length) return `<div class="gram-empty">${ICON.dm()}<h3>No messages yet</h3><p>Explore me kisi ko follow karo, phir Message dabao.</p>
+  const search = `<form class="gram-search-form gram-dm-search" data-form="gram-dm-search"><span class="gram-search-icon">${ICON.search()}</span><input name="query" value="${esc(gramUiState.dmSearchQuery)}" data-input="gram-dm-search" placeholder="Search messages…" autocomplete="off" aria-label="Search messages">${gramUiState.dmSearchQuery ? `<button type="button" class="gram-search-clear" data-action="gram-dm-search-clear" aria-label="Clear message search">${ICON.close()}</button>` : ''}</form>`;
+  if (!rows.length && !query) return `${search}<div class="gram-empty">${ICON.dm()}<h3>No messages yet</h3><p>Explore me kisi ko follow karo, phir Message dabao.</p>
     <button type="button" class="gram-primary-btn" data-action="gram-tab" data-tab="explore">Explore people</button></div>`;
-  return `<div class="gram-dm-inbox">${rows.map(({ actor, info }) => `
+  const notes = orderedStories(state, player).filter(st => st.authorId !== player.id).slice(0, 10);
+  const notesHtml = !query && notes.length ? `<div class="gram-dm-notes" data-hscroll="gram-dm-notes" aria-label="Stories">${notes.map(st => {
+    const seen = st.viewedBy.includes(player.id);
+    return `<button type="button" class="gram-story gram-story-sm ${seen ? 'gram-story-seen' : ''}" data-action="gram-story" data-id="${esc(st.id)}" aria-label="Story by ${esc(st.authorName)}">
+      <span class="gram-ring gram-ring-sm ${seen ? 'gram-ring-seen' : ''}">${avatar(st.authorId, st.authorName)}</span>
+      <span class="gram-story-handle">${esc(st.handle)}</span></button>`;
+  }).join('')}</div>` : '';
+  const list = rows.length ? rows.map(({ actor, info }) => `
     <button type="button" class="gram-dm-row" data-action="gram-open-dm" data-id="${esc(actor!.id)}">
       <span class="gram-dm-avatar">${avatar(actor!.id, actor!.name)}${gramFree(actor!) ? '<span class="gram-online-dot" aria-label="Free now"></span>' : ''}</span>
       <span class="gram-dm-row-main"><strong>@${esc(instagramHandleFor(actor!))}</strong><small class="${info.unread ? 'gram-dm-unread-text' : ''}">${esc(info.lastText)}</small></span>
       <span class="gram-dm-row-side"><small>${info.lastAt ? esc(relTime(state, info.lastAt)) : ''}</small>${info.unread ? `<span class="gram-badge gram-badge-inline">${info.unread}</span>` : ''}</span>
-    </button>`).join('')}</div>`;
+    </button>`).join('') : '<p class="gram-muted gram-people-empty gram-dm-no-match">Is search se koi chat nahi mili.</p>';
+  return `${search}${notesHtml}<div class="gram-dm-inbox">${list}</div>`;
 }
 function dmThreadHtml(state: WorldState, player: Actor): string {
   const partner = state.npcs[gramUiState.dmPartnerId] || state.players[gramUiState.dmPartnerId];
   if (!partner) return `<div class="gram-empty"><h3>Chat nahi mili</h3></div>`;
-  const msgs = (state.indoreGram?.dms ?? [])
-    .filter(m => (m.fromId === player.id && m.toId === partner.id) || (m.fromId === partner.id && m.toId === player.id))
-    .slice(-30);
+const thread = (state.indoreGram?.dms ?? [])
+    .filter(m => (m.fromId === player.id && m.toId === partner.id) || (m.fromId === partner.id && m.toId === player.id));
+  const seenIds = new Set<string>();
+  const msgs = [...thread].sort((a, b) => a.at - b.at)
+    .filter(m => !m.aiPending && m.text.trim() && !seenIds.has(m.id) && (seenIds.add(m.id), true))
+    .filter((m,i,arr)=>i===0||!(arr[i-1].fromId===m.fromId&&arr[i-1].text===m.text&&Math.abs(arr[i-1].at-m.at)<=2)).slice(-30);
   const lastMine = [...msgs].reverse().find(m => m.fromId === player.id);
-  const typing = !!lastMine && !msgs.some(m => m.fromId === partner.id && m.at >= lastMine.at) && !!state.npcs[partner.id];
+  const typing = thread.some(m => m.aiPending && m.fromId === partner.id) || (!!lastMine && !msgs.some(m => m.fromId === partner.id && m.at >= lastMine.at) && !!state.npcs[partner.id]);
   const sharedPost = (id?: string) => id ? (state.indoreGram?.posts ?? []).find(p => p.id === id) : undefined;
+  let lastDay = -1;
   const bubbles = msgs.map(m => {
     const mine = m.fromId === player.id;
     const post = sharedPost(m.sharedPostId);
-    return `<div class="gram-dm-bubble-row ${mine ? 'gram-dm-mine' : ''}">
+    const day = Math.floor(m.at / 1440);
+    const divider = day !== lastDay ? `<div class="gram-dm-day"><span>Day ${day + 1}</span></div>` : '';
+    lastDay = day;
+    return `${divider}<div class="gram-dm-bubble-row ${mine ? 'gram-dm-mine' : ''}">
       ${mine ? '' : avatar(partner.id, partner.name, 'gram-avatar-xs')}
       <div class="gram-dm-bubble">
         ${m.storyReplyText ? `<span class="gram-dm-quote">Story: ${esc(m.storyReplyText)}</span>` : ''}
         ${post ? `<button type="button" class="gram-dm-shared" data-action="gram-open" data-id="${esc(post.id)}">${photoImg(post.photo, post.id, 'gram-dm-shared-img', '')}<small>@${esc(post.handle)} · ${esc(post.location)}</small></button>` : ''}
         <span>${esc(m.text)}</span>
-        <small class="gram-dm-time">${esc(relTime(state, m.at))}${mine && m.seen ? ' · Seen' : ''}</small>
+<small class="gram-dm-time">${esc(clockTime(m.at))}${mine && m.seen && m === lastMine ? ' · Seen' : ''}</small>
       </div>
     </div>`;
   }).join('');
@@ -493,7 +577,7 @@ function dmThreadHtml(state: WorldState, player: Actor): string {
       ${avatar(partner.id, partner.name)}<span><strong>@${esc(instagramHandleFor(partner))}</strong><small>${esc(partner.name)} · ${gramFree(partner) ? 'Free now' : esc(partner.activity || 'Busy')}</small></span>
     </button>
     <div class="gram-dm-messages">${bubbles || '<p class="gram-muted gram-dm-empty">Pehla message bhejo 👋</p>'}
-      ${typing ? `<div class="gram-dm-bubble-row">${avatar(partner.id, partner.name, 'gram-avatar-xs')}<div class="gram-dm-bubble gram-typing"><span></span><span></span><span></span></div></div>` : ''}
+      ${typing ? `<div class="gram-dm-bubble-row" role="status" aria-label="${esc(partner.name)} is typing">${avatar(partner.id, partner.name, 'gram-avatar-xs')}<div class="gram-dm-bubble gram-typing"><span></span><span></span><span></span></div></div>` : ''}
     </div>
     <form class="gram-dm-form" data-form="gram-dm" data-recipient="${esc(partner.id)}">
       <input name="text" value="${esc(gramUiState.dmDrafts[partner.id] || '')}" data-input="gram-dm-draft" maxlength="500" placeholder="Message…" aria-label="Message @${esc(instagramHandleFor(partner))}" autocomplete="off">
@@ -509,14 +593,15 @@ function postDetailHtml(state: WorldState, player: Actor): string {
 }
 
 /* ---------- bottom nav + root ---------- */
-function bottomNavHtml(): string {
+function bottomNavHtml(player: Actor): string {
   const item = (tab: GramTab, label: string, icon: string) =>
     `<button type="button" class="gram-nav-item ${gramUiState.tab === tab ? 'gram-nav-active' : ''}" data-action="gram-tab" data-tab="${tab}" aria-label="${label}" aria-pressed="${gramUiState.tab === tab}">${icon}<small>${label}</small></button>`;
+  const profileIcon = `<span class="gram-nav-avatar ${gramUiState.tab === 'profile' ? 'gram-nav-avatar-active' : ''}">${avatar(player.id, player.name, 'gram-avatar-xs')}</span>`;
   return `<nav class="gram-bottom-nav" aria-label="IndoreGram">
     ${item('feed', 'Feed', ICON.home())}
     ${item('explore', 'Explore', ICON.compass())}
     <button type="button" class="gram-nav-item gram-nav-camera ${gramUiState.tab === 'camera' ? 'gram-nav-active' : ''}" data-action="gram-tab" data-tab="camera" aria-label="Camera" aria-pressed="${gramUiState.tab === 'camera'}"><span class="gram-nav-plus">${ICON.plus()}</span><small>Camera</small></button>
-    ${item('profile', 'Profile', ICON.user())}
+    ${item('profile', 'Profile', profileIcon)}
   </nav>`;
 }
 
@@ -531,11 +616,11 @@ export function indoreGramHtml(state: WorldState, player: Actor): string {
     : gramUiState.tab === 'profile' ? profileHtml(state, player)
     : feedHtml(state, player);
   const showStories = gramUiState.view === 'tab' && gramUiState.tab === 'feed';
-  return `<section class="app-indoregram" aria-label="IndoreGram">
+  return `<section class="app-indoregram gram-dark" data-gram-view="${gramUiState.view === 'tab' ? gramUiState.tab : gramUiState.view}" aria-label="IndoreGram">
     ${headerHtml(state, player)}
     ${showStories ? storiesHtml(state, player) : ''}
     <div class="gram-body gram-body-${gramUiState.view === 'tab' ? gramUiState.tab : gramUiState.view}">${body}</div>
-    ${bottomNavHtml()}
+    ${bottomNavHtml(player)}
     ${storyViewerHtml(state, player)}
   </section>`;
 }
@@ -565,6 +650,14 @@ export function handleGramAction(action: string, dataset: DOMStringMap, ctx: Gra
       ctx.rerender();
       return true;
     }
+    case 'gram-search-clear':
+      gramUiState.searchQuery = '';
+      ctx.rerender();
+      return true;
+    case 'gram-dm-search-clear':
+      gramUiState.dmSearchQuery = '';
+      ctx.rerender();
+      return true;
     case 'gram-chip':
       if (CHIPS.some(chip => chip.id === dataset.chip)) gramUiState.exploreChip = dataset.chip!;
       ctx.rerender();
@@ -675,7 +768,7 @@ export function handleGramAction(action: string, dataset: DOMStringMap, ctx: Gra
       if (id) openStory(ctx, id);
       return true;
     case 'gram-story-next': {
-      const stories = liveStories(ctx.state);
+      const stories = orderedStories(ctx.state, ctx.player);
       const index = stories.findIndex(s => s.id === gramUiState.storyId);
       const next = index >= 0 ? stories[index + 1] : undefined;
       if (next) openStory(ctx, next.id);
@@ -713,6 +806,12 @@ export function handleGramSubmit(form: HTMLFormElement, ctx: GramCtx): boolean {
     ctx.rerender();
     return true;
   }
+  if (kind === 'gram-dm-search') {
+    gramUiState.dmSearchQuery = String(data.get('query') ?? '').trim().slice(0, 60);
+    gramUiState.view = 'dm_inbox';
+    ctx.rerender();
+    return true;
+  }
   if (kind === 'gram-dm') {
     const toId = form.dataset.recipient || gramUiState.dmPartnerId;
     const text = String(data.get('text') ?? '').trim().slice(0, 500);
@@ -720,7 +819,7 @@ export function handleGramSubmit(form: HTMLFormElement, ctx: GramCtx): boolean {
       ctx.send({ type: 'gramDm', toId, text });
       delete gramUiState.dmDrafts[toId];
     }
-    form.reset();
+    form.reset(); const inp=form.querySelector<HTMLInputElement>('input[name=text]'); if(inp)inp.value='';
     ctx.rerender();
     return true;
   }
@@ -734,7 +833,7 @@ export function handleGramSubmit(form: HTMLFormElement, ctx: GramCtx): boolean {
       gramUiState.dmPartnerId = toId;
       gramUiState.view = 'dm_thread';
     }
-    form.reset();
+    form.reset(); const inp2=form.querySelector<HTMLInputElement>('input[name=text]'); if(inp2)inp2.value='';
     ctx.rerender();
     return true;
   }
@@ -744,8 +843,9 @@ export function handleGramSubmit(form: HTMLFormElement, ctx: GramCtx): boolean {
     if (postId && text) {
       ctx.send({ type: 'gramComment', postId, text });
       gramUiState.openComments.add(postId);
+      delete gramUiState.commentDrafts[postId];
     }
-    form.reset();
+    form.reset(); const inp3=form.querySelector<HTMLInputElement>('input[name=text]'); if(inp3)inp3.value='';
     ctx.rerender();
     return true;
   }

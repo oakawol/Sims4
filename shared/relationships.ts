@@ -14,7 +14,42 @@ const kinds:InvitationKind[]=['dating','casual','kiss','makeout','private','date
 const intimate=(kind:InvitationKind)=>['casual','kiss','makeout','private'].includes(kind);
 export const socialNight=(at:number)=>Math.floor((at-720)/1440);
 const family=(status?:string)=>/family|sibling|parent|child/i.test(status||'');
-const relatives=(state:WorldState,a:Actor,b:Actor)=>{const seen=new Set([a.id]),pending=[a.id];while(pending.length){const id=pending.shift()!,actor=state.npcs[id]||state.players[id];if(!actor)continue;for(const other of [...Object.values(state.npcs),...Object.values(state.players)])if(!seen.has(other.id)&&(family(actor.relationships[other.id]?.status)||family(other.relationships[id]?.status))){if(other.id===b.id)return true;seen.add(other.id);pending.push(other.id);}}return false;};
+/**
+ * Family adjacency index, rebuilt at most once per game minute per world.
+ * The old BFS rescanned every resident for every node it visited, so one
+ * socialEligibility call was O(n^2) and the leisure sweep O(n^3) at 450
+ * residents. Entries are indexed both ways, so one-sided family records
+ * still count. A family link created mid-minute is picked up next minute.
+ */
+const familyIndexCache=new WeakMap<WorldState,{minute:number;index:Map<string,Set<string>>}>();
+function familyIndex(state:WorldState):Map<string,Set<string>>{
+  const minute=Math.floor(state.minutes);
+  const cached=familyIndexCache.get(state);
+  if(cached&&cached.minute===minute)return cached.index;
+  const index=new Map<string,Set<string>>();
+  const link=(x:string,y:string)=>{let set=index.get(x);if(!set)index.set(x,set=new Set());set.add(y);};
+  for(const actor of [...Object.values(state.players||{}),...Object.values(state.npcs||{})]){
+    for(const [otherId,rel] of Object.entries(actor.relationships||{})){
+      if(family(rel?.status)){link(actor.id,otherId);link(otherId,actor.id);}
+    }
+    for(const otherId of [...((actor as any).parentIds||[]),...((actor as any).childrenIds||[])]){link(actor.id,otherId);link(otherId,actor.id);}
+  }
+  familyIndexCache.set(state,{minute,index});
+  return index;
+}
+const relatives=(state:WorldState,a:Actor,b:Actor)=>{
+  if(family(a.relationships[b.id]?.status)||family(b.relationships[a.id]?.status))return true;
+  const index=familyIndex(state);
+  const seen=new Set([a.id]),pending=[a.id];
+  while(pending.length){
+    const id=pending.pop()!;
+    for(const otherId of index.get(id)||[]){
+      if(otherId===b.id)return true;
+      if(!seen.has(otherId)){seen.add(otherId);pending.push(otherId);}
+    }
+  }
+  return false;
+};
 export const canBreakUp=(a:Actor,b:Actor)=>a.marriedTo===b.id||b.marriedTo===a.id||['dating','married'].includes(a.relationships[b.id]?.status||'')||['dating','married'].includes(b.relationships[a.id]?.status||'')||(!!a.householdId&&a.householdId===b.householdId);
 const committed=(a:Actor,other:string)=>!!a.marriedTo&&a.marriedTo!==other||Object.entries(a.relationships).some(([id,r])=>id!==other&&['dating','married'].includes(r.status));
 
@@ -283,7 +318,49 @@ if(a.householdId&&a.householdId===b.householdId){const result=this.moveOut(a);if
         (n.approachNights||={})[p.id]=night;this.propose(n,p,Array.from(n.id).reduce((v,c)=>v+c.charCodeAt(0),0)%3===0?'casual':'dating');break;
       }
     }
-    if(Math.floor(now)%15<2){const npcs=Object.values(this.state.npcs);for(const a of npcs){if(!a.leisure)continue;for(const other of npcs){if(other.id<=a.id||!other.leisure||['dating','married'].includes(a.relationships[other.id]?.status||'')||!socialEligibility(this.state,a,other,'dating').ready)continue;for(const [left,right] of [[a,other],[other,a]]){const r=this.relation(left,right);r.trust=Math.min(100,r.trust+1);r.affection=Math.min(100,r.affection+1);}}const b=npcs.find(b=>b.id>a.id&&b.leisure&&!['dating','married'].includes(a.relationships[b.id]?.status||'')&&!['dating','married'].includes(b.relationships[a.id]?.status||'')&&socialEligibility(this.state,a,b,'dating').ready&&this.relation(a,b).trust>=50&&this.relation(b,a).trust>=50&&this.relation(a,b).affection>=25&&this.relation(b,a).affection>=25);if(b){this.propose(a,b,'dating');break;}}}
+    this.leisureBondingTick(now);
+  }
+
+  /**
+   * Leisure bonding, capped and staggered. The old sweep paired every
+   * leisure resident with every other eligible resident in the same
+   * building, creating a permanent relationship record per pair: at 450
+   * residents the save grew ~800 KB of acquaintance records in the first
+   * hour and kept churning against the prune cap. Now each sweep covers
+   * one fifth of residents (hash-staggered), bonds only with the three
+   * nearest eligible peers, and never creates a new record for someone
+   * who already knows 40 people (existing bonds still deepen).
+   */
+  private leisureBondingTick(now:number){
+    if(Math.floor(now)%15>=2)return;
+    const slot=Math.floor(now/15)%5;
+    const npcs=Object.values(this.state.npcs);
+    const leisureByZone=new Map<string,Actor[]>();
+    for(const n of npcs)if(n.leisure){const list=leisureByZone.get(n.zone)||[];list.push(n);leisureByZone.set(n.zone,list);}
+    for(const a of npcs){
+      if(!a.leisure)continue;
+      let h=0;for(const ch of a.id)h=(h*31+ch.charCodeAt(0))>>>0;
+      if(h%5!==slot)continue;
+      const peers=(leisureByZone.get(a.zone)||[])
+        .filter(other=>other.id!==a.id&&distance(a,other)<=4&&!['dating','married'].includes(a.relationships[other.id]?.status||''))
+        .sort((x,y)=>distance(a,x)-distance(a,y))
+        .slice(0,3);
+      for(const other of peers){
+        if(!socialEligibility(this.state,a,other,'dating').ready)continue;
+        const known=!!a.relationships[other.id];
+        if(!known&&(Object.keys(a.relationships).length>=40||Object.keys(other.relationships).length>=40))continue;
+        for(const [left,right] of [[a,other],[other,a]] as const){
+          const r=this.relation(left,right);
+          r.trust=Math.min(100,r.trust+1);r.affection=Math.min(100,r.affection+1);
+        }
+        const ra=a.relationships[other.id],rb=other.relationships[a.id];
+        if(ra&&rb&&ra.trust>=50&&rb.trust>=50&&ra.affection>=25&&rb.affection>=25
+          &&!['dating','married'].includes(rb.status)){
+          this.propose(a,other,'dating');
+          break;
+        }
+      }
+    }
   }
 
   /** Autonomous NPC DilSe couples at Partner stage: travel to a wedding

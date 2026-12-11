@@ -2,7 +2,7 @@ import type { Actor, Building, Point, WorldState } from '../shared/types';
 import { TOWN } from '../shared/world';
 import { resolveWaypoint, townNavigationView, townPoint, type Waypoint } from './navigation';
 import { SECRET_ENTRANCE } from '../shared/underworld';
-import { venueHours, venueOpen } from '../shared/nightlife';
+import { placeHours } from '../shared/place-hours';
 
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
@@ -65,12 +65,12 @@ export function followMapPlayer(state:typeof indoreMapsState,marker:Point) {
   return state;
 }
 
-const FOOD_IDS = new Set(['cafe', 'poha', 'sarafa', 'bar', 'pub', 'nightclub']);
-const CIVIC_IDS = new Set(['multiplex','school','college','office', 'bank', 'police', 'hospital', 'firestation', 'election_bhavan', 'community_aid', 'mayor_house', 'utility', 'cleaner', 'road_depot', 'mandir', 'masjid']);
-const SHOP_IDS = new Set(['grocer', 'showroom', 'garage', 'pharmacy', 'tailor', 'gunshop', 'petrol']);
+const FOOD_IDS = new Set(['cafe']); // Food & Chai = Aangan only; Joshi Jewellery (legacy 'poha') is shopping
+const CIVIC_IDS = new Set(['multiplex','school','college','office', 'bank', 'police', 'hospital', 'firestation', 'election_bhavan', 'community_aid', 'mayor_house', 'utility', 'cleaner', 'road_depot', 'mandir', 'masjid', 'sarafa', 'rajwada']);
+const SHOP_IDS = new Set(['grocer', 'poha', 'showroom', 'garage', 'pharmacy', 'tailor', 'gunshop', 'petrol', 'bar', 'pub', 'nightclub']);
 export function mapCategoryOf(b: Building, player?: Actor): MapCategory {
   if (b.id === player?.home || b.kind === 'home' || b.kind === 'playerhome') return 'homes';
-  if (FOOD_IDS.has(b.id) || ['cafe', 'poha', 'sarafa', 'bar', 'pub', 'nightlife'].includes(b.kind)) return 'food';
+  if (FOOD_IDS.has(b.id)) return 'food';
   if (CIVIC_IDS.has(b.id) || ['office', 'bank', 'police', 'hospital', 'firestation', 'election', 'aid', 'mayor_house'].includes(b.kind)) return 'civic';
   if (SHOP_IDS.has(b.id) || ['grocer', 'showroom', 'garage', 'pharmacy', 'tailor', 'gunshop', 'shop'].includes(b.kind)) return 'shops';
   return 'civic';
@@ -120,14 +120,12 @@ export function declutterMapLabels(buildings: Building[], opts: {
 }
 
 export function placeOpenStatus(b: Building, minutes: number, player?: Actor): { open: boolean; label: string } {
-  const minute = ((minutes % 1440) + 1440) % 1440;
   if (b.id === player?.home || b.kind === 'home' || b.kind === 'playerhome') return { open: true, label: 'Home · always open to you' };
-  if (['hospital', 'police', 'firestation'].includes(b.id)) return { open: true, label: 'Open 24 hours' };
-  if (venueHours(b.id)) return venueOpen(b.id, minutes)
-    ? { open: true, label: `Open now · ${venueHours(b.id)}` }
-    : { open: false, label: `Closed · opens ${venueHours(b.id)}` };
-  const open = minute >= 360 && minute < 1320;
-  return open ? { open: true, label: 'Open now · 06:00–22:00' } : { open: false, label: 'Closed · opens 06:00' };
+  // Real hours per place (shared with the full-screen map): Aangan
+  // 06:00–24:00, school 08:30–14:30 Mon–Sat, bank, nightlife venues,
+  // prayer windows, 24h hospital/police/fire/petrol — never generic.
+  const { open, label } = placeHours(b.id, b.kind, minutes);
+  return { open, label };
 }
 
 const categoryTag = (b: Building, player: Actor) =>

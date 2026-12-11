@@ -10,7 +10,7 @@ import './dialer-app.css';
  * Google Phone / Google Dialer style Contacts hub.
  * Pure render + pure helpers; all side effects stay in ui.ts delegated
  * data-action handlers (emergency-call, open-chat, call-contact,
- * locate-resident, app nightlife, social-influence ...).
+ * locate-resident, waypoint nightclub, social-influence ...).
  */
 export type DialerTab = 'contacts' | 'recents' | 'keypad';
 export const dialerUiState: { tab: DialerTab; query: string; number: string; expandedId: string } = {
@@ -141,7 +141,7 @@ function emergencyStrip(s: WorldState, p: Actor, targetName?: string): string {
   return `<div class="dialer-chips" role="group" aria-label="Emergency and quick actions">
     ${chip('police', '🚔 100 · Police')}${chip('ambulance', '🚑 108 · Ambulance')}
     <button type="button" class="dialer-chip dialer-chip-emg" data-action="dialer-fire" title="Fire station helpline">🚒 101 · Fire</button>
-    <button type="button" class="dialer-chip" data-action="app" data-app="nightlife">🍸 Nightlife &amp; Hangouts</button>
+    <button type="button" class="dialer-chip" data-action="waypoint" data-id="nightclub">🍸 Bars &amp; Nightclub</button>
   </div>${targetName ? `<p class="dialer-note">Emergency call for ${esc(targetName)} (nearby).</p>` : ''}`;
 }
 

@@ -18,7 +18,7 @@ function fixture(status: FoodOrder['status'] = 'delivering') {
 }
 
 describe('food delivery ETA + live tracking', () => {
-  it('intentional batched ETA lands 30-45 mins, never over 60', () => {
+  it('intentional batched ETA lands 30-45 mins, never over 90', () => {
     expect(estimateDeliveryMinutes(10)).toBe(30);
     expect(estimateDeliveryMinutes(58)).toBeGreaterThanOrEqual(30);
     expect(estimateDeliveryMinutes(58)).toBeLessThanOrEqual(45);
@@ -62,7 +62,7 @@ describe('food delivery ETA + live tracking', () => {
     expect(prep.restaurantX).toBe(building('cafe')!.door.x);
     order.status = 'delivering';
     expect(getActiveOrderTracking(state, player)).toMatchObject({ stage: 'out_for_delivery', stepsRemaining: 30 });
-    expect(getActiveOrderTracking(state, player)!.etaMinutes).toBeGreaterThanOrEqual(30);
+    expect(getActiveOrderTracking(state, player)!.etaMinutes).toBe(12); // real: 30 steps at honest door-to-door pace (5/min) + handoff
     expect(getActiveOrderTracking(state, player)!.etaMinutes).toBeLessThanOrEqual(DELIVERY_MAX_MINUTES);
     rider.x = 124;
     const arriving = getActiveOrderTracking(state, player)!;
@@ -161,5 +161,31 @@ describe('phone Indore Maps drag pan', () => {
     zoomMapAt(indoreMapsState, 0.001);
     expect(indoreMapsState.zoom).toBe(1);
     resetIndoreMapsState();
+  });
+});
+
+describe('tipAmount persist + duplicate tip guard (95/5)', () => {
+  it('instant tip persists tipAmount, splits 95/5, second tip refused', () => {
+    const { state, rider, player, order } = fixture();
+    const svc = new RestaurantService(state, {
+      actor: (id: string) => state.players[id] || state.npcs[id],
+      transaction: (a: any, amt: number, reason: string) => { a.cash += amt; state.ledger.push({ at: state.minutes, actor: a.id, amount: amt, reason }); },
+      say: () => {},
+    } as any);
+    const riderBefore = rider.cash, cashBefore = player.cash;
+    expect(svc.tipRider(player, 20)).toContain('tip bhej diya');
+    expect(order.tipAmount).toBe(20);
+    expect(rider.cash - riderBefore).toBeCloseTo(19); // 95%
+    expect(state.ledger.some(l => l.actor === 'cafe' && l.amount === 1)).toBe(true); // 5% treasury
+    expect(getActiveOrderTracking(state, player)?.tipAmount).toBe(20);
+    // duplicate tip: refused, no second charge
+    expect(svc.tipRider(player, 15)).toContain('already');
+    expect(player.cash).toBe(cashBefore - 20);
+    expect(order.tipAmount).toBe(20);
+  });
+  it('checkout tipAmount hides duplicate tip in tracking', () => {
+    const { state, player, order } = fixture();
+    order.tip = 10; order.tipAmount = 10;
+    expect(getActiveOrderTracking(state, player)?.tipAmount).toBe(10);
   });
 });

@@ -35,20 +35,18 @@ describe('taxi driver stays with the cab', () => {
     expect(journeyVehicle(state, driver, 'Sleeping')?.companyId).not.toBe('taxi');
   });
 
-  it('never dispatches a driver to walk across town to collect a cab', () => {
+  it('dispatches the nearest pair at once instead of leaving the player queued', () => {
     const { state, service, driver, passenger } = fixture();
-    // Driver stranded far from both cabs (garage is around x96,y45).
+    // Driver on the west side: the staged fleet has a Mini sedan at the
+    // Rajwada stand, so the player ride dispatches immediately with a
+    // bounded ETA instead of sitting queued (QA2 88-minute pickup).
     Object.assign(driver, { zone: 'town', x: 18, y: 92 });
     expect(service.command(passenger, { type: 'bookTaxi', destinationId: 'office' })).toContain('Taxi booked');
     const ride = state.taxiRides![0];
-    service.tick(.25);
-    expect(ride.stage).toBe('queued');
-    expect(ride.driverId).toBeUndefined();
-    // Back at Patel Motors, the same driver is dispatched with a short hop.
-    Object.assign(driver, { zone: 'garage', ...building('garage')!.interior.spawn });
-    service.tick(.25);
     expect(ride.driverId).toBe(driver.id);
     expect(ride.stage).toBe('collecting_driver');
+    expect(state.vehicles.find(v => v.id === ride.vehicleId)?.kind).toBe('sedan');
+    expect(ride.etaMinutes).toBeLessThan(35);
   });
 
   it('driver remains in the cab after drop-off instead of abandoning it', () => {
@@ -58,7 +56,7 @@ describe('taxi driver stays with the cab', () => {
     Object.assign(passenger, { zone: 'town', x: ride.pickup.x, y: ride.pickup.y });
     for (let i = 0; i < 2000 && ride.stage !== 'waiting_pickup'; i++) { state.minutes += .25; service.tick(.25); }
     expect(ride.stage).toBe('waiting_pickup');
-    expect(service.command(passenger, { type: 'taxiBoard' })).toContain('On board');
+    expect(service.command(passenger, { type: 'taxiBoard', otp: ride.otp })).toContain('On board');
     for (let i = 0; i < 2000 && ride.stage !== 'completed'; i++) { state.minutes += .25; service.tick(.25); }
     expect(ride.stage).toBe('completed');
     const cab = state.vehicles.find(v => v.id === ride.vehicleId)!;
@@ -100,7 +98,8 @@ describe('taxi driver stays with the cab', () => {
     let drove = false;
     for (let i = 0; i < 3000 && cab.health <= 35; i++) {
       sim.tick(.1);
-      if (driver.vehicle === cab.id && driver.activity.startsWith('Driving')) drove = true;
+      // Pulling out of the bay is the first driving phase of the repair trip.
+      if (driver.vehicle === cab.id && /^(Driving|Pulling out)/.test(driver.activity)) drove = true;
       // The cab is never left behind while the driver walks away.
       if (driver.zone === 'town' && !driver.vehicle) {
         expect(Math.hypot(driver.x - cab.x, driver.y - cab.y)).toBeLessThan(30);

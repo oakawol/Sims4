@@ -44,7 +44,7 @@ describe('saved town layout migration', () => {
     expect(state.interiorLayoutVersion).toBe(INTERIOR_LAYOUT_VERSION);
     // Separate flats replace the four-bed shared rental; the old
     // plant/table/desk/wardrobe are preserved inside Flat 101.
-    expect(state.furniture.playerhome.filter(p => p.kind === 'bed')).toHaveLength(9);
+    expect(state.furniture.playerhome.filter(p => p.kind === 'bed')).toHaveLength(8); // one king bed per flat
     expect(state.furniture.playerhome.filter(p => p.kind === 'toilet')).toHaveLength(8);
     for (const id of ['playerhome:plant1', 'playerhome:desk', 'playerhome:wardrobe'])
       expect(state.furniture.playerhome.some(p => p.id === id), id).toBe(true);

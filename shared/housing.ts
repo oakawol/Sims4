@@ -2,6 +2,7 @@ import type { Actor, RentalState, WorldState } from './types';
 import { PLAYER_WEEKLY_RENT } from './employment';
 import { recordRentSettlement } from './bills';
 import { building } from './world';
+import { recordBusinessRevenue } from './community-aid';
 
 const WEEK = 7 * 1440;
 const NPC_WEEKLY_RENT = 600;
@@ -21,6 +22,12 @@ export const RENTAL_LANDLORDS: Readonly<Record<string, string>> = Object.freeze(
   home_police: 'amit', home_shop: 'vikram', home_craft: 'amit',
   home_river: 'vikram', home_vendor: 'rekha', home_elite: 'isha',
   home_courier: 'rekha', home_market: 'amit', home_garden: 'vikram',
+  kamal_apartments: 'isha', saraswati_apartments: 'vikram',
+  family_home_1: 'isha', family_home_2: 'vikram', family_home_3: 'rekha',
+  family_home_4: 'amit', family_home_5: 'isha', family_home_6: 'vikram',
+  family_home_7: 'rekha', family_home_8: 'amit', family_home_9: 'isha',
+  family_home_10: 'vikram', family_home_11: 'rekha', family_home_12: 'amit',
+  family_home_13: 'isha', family_home_14: 'vikram',
   home_station: 'rekha', home_lake: 'isha', home_sale: 'vikram', gang_malwa: 'malwa_enforcer', gang_sarafa: 'sarafa_enforcer',
 });
 
@@ -117,7 +124,7 @@ export function settleRent(state: WorldState, actor: Actor, hooks: RentalHooks):
       return true;
     };
     const paidA = payShare(actor, half), paidB = payShare(spouse, otherHalf);
-    if (lease) { state.npcs[lease.landlordId].bank += (paidA ? half : 0) + (paidB ? otherHalf : 0); lease.lastBill = { at: due, amount, status: paidA && paidB ? 'paid' : 'missed' }; }
+    if (lease) { const received = (paidA ? half : 0) + (paidB ? otherHalf : 0); state.npcs[lease.landlordId].bank += received; recordBusinessRevenue(state, 'rental_' + lease.landlordId, received); lease.lastBill = { at: due, amount, status: paidA && paidB ? 'paid' : 'missed' }; }
     if (player) { hooks.say(actor.id, `Shared rent: tumne ₹${half} aur ${spouse.name} ne ₹${otherHalf} diya.`); recordRentSettlement(state, actor, due, amount, paidA && paidB); }
     actor.rentDue += WEEK; state.ledger = state.ledger.slice(-500); return;
   }
@@ -131,6 +138,9 @@ export function settleRent(state: WorldState, actor: Actor, hooks: RentalHooks):
     if (fromBank) state.ledger.push({ at: state.minutes, actor: actor.id, amount: -fromBank, reason: player ? 'Weekly rent and utilities (bank)' : 'Household utilities and rent (bank)' });
     if (lease) {
       state.npcs[lease.landlordId].bank += amount;
+      // Rental income is business revenue: it enters the Community Aid
+      // business-tax base (tax is deducted from the landlord at settlement).
+      recordBusinessRevenue(state, 'rental_' + lease.landlordId, amount);
       lease.lastBill = { at: due, amount, status: 'paid' };
     }
     if (player) hooks.say(actor.id, `₹${amount} rent and utilities paid.`);

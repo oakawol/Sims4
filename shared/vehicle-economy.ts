@@ -5,6 +5,7 @@ import { propDistance } from './work';
 import { SHOWROOM_ID, VEHICLE_CATALOGUE } from './vehicle-catalogue';
 import { showroomDisplayPropId } from './showroom-display';
 import { vehicleUnavailableToOwner } from './vehicle-theft';
+import { recordBusinessRevenue } from './community-aid';
 export { SHOWROOM_ID, VEHICLE_CATALOGUE };
 export const RESTAURANT_PURCHASE_PRICE = 90000;
 
@@ -68,7 +69,11 @@ function buy(state: WorldState, actor: Actor, modelId: string, destination=SHOWR
   const spot=chooseParkingSpot(state,destination,id);if(!spot)return;
   const vehicle:Vehicle={id,kind:model.kind,name:actor.name.split(' ')[0]+"'s "+model.name,color:model.color,
     x:spot.x,y:spot.y,zone:'town',facing:spot.facing,fuel:100,health:100,parking:spot,ownerId:actor.id,modelId:model.id,power:model.power,topSpeed:model.topSpeed,purchasedAt:state.minutes};
-  spend(state,actor,model.price,'Showroom purchase: '+model.name);state.vehicles.push(vehicle);rememberParkedVehicle(state,vehicle,spot);actor.lastVehiclePurchaseDay=Math.floor(state.minutes/1440);return vehicle;
+  spend(state,actor,model.price,'Showroom purchase: '+model.name);
+  // Showroom sales are business revenue in the Community Aid tax base.
+  recordBusinessRevenue(state, SHOWROOM_ID, model.price);
+  const till=state.stock?.[SHOWROOM_ID]; if(till)till.cash=(till.cash||0)+model.price;
+  state.vehicles.push(vehicle);rememberParkedVehicle(state,vehicle,spot);actor.lastVehiclePurchaseDay=Math.floor(state.minutes/1440);return vehicle;
 }
 export function purchaseVehicle(state: WorldState, actor: Actor, modelId: string): string {
   const status=vehiclePurchaseStatus(state,actor,modelId);if(!status.ready)return status.reason;

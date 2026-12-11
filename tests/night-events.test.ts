@@ -95,12 +95,12 @@ describe('unknown outsider drug buyer',()=>{
     advance(h,9);
     expect(visit.stage).toBe('leaving');
     expect(visit.paid).toBe(visit.quantity*600);
-    expect(ensureGangState(h.state).factions.malwa.stock).toBe(stockBefore-visit.quantity);
+    expect(ensureGangState(h.state).factions.malwa.stock).toBe(stockBefore); // packets were reserved out of stock at spawn
     expect(ensureGangState(h.state).factions.malwa.budget).toBe(budgetBefore+visit.paid!);
-    expect(ensureGangState(h.state).factions.malwa.heat).toBeGreaterThanOrEqual(8);
+    expect(ensureGangState(h.state).factions.malwa.heat).toBeGreaterThanOrEqual(5); // tuned: routine export is low-heat
     expect(h.crimes).toContain('drug export sale');
     // Sheher se bahar.
-    Object.assign(outsider,{x:126,y:43});advance(h,1);
+    Object.assign(outsider,{x:237,y:76});advance(h,1); // current Malwa town-edge exit
     expect(visit.stage).toBe('done');
     expect(h.state.npcs[visit.actorId]).toBeUndefined();
     // Sarafa wala bhi aata hai (21:15).

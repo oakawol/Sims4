@@ -23,7 +23,7 @@ export function isWorkstation(actor: Actor, prop: Prop, zone = actor.zone): bool
   if (actor.role === 'coder' && zone === actor.home) return ['desk','computer','laptop'].includes(prop.kind);
   if (actor.role === 'courier' && actor.delivery) return zone === actor.delivery && prop.kind === 'counter';
   if (actor.role === 'teacher') return ['school','college'].includes(zone) && /podium/i.test(prop.name);
-  return zone === CAREERS[actor.role].buildingId && STATIONS[actor.role].includes(prop.kind);
+  return zone === (actor.workplace || CAREERS[actor.role].buildingId) && STATIONS[actor.role].includes(prop.kind);
 }
 /** Choose an open edge of a station that can actually be reached from the current room or entrance. */
 export function workstationApproach(state: WorldState, actor: Actor, prop: Prop, zone = prop.id.split(':')[0]): Point | undefined {
@@ -50,7 +50,7 @@ export function workplaceStatus(actor: Actor, state: WorldState): WorkplaceStatu
   const remote = remoteWorkStatus(actor,state.minutes);
   const atHome = actor.role==='coder' && actor.zone===actor.home;
   const homeWork = atHome && (remote.today || remote.remaining>0);
-  const destination = homeWork ? actor.home : actor.role === 'courier' && actor.delivery ? actor.delivery : actor.role === 'teacher' && ['school','college'].includes(actor.zone) ? actor.zone : job.buildingId;
+  const destination = homeWork ? actor.home : actor.role === 'courier' && actor.delivery ? actor.delivery : actor.role === 'teacher' && ['school','college'].includes(actor.zone) ? actor.zone : actor.workplace || job.buildingId;
   const props = state.furniture[destination] || building(destination)?.interior.props || [];
   const ownFlat = isApartmentBuilding(destination) && actor.home === destination
     ? flatForActor(actor, props, [...Object.values(state.npcs), ...Object.values(state.players)]) : undefined;
@@ -78,7 +78,7 @@ export function workplaceStatus(actor: Actor, state: WorldState): WorkplaceStatu
     return { ...result,ready:true,reason:`Hand over your parcel at ${station.name}. Stay here until it is accepted.` };
   }
   if (actor.zone!==destination && !homeWork) {
-    if (actor.zone!=='town' || !['police','paramedic','firefighter'].includes(actor.role!)) return blocked(`Clock in at ${building(job.buildingId)?.name||job.buildingId}.`);
+    if (actor.zone!=='town' || !['police','paramedic','firefighter'].includes(actor.role!)) return blocked(`Clock in at ${building(destination)?.name||destination}.`);
     result.action='field'; result.station=undefined;
     if (actor.role==='paramedic') {
       const victim=[...Object.values(state.npcs),...Object.values(state.players)].find(a=>a.id!==actor.id && a.zone==='town' && a.needs.health>0 && a.needs.health<35 && !a.hospitalUntil && !a.jailUntil && Math.hypot(a.x-actor.x,a.y-actor.y)<4);

@@ -57,3 +57,36 @@
   /* Bag stays reachable while the phone is open; tapping it swaps panels. */
   .phone-open .game-ui .inventory-toggle { visibility: visible; }
 }
+
+/* Premium glass redesign: contrast, filters, item cards */
+.game-ui .bag-panel{color:#f8fafc;background:rgba(15,22,34,.90);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.10);border-radius:18px;box-shadow:0 18px 48px rgba(2,6,23,.55);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,"Noto Sans",sans-serif;font-variant-numeric:tabular-nums}
+.game-ui .bag-panel-header{border-bottom:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.04);color:#f8fafc}
+.game-ui .bag-panel-header>strong{font:700 16px/1.3 inherit;letter-spacing:-.2px}
+.game-ui .bag-panel-header>.icon-button{border:1px solid rgba(255,255,255,.14);border-radius:999px;background:rgba(255,255,255,.08);color:#f8fafc}
+.game-ui .bag-panel-content{padding:14px 16px 18px}
+.game-ui .bag-needs-strip{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;padding:12px 14px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:rgba(255,255,255,.04)}
+.game-ui .bag-need small{display:flex;justify-content:space-between;color:#94a3b8;font-size:11px}.game-ui .bag-need strong{color:#f8fafc}
+.game-ui .bag-need-track{display:block;height:6px;margin-top:5px;border-radius:999px;background:rgba(255,255,255,.10);overflow:hidden}
+.game-ui .bag-need-track b{display:block;height:100%;border-radius:999px;transition:width .3s}
+.game-ui .bag-filter-row{display:flex;gap:7px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:none}
+.game-ui .bag-filter-chip{flex:0 0 auto;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#e2e8f0;font:600 11px inherit;cursor:pointer}
+.game-ui .bag-filter-chip.active{background:#38bdf8;border-color:#38bdf8;color:#082f49}
+.game-ui .bag-panel .section-heading h3{color:#f8fafc}.game-ui .bag-panel .section-heading span{color:#94a3b8}
+.game-ui .bag-item-card{align-items:center;border:1px solid rgba(255,255,255,.08)!important;border-radius:14px;background:rgba(255,255,255,.035);padding:11px 12px!important;margin-bottom:8px}
+.game-ui .bag-item-icon{background:rgba(56,189,248,.12)!important;color:#7dd3fc!important;border-radius:11px}
+.game-ui .bag-item-copy{min-width:0}.game-ui .bag-item-copy strong{color:#f8fafc}
+.game-ui .bag-qty-pill{display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(245,158,11,.18);color:#fbbf24;font-size:10px;vertical-align:2px}
+.game-ui .bag-stat-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.game-ui .bag-stat-tags i{font-style:normal;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,.14);color:#6ee7b7;font-size:10px;font-weight:600}
+.game-ui .bag-panel .product-card small{color:#94a3b8}
+.game-ui .bag-action-btn{background:#10b981!important;border:1px solid #34d399!important;color:#09111e!important;font-weight:800;border-radius:999px;padding:8px 14px;cursor:pointer}
+.game-ui .bag-action-btn:hover{background:#34d399!important}
+.game-ui .bag-action-btn:disabled{opacity:.45;cursor:default}
+.game-ui .bag-gift-btn{background:rgba(255,255,255,.08)!important;border:1px solid rgba(192,132,252,.45)!important;color:#e9d5ff!important;font-weight:700;border-radius:999px;padding:7px 12px;cursor:pointer}
+.game-ui .bag-empty-pill{margin:4px 0 12px;padding:9px 12px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:#94a3b8;font-size:11px}
+.game-ui .bag-cta-bar{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.game-ui .bag-order-btn{background:linear-gradient(135deg,#f97316,#ea580c)!important;border:0!important;color:#fff!important;font-weight:800;border-radius:999px;padding:13px;cursor:pointer}
+.game-ui .bag-order-btn:hover{filter:brightness(1.08)}
+.game-ui .bag-find-btn{background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.12)!important;color:#e2e8f0!important;font-weight:700;border-radius:999px;padding:12px;cursor:pointer}
+.game-ui .bag-panel .clothing-inventory-item .btn{background:#10b981;border:1px solid #34d399;color:#09111e;font-weight:800;border-radius:999px}
+.game-ui .bag-panel .clothing-inventory-item .btn-quiet{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);color:#e2e8f0}

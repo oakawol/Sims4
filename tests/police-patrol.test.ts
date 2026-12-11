@@ -281,7 +281,7 @@ describe('neighborhood police patrols', () => {
     expect(Math.hypot(sim.state.npcs[officer.id].x-before.x,sim.state.npcs[officer.id].y-before.y)).toBeGreaterThan(2);
     const wages = sim.state.ledger.filter(entry=>entry.actor===officer.id&&entry.reason==='Daily wages');
     expect(wages).toHaveLength(1);
-    expect(wages[0].amount).toBe(sim.state.npcs[officer.id].salary);
+    const gross=sim.state.npcs[officer.id].salary!;expect(wages[0].amount).toBe(gross - Math.round(gross * 0.02)); // net of 2% PF
     expect(sim.state.npcs[officer.id].lastPaidDay).toBe(0);
   }, 180000); // full-town sim: exceeds the 60s default under parallel load
 

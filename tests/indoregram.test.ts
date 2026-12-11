@@ -64,13 +64,13 @@ describe('IndoreGram', () => {
     expect(sim.command('p', { type: 'gramStory', caption: 'live', filter: 'retro' })).toContain('Story');
     const npcPost = sim.state.indoreGram!.posts.find(p => p.isNpc)!;
     const commentsBefore = npcPost.comments.length;
-    expect(sim.command('p', { type: 'gramComment', postId: npcPost.id, text: 'Poha mast lag raha hai!' })).toBe('OK');
+    expect(sim.command('p', { type: 'gramComment', postId: npcPost.id, text: 'Poha mast lag raha hai!' })).toBe('');
     // Player comment + automatic NPC author reply.
     expect(npcPost.comments.length).toBeGreaterThanOrEqual(commentsBefore + 2);
     expect(npcPost.comments.at(-1)!.authorId).toBe(npcPost.authorId);
-    expect(sim.command('p', { type: 'gramLike', postId: npcPost.id })).toBe('OK');
+    expect(sim.command('p', { type: 'gramLike', postId: npcPost.id })).toBe('');
     const story = sim.state.indoreGram!.stories[0];
-    expect(sim.command('p', { type: 'gramStoryView', storyId: story.id })).toBe('OK');
+    expect(sim.command('p', { type: 'gramStoryView', storyId: story.id })).toBe('');
     expect(story.viewedBy).toContain('p');
   });
 
@@ -264,7 +264,7 @@ describe('IndoreGram social graph, DMs and AI autonomy', () => {
     const npc = Object.values(sim.state.npcs).find(n => (n.age ?? 30) >= 18)!;
     expect(sim.command('p', { type: 'gramFollow', targetId: npc.id })).toContain('Following');
     expect(sim.state.indoreGram!.profiles![npc.id].followers).toContain('p');
-    expect(sim.command('p', { type: 'gramDm', toId: npc.id, text: 'Hii, profile mast hai!' })).toBe('OK');
+    expect(sim.command('p', { type: 'gramDm', toId: npc.id, text: 'Hii, profile mast hai!' })).toBe('');
     const reply = sim.state.indoreGram!.dms!.find(dm => dm.fromId === npc.id)!;
     expect(reply.aiPending).toBe(true);
     // Held reply text is redacted for the recipient, thread hidden from others.
@@ -277,7 +277,7 @@ describe('IndoreGram social graph, DMs and AI autonomy', () => {
     expect(reply.aiPending).toBe(false);
     expect(sim.state.indoreGram!.profiles![npc.id].following).toContain('p');
     expect(npc.relationships['p'].affection).toBeLessThanOrEqual(100);
-    expect(sim.command('p', { type: 'gramMarkDmSeen', partnerId: npc.id })).toBe('OK');
+    expect(sim.command('p', { type: 'gramMarkDmSeen', partnerId: npc.id })).toBe('');
     expect(reply.seen).toBe(true);
   });
 

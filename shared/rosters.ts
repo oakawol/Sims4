@@ -48,10 +48,13 @@ export function applyNpcRosters(state: WorldState): boolean {
   // on reload is a no-op for a correct save and never moves rest days.
   const repairRiders=():boolean=>{
     const riders=Object.values(state.npcs).filter(a=>a.job==='Food delivery rider');
-    if(riders.length!==15)return false;
+    if(riders.length<15)return false;
     let repaired=false;
     riders.forEach((actor,index)=>{
-      const team=index<6?0:index<9?1:2, rank=index-[0,6,9][team];
+      // Established 15 keep the 6/3/6 split; 450-town extra riders
+      // rotate across the three teams so no shift is starved.
+      const team=index<15?(index<6?0:index<9?1:2):(index-15)%3;
+      const rank=index<15?index-[0,6,9][team]:Math.floor((index-15)/3)+[6,3,6][team];
       const roster=fixed([360,600,960][team],[rank*2%7,(rank*2+1)%7]);
       const same=actor.npcRoster?.length===7&&roster.every((shift,day)=>
         shift===null?actor.npcRoster![day]===null
@@ -60,7 +63,42 @@ export function applyNpcRosters(state: WorldState): boolean {
     });
     return repaired;
   };
-  if(state.npcRosterVersion===NPC_ROSTER_VERSION&&Object.values(state.npcs).every(a=>a.npcRosterVersion===NPC_ROSTER_VERSION))return repairRiders()||gangChanged;
+  // Restaurant kitchen/floor staff keep the shift team they were hired
+  // for (morning 06:00-14:00, midday 12:00-20:00, evening 16:00-24:00),
+  // five duties a week with rest pairs staggered inside
+  // each team. The rotating continuous-crew roster previously applied
+  // to them left exactly one chef and one waiter on duty at breakfast
+  // every day, so seated diners and ready plates queued for hours and
+  // most table orders expired unserved. Like the riders, repair this
+  // even on a current-version save; the assignment is deterministic,
+  // so re-applying it on reload is a no-op for a correct save.
+  const repairCafeStaff=():boolean=>{
+    const teams: Array<[string, [number, number], number[]]> = [
+      ['sunita', [360, 840], [5, 6]], ['priya', [360, 840], [0, 1]],
+      ['aarav', [360, 840], [2, 3]], ['restaurant_server_day', [360, 840], [3, 4]],
+      ['restaurant_server_day2', [360, 840], [1, 2]],
+      ['kabir', [720, 1200], [0, 1]], ['mohan', [720, 1200], [2, 3]],
+      ['diya', [720, 1200], [4, 5]], ['restaurant_server_evening', [960, 1440], [5, 6]],
+      ['restaurant_chef_evening', [960, 1440], [1, 2]],
+      ['restaurant_chef_relief', [960, 1440], [3, 4]],
+    ];
+    let repaired=false;
+    for(const [id, shift, off] of teams){
+      const actor=state.npcs[id];
+      if(!actor || actor.workplace!=='cafe')continue;
+      // A deliberately pinned seven-day roster (test fixtures, a
+      // resident who genuinely works every day) is not the broken
+      // rotating-crew pattern this repair exists to replace.
+      if(actor.npcRoster?.length===7&&actor.npcRoster.every(Boolean))continue;
+      const roster: Week=Array.from({length:7},(_,day)=>off.includes(day)?null:[...shift] as [number,number]);
+      const same=actor.npcRoster?.length===7&&roster.every((entry,day)=>
+        entry===null?actor.npcRoster![day]===null
+          :actor.npcRoster![day]?.[0]===entry[0]&&actor.npcRoster![day]?.[1]===entry[1]);
+      if(!same){install(actor,roster);repaired=true;}
+    }
+    return repaired;
+  };
+  if(state.npcRosterVersion===NPC_ROSTER_VERSION&&Object.values(state.npcs).every(a=>a.npcRosterVersion===NPC_ROSTER_VERSION))return repairRiders()||repairCafeStaff()||gangChanged;
   // Rosters already saved at the current version are the resident's real
   // rest days. Adding/migrating other residents on load must not rebalance
   // them away (an overnight officer mid-shift became a rest day on reload,
@@ -133,8 +171,9 @@ export function applyNpcRosters(state: WorldState): boolean {
   };
   const all=Object.values(state.npcs);
   if(all.filter(a=>a.job==='Police officer').length===20)balanced(all.filter(a=>a.job==='Police officer'),[360,840,1320]);
-  if(all.filter(a=>a.job==='Paramedic').length===15)balanced(all.filter(a=>a.job==='Paramedic'),[360,840,1320]);
+  if(all.filter(a=>a.job==='Paramedic').length>=15)balanced(all.filter(a=>a.job==='Paramedic'),[360,840,1320]);
   changed=repairRiders()||changed;
+  changed=repairCafeStaff()||changed;
   state.npcRosterVersion=NPC_ROSTER_VERSION;
   return changed;
 }

@@ -202,7 +202,7 @@ describe('gang jobs and finite nighttime economy',()=>{
     expect(h.player.cash).toBe(cash);expect(h.player.inventory[GANG_PACKAGE]).toBe(0);
     expect(h.state.gangs!.factions.malwa.reservedBudget).toBe(0);
     tick(h,.25);expect(customer.cash).toBe(1000);
-    if(reason==='missing parcel')expect(h.state.gangs!.factions.malwa.stock).toBe(11);
+    if(reason==='missing parcel')expect(h.state.gangs!.factions.malwa.stock).toBe(23); // initial stock 24, one parcel taken
   });
   it('cancels lab work when leaving its bench, pauses offline and pays no task interrupted by custody or dawn',()=>{
     const h=fixture();join(h);at(h,'lab');const cash=h.player.cash;

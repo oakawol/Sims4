@@ -1,0 +1,43 @@
+/* Rajwada Police citizen portal. Tone: clear=green, wanted=red, jailed=amber. */
+.police-portal{color:#e8eef7}
+.police-portal .police-status{text-align:center;padding:18px 14px;border-radius:18px;border:1px solid rgba(56,189,248,.35);background:linear-gradient(160deg,rgba(3,105,161,.55),rgba(11,18,32,.85));margin-bottom:12px}
+.police-portal .police-status.is-wanted{border-color:rgba(248,113,113,.6);background:linear-gradient(160deg,rgba(127,29,29,.65),rgba(11,18,32,.88))}
+.police-portal .police-status.is-jailed{border-color:rgba(251,191,36,.55);background:linear-gradient(160deg,rgba(120,83,9,.55),rgba(11,18,32,.88))}
+.police-portal .police-mark{display:block;color:#bae6fd;margin:0 auto 8px}
+.police-portal .police-status.is-wanted .police-mark{color:#fecaca}
+.police-portal .police-mark>.icon{width:42px;height:42px}
+.police-portal .police-status>small{font:700 9.5px/1.5 Consolas,monospace;letter-spacing:2px;color:#a5c8e8}
+.police-portal .police-status h2{font-size:28px;margin:9px 0 4px;color:#fff}
+.police-portal .police-stars{font-size:25px;letter-spacing:4px;color:#fbbf24;line-height:1.3}
+.police-wanted-meter{height:7px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;margin:8px auto 10px;max-width:230px}
+.police-wanted-meter i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#f59e0b,#ef4444);transition:width .3s}
+.police-portal .police-status p{color:#d7e5f5;font-size:12.5px;line-height:1.65;margin:0}
+.police-hero-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:14px}
+.police-hero-stats span{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:11px;padding:8px 3px}
+.police-hero-stats strong{display:block;font-size:15px;color:#fff}
+.police-hero-stats small{font-size:9.5px;color:#a5c8e8;text-transform:uppercase;letter-spacing:.6px}
+.police-panel{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.1);border-radius:15px;padding:13px 14px;margin-bottom:11px}
+.police-jail{border-color:rgba(251,191,36,.45);background:rgba(251,191,36,.06)}
+.police-panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:9px}
+.police-panel-head h3{margin:0;font-size:14.5px;color:#fff}
+.police-panel-head span{font-size:11px;color:#a5c8e8;white-space:nowrap}
+.police-jail-grid,.police-fine-grid{display:grid;gap:8px}
+.police-jail-grid{grid-template-columns:repeat(3,1fr)}
+.police-fine-grid{grid-template-columns:1fr 1fr}
+.police-jail-grid span,.police-fine-grid span{background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.09);border-radius:11px;padding:9px}
+.police-jail-grid small,.police-fine-grid small{display:block;font:700 8.5px/1.4 Consolas,monospace;letter-spacing:1.2px;color:#93b8d8}
+.police-jail-grid strong,.police-fine-grid strong{display:block;font-size:16px;color:#fff;margin:3px 0 2px}
+.police-jail-grid em,.police-fine-grid em{font-style:normal;font-size:10.5px;color:#b9cfe6}
+.police-fine-grid .is-surrender{border-color:rgba(74,222,128,.5)}
+.police-fine-grid .is-surrender strong{color:#4ade80}
+.police-note{font-size:11.5px;line-height:1.6;color:#b9cfe6;margin:9px 0 0}
+.police-actions{display:flex;flex-direction:column;gap:9px;margin:4px 0 6px}
+.police-portal .police-case,.police-portal .police-report{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-left:4px solid #64748b;border-radius:13px;padding:12px 13px;margin-top:9px}
+.police-portal .police-case[data-case-status="active"]{border-left-color:#ef4444}
+.police-portal .police-case[data-case-status="settled"]{border-left-color:#4ade80}
+.police-portal .news-category{font:700 9px/1.5 Consolas,monospace;letter-spacing:1px;color:#f0bf8c}
+.police-portal .police-case[data-case-status="settled"] .news-category{color:#a7c7ae}
+.police-portal .police-case h3,.police-portal .police-report h3{color:#f5f8fd;font-size:15px;margin:6px 0 4px;text-transform:capitalize;overflow-wrap:anywhere}
+.police-portal .police-case p,.police-portal .police-report p{color:#c9d8ec;font-size:12.5px;line-height:1.6;margin:0 0 7px;overflow-wrap:anywhere}
+.police-portal .police-case>small{display:block;font-size:11px;color:#93b8d8;line-height:1.55}
+.police-footnote{font-size:10.5px;color:#7e9cbd;text-align:center;margin:16px 0 4px;line-height:1.6}

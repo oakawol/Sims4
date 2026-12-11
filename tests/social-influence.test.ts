@@ -26,7 +26,7 @@ describe('leave, holidays and trusted NPC influence', () => {
 
   it('lets the player call in sick with paid excused leave and no absence fine', () => {
     const { sim, player } = setup(500);
-    sim.command(player.id, { type: 'job', role: 'coder' });
+    sim.command(player.id, { type: 'job', role: 'coder' }); player.employment!.hiredAt -= 7*1440;
     player.needs.health = 55;
     const cash = player.cash;
     expect(sim.command(player.id, { type: 'workLeave', kind: 'sick' })).toContain('paid');

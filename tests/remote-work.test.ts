@@ -50,7 +50,7 @@ function restore(sim: Simulation) {
   return restored;
 }
 function wageEntries(sim: Simulation) {
-  return sim.state.ledger.filter(entry => entry.actor === playerId && entry.reason === 'Completed Software developer task');
+  return sim.state.ledger.filter(entry => entry.actor === playerId && entry.reason.startsWith('Completed Software developer task'));
 }
 function verificationMail(sim: Simulation) {
   return sim.state.workEmails!.filter(email => email.playerId === playerId && email.subject === 'Work from home verified');

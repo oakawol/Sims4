@@ -193,6 +193,7 @@ export class PatelRepairService {
   }
 
   private start(job: PatelRepairJob, mechanic: Actor) {
+    this.hooks.stop(mechanic.id);
     job.status = 'repairing';
     job.startedAt = this.state.minutes;
     job.completesAt = this.state.minutes + PATEL_REPAIR_MINUTES;
@@ -380,7 +381,9 @@ export class PatelRepairService {
     }
     // Gaadi pehle se garage ke bahar hai: seedha queue me lag jao. Queue
     // full ho to bhi wahi ruko — dusri trip par fati gaadi nahi jayegi.
-    if (distance(vehicle, this.door()) <= 9) {
+    // Garage lot bays sit up to ~15 tiles from the door; a vehicle parked
+    // in the lot is already at Patel Motors and queues directly.
+    if (distance(vehicle, this.door()) <= 16) {
       if (actor.zone === 'town' && (actor.vehicle === vehicle.id || distance(actor, vehicle) <= 4.5)) {
         const active = patelRepairJobs(this.state).filter(job => ACTIVE.includes(job.status)).length;
         if (active >= MAX_QUEUE) {

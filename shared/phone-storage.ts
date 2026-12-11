@@ -25,9 +25,9 @@ export const PHONE_APP_SIZES_MB: Record<string, number> = {
   bills: 9, aid: 11, election: 12, inventory: 14, police: 15,
   // Standard apps
   mail: 24, news: 28, bank: 32, work: 36, pets: 38,
-  wardrobe: 42, food: 45, shops: 48,
+  wardrobe: 42, food: 45,
   // Heavy media / social / map apps
-  house: 65, travel: 72, car: 78, nightlife: 84, underworld: 88,
+  house: 65, travel: 72, car: 78, underworld: 88,
   dating: 96, indoregram: 110,
   // Gang apps (server-installed)
   gangapp: 88, malwa_app: 88, sarafa_app: 88,

@@ -14,15 +14,16 @@ function stateAt(day: number, minute: number) {
 }
 
 describe('dynamic Indian festivals', () => {
-  it('rotates all four festivals on a 28-day calendar', () => {
+  it('rotates all five festivals on a 28-day calendar', () => {
     expect(festivalForDay(5)?.kind).toBe('rangpanchami');
+    expect(festivalForDay(9)?.kind).toBe('garba');
     expect(festivalForDay(12)?.kind).toBe('diwali');
     expect(festivalForDay(19)?.kind).toBe('makar_sankranti');
     expect(festivalForDay(26)?.kind).toBe('anant_chaudas');
     expect(festivalForDay(33)?.kind).toBe('rangpanchami');
     expect(festivalForDay(6)).toBeNull();
-    expect(FESTIVALS).toHaveLength(4);
-    expect(nextFestival(5)).toMatchObject({ inDays: 7 });
+    expect(FESTIVALS).toHaveLength(5);
+    expect(nextFestival(5)).toMatchObject({ inDays: 4 });
     expect(townEventForDay(12)).toMatchObject({ name: 'Diwali', festival: 'diwali' });
   });
 
@@ -63,7 +64,7 @@ describe('dynamic Indian festivals', () => {
     const late = stateAt(26, 1380);
     const b = tickFestivals(late, hooks);
     expect(a?.procession).toBeTruthy();
-    expect(b!.procession!.y).toBeGreaterThan(a!.procession!.y);
+    expect(b!.procession!.x).toBeGreaterThan(a!.procession!.x);
     expect(b!.procession!.progress).toBeGreaterThan(a!.procession!.progress);
     expect(typeof b!.policePatrols).toBe('number');
   });

@@ -42,8 +42,8 @@ describe('full-screen map logic', () => {
     expect(searchMapPlaces(all, 'bus stop', 'all').length).toBe(TOWN.busStops.length);
     expect(searchMapPlaces(all, 'avenue', 'all').every(p => p.kind === 'road')).toBe(true);
     // Search uses the real TOWN.roads names, not invented avenue labels.
-    expect(searchMapPlaces(all, 'avenue 76', 'all').map(p => p.name)).toContain('MG Road');
-    expect(searchMapPlaces(all, 'MG Road', 'all')[0]).toMatchObject({ id: 'road:mg-road', name: 'MG Road', kind: 'road' });
+    expect(searchMapPlaces(all, 'avenue 76', 'all').map(p => p.name)).toContain('Indore Expressway');
+    expect(searchMapPlaces(all, 'Indore Expressway', 'all')[0]).toMatchObject({ id: 'road:indore-expressway', name: 'Indore Expressway', kind: 'road' });
     expect(searchMapPlaces(all, 'rajwada marg', 'all')[0].name).toBe('Rajwada Marg');
     expect(searchMapPlaces(all, 'AB Road', 'all')[0].name).toBe('AB Road');
     expect(searchMapPlaces(all, 'bhawarkuan', 'all')[0].name).toBe('Bhawarkuan Main Rd');
@@ -59,9 +59,9 @@ describe('full-screen map logic', () => {
 
   it('subtitle carries district and coordinates on the 240x180 map', () => {
     expect(TOWN.width).toBe(240); expect(TOWN.height).toBe(180);
-    expect(districtFor({ x: 90, y: 20 })).toContain('Rajwada');
-    expect(districtFor({ x: 220, y: 145 })).toContain('Education & Multiplex');
-    expect(subtitleFor({ x: 90.4, y: 20.6 })).toBe('Rajwada · North Indore · 90, 21');
+    expect(districtFor({ x: 90, y: 20 })).toContain('Center Commercial');
+    expect(districtFor({ x: 220, y: 145 })).toContain('East Tech');
+    expect(subtitleFor({ x: 90.4, y: 20.6 })).toBe('Center Commercial · North Indore · 90, 21');
   });
 
   it('declutters glass labels by zoom with collision boxes and dimmed non-matches', () => {
@@ -114,9 +114,9 @@ describe('full-screen map logic', () => {
     }).length).toBeLessThan(street.length);
     // A selected/searched road shows all its anchors, highlighted, even at fit.
     const selected = roadNameLabels(TOWN.roads, {
-      zoom: 0.25, project: project(0.25), viewport, selectedRoadId: 'mg-road',
-    }).filter(l => l.roadId === 'mg-road');
-    expect(selected).toHaveLength(TOWN.roads.find(r => r.id === 'mg-road')!.labelAnchors!.length);
+      zoom: 0.25, project: project(0.25), viewport, selectedRoadId: 'indore-expressway',
+    }).filter(l => l.roadId === 'indore-expressway');
+    expect(selected).toHaveLength(TOWN.roads.find(r => r.id === 'indore-expressway')!.labelAnchors!.length);
     expect(selected.every(l => l.selected && l.opacity === 1)).toBe(true);
     // Roads get no duplicate pill label unfiltered; a searched road does.
     const zoomedPills = declutterLabels(places(), {
@@ -124,9 +124,9 @@ describe('full-screen map logic', () => {
     });
     expect(zoomedPills.some(l => l.id.startsWith('road:'))).toBe(false);
     const searchedPills = declutterLabels(places(), {
-      zoom: 0.25, query: 'MG Road', project: project(0.25), viewport,
+      zoom: 0.25, query: 'Indore Expressway', project: project(0.25), viewport,
     });
-    expect(searchedPills.map(l => l.id)).toContain('road:mg-road');
+    expect(searchedPills.map(l => l.id)).toContain('road:indore-expressway');
 
     // District watermarks: full alpha at fit, fading out, gone zoomed in.
     const marks = districtWatermarks(TOWN.districts, { zoom: 0.25, project: project(0.25), viewport });
@@ -144,7 +144,8 @@ describe('full-screen map logic', () => {
   it('open status, distance ETA and taxi destination', () => {
     const byId = new Map(places().map(p => [p.id, p]));
     expect(openStatus(byId.get('hospital')!, 3 * 60).label).toContain('24 hours');
-    expect(openStatus(byId.get('cafe')!, 23 * 60).open).toBe(false);
+    expect(openStatus(byId.get('cafe')!, 23 * 60).open).toBe(true); // Aangan 06:00-24:00
+    expect(openStatus(byId.get('cafe')!, 23 * 60).label).toContain('06:00–24:00');
     expect(openStatus(byId.get('cafe')!, 10 * 60).open).toBe(true);
     expect(openStatus(byId.get('nightclub')!, 23 * 60).open).toBe(true);
     expect(openStatus(byId.get('playerhome')!, 3 * 60, 'playerhome').open).toBe(true);

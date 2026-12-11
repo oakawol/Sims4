@@ -1,13 +1,17 @@
 import type { Actor, Prop, Role, WorldState } from './types';
 import { onShift, propDistance } from './work';
 
-export interface Outfit { id: string; name: string; price: number; color: number; role?: Role; gang?: 'malwa'|'sarafa'; reserved?: boolean; description: string }
+export interface Outfit { id: string; name: string; price: number; color: number; role?: Role; gang?: 'malwa'|'sarafa'; reserved?: boolean; festival?: string; description: string }
 export const OUTFITS: readonly Outfit[] = [
   { id: 'teal-linen', name: 'Teal linen shirt', price: 180, color: 0x518681, description: 'An easy everyday linen shirt.' },
   { id: 'brick-kurta', name: 'Brick red kurta', price: 220, color: 0xb7584c, description: 'A warm red kurta with a stitched placket.' },
   { id: 'denim-shirt', name: 'Denim overshirt', price: 260, color: 0x557eab, description: 'Indigo denim with two front pockets.' },
   { id: 'cream-kurta', name: 'Cream cotton kurta', price: 240, color: 0xe7d6b3, description: 'Soft cotton with a neat embroidered collar.' },
   { id: 'lilac-shirt', name: 'Lilac shirt', price: 200, color: 0xa47db0, description: 'A relaxed shirt in dusty lilac.' },
+  { id: 'festival-kurta-pajama', name: 'Festive kurta pajama', price: 450, color: 0xf59e0b, festival: 'diwali', description: 'Tyohar wala kurta pajama — festival par social/IndoreGram charm bonus.' },
+  { id: 'festival-chaniya-choli', name: 'Chaniya choli (Garba)', price: 650, color: 0xe91e63, festival: 'garba', description: 'Navratri Garba ke liye rang-birangi chaniya choli.' },
+  { id: 'festival-sherwani', name: 'Festive sherwani', price: 900, color: 0x7c2d12, festival: 'diwali', description: 'Diwali shaam ke liye shandaar sherwani.' },
+  { id: 'festival-rangpanchami-kurta', name: 'Rangpanchami white kurta', price: 350, color: 0xf8fafc, festival: 'rangpanchami', description: 'Safed kurta — gulal ke rang ispar sabse mast lagte hain.' },
   { id: 'uniform-coder', name: 'Office shirt and ID', price: 300, color: 0x8cadc9, role: 'coder', description: 'Office shirt, tie and staff ID for Narmada Tech.' },
   { id: 'uniform-barista', name: 'Barista apron', price: 250, color: 0x85604d, role: 'barista', description: 'A café apron with a cream shirt underneath.' },
   { id: 'uniform-bartender', name: 'Bartender waistcoat', price: 280, color: 0x644666, role: 'bartender', description: 'A plum waistcoat, white shirt and service apron for Sarafa Social.' },

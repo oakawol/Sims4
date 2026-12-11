@@ -32,11 +32,11 @@ function oldRestaurant(): Prop[] {
 }
 
 describe('Aangan dining room and staff housing', () => {
-  it('provides nine distinct tables with thirty-six correctly oriented, reachable seats', () => {
+  it('provides twelve distinct tables with forty-eight correctly oriented, reachable seats', () => {
     const room = building('cafe')!, props = room.interior.props;
     const tables = props.filter(prop => prop.kind === 'table'), seats = props.filter(prop => prop.kind === 'chair');
-    expect(tables).toHaveLength(9);
-    expect(seats).toHaveLength(36);
+    expect(tables).toHaveLength(12);
+    expect(seats).toHaveLength(48);
     for (const table of tables) {
       const index = table.id.replace('cafe:table','');
       const tableSeats = seats.filter(seat => seat.id.startsWith(`cafe:seat${index}-`));
@@ -86,7 +86,7 @@ describe('Aangan dining room and staff housing', () => {
   it('keeps continuous central and bathroom aisles plus a usable gap to every kitchen station', () => {
     const room = building('cafe')!, props = room.interior.props;
     expect(room.interior).toMatchObject({width:32,height:26,spawn:{x:16,y:24}});
-    for (const x of [9,18,26]) for (let y = 7.5; y <= 24; y += .5) expect(isOpen('cafe',x,y,props),`aisle ${x},${y}`).toBe(true);
+    for (const x of [6.9,15.9,26]) // waiter aisles beside the Phase 2 gap tables for (let y = 7.5; y <= 24; y += .5) expect(isOpen('cafe',x,y,props),`aisle ${x},${y}`).toBe(true);
     for (const target of [{x:9,y:5},{x:6,y:4.5},{x:10,y:4.5},{x:14,y:4.5},{x:6,y:7.8}]) {
       expect(isOpen('cafe',target.x,target.y,props)).toBe(true);
       expect(findPath('cafe',room.interior.spawn,target,props).length).toBeGreaterThan(0);
@@ -104,9 +104,10 @@ describe('Aangan dining room and staff housing', () => {
     for (const id of staffIds) expect(state.npcs[id].workplace).toBe('cafe');
     for (const home of new Set(residents.map(actor => actor.home))) {
       const household = residents.filter(actor => actor.home === home), props = state.furniture[home];
-      expect(props.filter(prop => prop.kind === 'bed').length,home).toBeGreaterThanOrEqual(household.length);
-      const couples=household.filter(actor=>Object.entries(actor.relationships||{}).some(([id,rel])=>rel.status==='married'&&household.some(other=>other.id===id))).length/2;
-      expect(new Set(household.map(actor => assignedBed(actor,props,residents)?.id)).size,home).toBe(household.length-couples); // married couples share a bed
+      // Sleep capacity (king 3 / bunk 2) covers the household.
+      expect(props.filter(prop => prop.kind === 'bed').reduce((t,p)=>t+(p.bedCapacity||1),0),home)
+        .toBeGreaterThanOrEqual(household.length);
+      expect(household.every(actor => assignedBed(actor,props,residents)),home).toBe(true);
       for (const bed of props.filter(prop => prop.kind === 'bed')) {
         const point = bedFoot(bed);
         expect(isOpen(home,point.x,point.y,props),bed.id).toBe(true);

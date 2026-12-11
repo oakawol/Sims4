@@ -9,11 +9,13 @@ import type { Actor, DatingMatch, WorldState } from '../shared/types';
 import { typingBubbleVisible } from '../shared/typing-reveal';
 import { fixProfileGender, genderedTemplate, gf } from '../shared/gender-grammar';
 import {
-  CALL_MEETUP_OPTIONS, CHAT_PROPOSAL_OPTIONS, callMeetupOption, DATING_VENUES, SUPER_LIKES_PER_DAY, availabilityLabel, callOptionIsOpen,
+  CALL_MEETUP_OPTIONS, CHAT_PROPOSAL_OPTIONS, callMeetupOption, DATING_VENUES, REWINDS_PER_DAY, SUPER_LIKES_PER_DAY, availabilityLabel, callOptionIsOpen,
   datingArea, datingAvailability, datingCandidates, datingUnread, datingVenue, ensureDating,
   ensureProfile, phoneNumberFor, stageAtLeast, venueIsOpen,
   type DatingCandidate,
 } from '../shared/dating';
+import { giftItemInfo } from '../shared/gift';
+import { WEDDING_RING_PRICE, marriageEligibility } from '../shared/relationships';
 
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -38,11 +40,12 @@ export const datingUiState: {
   matchId: string;
   meetupOpen: boolean;
   callOpen: boolean;
+  giftOpen: boolean;
   promptIndex: Record<string, number>;
   confirmBlockId: string;
 } = {
   tab: 'discover', searchQuery: '', searchFilter: 'all',
-  matchId: '', meetupOpen: false, callOpen: false, promptIndex: {}, confirmBlockId: '',
+  matchId: '', meetupOpen: false, callOpen: false, giftOpen: false, promptIndex: {}, confirmBlockId: '',
 };
 
 const STAGES = ['matched', 'talking', 'crush', 'dating', 'partner'] as const;
@@ -77,11 +80,19 @@ function statusPill(candidate: DatingCandidate) {
 
 function header(state: WorldState, player: Actor) {
   const unread = datingUnread(state, player.id);
+  const mine = ensureProfile(state, player);
+  const today = Math.floor(state.minutes / 1440);
+  const supersLeft = Math.max(0, SUPER_LIKES_PER_DAY - (mine.superLikesDay === today ? mine.superLikesUsed : 0));
+  const rewindsLeft = Math.max(0, REWINDS_PER_DAY - (mine.rewindsDay === today ? mine.rewindsUsed : 0));
   const tab = (id: DatingTab, label: string, badge = 0) =>
     `<button type="button" class="dilse-tab${datingUiState.tab === id && !datingUiState.matchId ? ' active' : ''}" data-action="dating-tab" data-tab="${id}">${label}${badge ? `<i class="dilse-badge">${badge}</i>` : ''}</button>`;
   return `<header class="dilse-head">
     <div class="dilse-logo">${flame}<span>Dil<em>Se</em></span></div>
-    <span class="dilse-head-sub">Indore · 18+</span>
+    <span class="dilse-head-pills">
+      <span class="dilse-head-pill dilse-head-super" title="Super Likes left today">${star}${supersLeft}</span>
+      <span class="dilse-head-pill dilse-head-rewind" title="Rewinds left today">${rewindIcon}${rewindsLeft}</span>
+      <span class="dilse-head-sub">Indore · 18+</span>
+    </span>
   </header>
   <nav class="dilse-tabs" aria-label="DilSe sections">
     ${tab('discover', 'Discover')}${tab('search', 'Search')}${tab('matches', 'Matches', unread)}${tab('profile', 'My Profile')}
@@ -131,8 +142,13 @@ function discoverCard(state: WorldState, player: Actor, candidate: DatingCandida
   const mine = ensureProfile(state, player);
   const today = Math.floor(state.minutes / 1440);
   const supersLeft = SUPER_LIKES_PER_DAY - (mine.superLikesDay === today ? mine.superLikesUsed : 0);
+  const rewindsLeft = Math.max(0, REWINDS_PER_DAY - (mine.rewindsDay === today ? mine.rewindsUsed : 0));
+  const shared = profile.interests.filter(i => mine.interests.includes(i));
   return `<article class="dilse-card">
     <div class="dilse-card-photo">
+      <span class="dilse-stamp dilse-stamp-like" aria-hidden="true">LIKE</span>
+      <span class="dilse-stamp dilse-stamp-nope" aria-hidden="true">NOPE</span>
+      <span class="dilse-stamp dilse-stamp-super" aria-hidden="true">SUPER LIKE</span>
       ${portrait(actor, 'dilse-portrait-big')}
       <div class="dilse-card-shade"></div>
       <div class="dilse-progress" role="tablist" aria-label="Profile prompts">
@@ -142,7 +158,8 @@ function discoverCard(state: WorldState, player: Actor, candidate: DatingCandida
       ${candidate.isPlayer ? '<span class="dilse-player-badge">PLAYER</span>' : ''}
       <div class="dilse-card-info">
         <h2>${esc(actor.name)}${actor.age ? `<span>, ${actor.age}</span>` : ''}</h2>
-        <p class="dilse-card-meta">${esc(actor.job)} · ${esc(candidate.area)} · ${candidate.distanceKm.toFixed(1)} km</p>
+        <p class="dilse-card-meta">${esc(actor.job)} · ${esc(candidate.area)} · ${candidate.distanceKm.toFixed(1)} km away</p>
+        ${shared.length ? `<p class="dilse-shared-line">${heart}<span>${shared.length} common interest${shared.length > 1 ? 's' : ''} — ${esc(shared.join(', '))}</span></p>` : ''}
         <p class="dilse-bio">${esc(fixProfileGender(profile.bio, actor.gender))}</p>
         <div class="dilse-prompt"><small>${esc(prompt.question)}</small><strong>${esc(fixProfileGender(prompt.answer, actor.gender))}</strong></div>
         <div class="dilse-chips">
@@ -151,11 +168,11 @@ function discoverCard(state: WorldState, player: Actor, candidate: DatingCandida
         </div>
       </div>
     </div>
-    <div class="dilse-actions">
-      <button type="button" class="dilse-round dilse-round-rewind" data-action="dating-rewind" aria-label="Rewind last pass" title="Rewind last pass">${rewindIcon}</button>
-      <button type="button" class="dilse-round dilse-round-pass" data-action="dating-swipe" data-kind="pass" data-id="${esc(actor.id)}" aria-label="Pass ${esc(actor.name)}">${cross}</button>
-      <button type="button" class="dilse-round dilse-round-super" data-action="dating-swipe" data-kind="super" data-id="${esc(actor.id)}" aria-label="Super Like ${esc(actor.name)}" title="Super Like (${supersLeft} left today)">${star}<i>${supersLeft}</i></button>
-      <button type="button" class="dilse-round dilse-round-like" data-action="dating-swipe" data-kind="like" data-id="${esc(actor.id)}" aria-label="Like ${esc(actor.name)}">${heart}</button>
+    <div class="dilse-actions" role="group" aria-label="Swipe actions">
+      <span class="dilse-action-wrap"><button type="button" class="dilse-round dilse-round-rewind" data-action="dating-rewind" aria-label="Rewind last pass" title="Rewind last pass (${rewindsLeft} left today)" ${rewindsLeft ? '' : 'disabled'}>${rewindIcon}</button><small>Rewind</small></span>
+      <span class="dilse-action-wrap"><button type="button" class="dilse-round dilse-round-pass" data-action="dating-swipe" data-kind="pass" data-id="${esc(actor.id)}" aria-label="Pass ${esc(actor.name)}">${cross}</button><small>Pass</small></span>
+      <span class="dilse-action-wrap"><button type="button" class="dilse-round dilse-round-super" data-action="dating-swipe" data-kind="super" data-id="${esc(actor.id)}" aria-label="Super Like ${esc(actor.name)}" title="Super Like (${supersLeft} left today)" ${supersLeft > 0 ? '' : 'disabled'}>${star}<i>${supersLeft}</i></button><small>Super Like</small></span>
+      <span class="dilse-action-wrap"><button type="button" class="dilse-round dilse-round-like" data-action="dating-swipe" data-kind="like" data-id="${esc(actor.id)}" aria-label="Like ${esc(actor.name)}">${heart}</button><small>Like</small></span>
     </div>
     <p class="dilse-hint">${esc(genderedTemplate(candidate.availability === 'work' ? `${actor.name.split(' ')[0]} kaam par hai — like shift ke baad dekhega/dekhegi.` : candidate.availability === 'sleep' ? `${actor.name.split(' ')[0]} so raha/rahi hai — uthne par request milegi.` : 'Right swipe matlab like. Match tabhi hoga jab woh bhi haan kahe.', actor.gender))}</p>
     <div class="dilse-safety">
@@ -173,7 +190,14 @@ function discoverHtml(state: WorldState, player: Actor) {
     <p>Jo log pending hain woh free hote hi jawab denge. Thodi der baad phir dekho, ya Search mein kisi ko dhoondho.</p>
     <button type="button" class="dilse-btn dilse-btn-primary" data-action="dating-tab" data-tab="search">Search kholo</button>
   </section>`;
-  return discoverCard(state, player, candidates[0]);
+  const peek = candidates.slice(1, 3).map((candidate, i) => `<div class="dilse-deck-peek dilse-deck-peek-${i + 1}" aria-hidden="true">
+      ${portrait(candidate.actor, 'dilse-portrait-big')}<div class="dilse-card-shade"></div>
+      <span class="dilse-deck-peek-name">${esc(candidate.actor.name.split(' ')[0])}${candidate.actor.age ? `, ${candidate.actor.age}` : ''}</span>
+    </div>`).join('');
+  return `<section class="dilse-deck" aria-label="Discover deck, ${candidates.length} profile${candidates.length > 1 ? 's' : ''} to see">
+    <div class="dilse-deck-stack">${peek}${discoverCard(state, player, candidates[0])}</div>
+    <p class="dilse-deck-count">${candidates.length} profile${candidates.length > 1 ? 's' : ''} nearby · swipe with the buttons below</p>
+  </section>`;
 }
 
 function searchHtml(state: WorldState, player: Actor) {
@@ -219,7 +243,7 @@ function matchesHtml(state: WorldState, player: Actor) {
   const pendingIn = dating.swipes.filter(s => s.toId === player.id && s.status === 'pending' && state.players[s.fromId]);
   const actorOf = (id: string) => state.players[id] || state.npcs[id];
 
-  const carousel = activeMatches.length ? `<div class="dilse-carousel">
+  const carousel = activeMatches.length ? `<h3 class="dilse-section-title">New matches</h3><div class="dilse-carousel">
     ${activeMatches.map(match => {
       const other = actorOf(match.participantIds.find(id => id !== player.id)!);
       if (!other) return '';
@@ -257,7 +281,7 @@ function matchesHtml(state: WorldState, player: Actor) {
     }).join('')}
   </section>` : '';
 
-  const chats = matches.length ? `<section class="dilse-chat-list">
+  const chats = matches.length ? `<h3 class="dilse-section-title">Messages</h3><section class="dilse-chat-list">
     ${matches.map(match => {
       const other = actorOf(match.participantIds.find(id => id !== player.id)!);
       if (!other) return '';
@@ -271,6 +295,7 @@ function matchesHtml(state: WorldState, player: Actor) {
             ? match.endedReason === 'reported' ? 'Reported + blocked you' : match.endedReason === 'blocked' ? 'Blocked you' : 'Unmatched you'
             : esc(STAGE_LABEL[match.stage])}</em></strong>
           <small>${typing ? 'typing…' : last ? esc(last.text) : 'Match ho gaya! Pehla message bhejo.'}</small>
+          <span class="dilse-mini-meter" aria-hidden="true"><i style="width:${Math.round(STAGES.indexOf(match.stage) / (STAGES.length - 1) * 100)}%"></i></span>
         </span>
         <span class="dilse-chat-side">
           <small>${last ? ago(state, last.at) : ''}</small>
@@ -283,12 +308,87 @@ function matchesHtml(state: WorldState, player: Actor) {
   return `${carousel}${queue}${chats}`;
 }
 
+/** Flagship stage meter: Matched → Talking → Crush → Dating → Partner,
+ *  with the real next-step requirement from advanceStage() in shared/dating. */
+export function stageMeterHtml(match: DatingMatch): string {
+  const stageIndex = Math.max(0, STAGES.indexOf(match.stage));
+  const pct = Math.round(stageIndex / (STAGES.length - 1) * 100);
+  const msgs = match.messages.filter(m => !m.aiPending).length;
+  const next = stageIndex >= STAGES.length - 1
+    ? 'Partner stage — ab shaadi ka proposal bhi ho sakta hai, ring ke saath.'
+    : match.stage === 'matched' ? `Talking stage ke liye ${Math.max(0, 2 - msgs)} aur message${2 - msgs === 1 ? '' : 's'}`
+    : match.stage === 'talking' ? `Crush ke liye ${Math.max(0, 8 - msgs)} aur messages ya 1 meetup`
+    : match.stage === 'crush' ? `Dating ke liye ${Math.max(0, 2 - match.meetupsDone)} aur meetup${2 - match.meetupsDone === 1 ? '' : 's'} + ${Math.max(0, 12 - msgs)} messages`
+    : `Partner ke liye ${Math.max(0, 3 - match.meetupsDone)} aur meetup${3 - match.meetupsDone === 1 ? '' : 's'} + ${Math.max(0, 20 - msgs)} messages`;
+  return `<div class="dilse-stage-meter" role="progressbar" aria-label="Relationship stage ${esc(STAGE_LABEL[match.stage])}, ${pct} percent" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+    <div class="dilse-stage-meter-head"><strong>${esc(STAGE_LABEL[match.stage])}</strong><span>${pct}%</span></div>
+    <div class="dilse-stage-track"><i style="width:${pct}%"></i></div>
+    <div class="dilse-stage-nodes">
+      ${STAGES.map((stage, i) => `<span class="${i < stageIndex ? 'done' : i === stageIndex ? 'current' : ''}"><i>${i < stageIndex ? '✓' : i === stageIndex ? '♥' : ''}</i><small>${STAGE_LABEL[stage]}</small></span>`).join('')}
+    </div>
+    <p class="dilse-stage-next">${esc(next)}</p>
+  </div>`;
+}
+
+/** Date-spot chips (DATING_VENUES) — tapping sends the existing
+ *  dating-propose-date hook; closed spots stay visible but disabled. */
+function dateSpotsHtml(state: WorldState, match: DatingMatch) {
+  return `<section class="dilse-date-spots" aria-label="Date spots">
+    <h3>📍 Date spots</h3>
+    <div class="dilse-spot-row">
+      ${DATING_VENUES.map(venue => {
+        const open = venueIsOpen(venue.id, state.minutes);
+        return `<button type="button" class="dilse-spot-chip" data-action="dating-propose-date" data-id="${esc(match.id)}" data-venue="${esc(venue.id)}" ${open ? '' : 'disabled'} title="${esc(venue.blurb)} · ${esc(venue.openLabel)}">
+          <strong>${esc(venue.name)}</strong>
+          <small>${venue.cost ? `₹${venue.cost}` : 'Free'} · ${open ? 'Open now' : `Band hai · ${esc(venue.openLabel)}`}</small>
+        </button>`;
+      }).join('')}
+    </div>
+  </section>`;
+}
+
+/** Gift drawer: bag items via the existing giveGift command (phone route
+ *  needs the number exchanged first — sim enforces it). */
+function giftDrawerHtml(player: Actor, other: Actor) {
+  const items = Object.entries(player.inventory || {}).filter(([, q]) => q > 0);
+  const hasNumber = player.contacts?.includes(other.id);
+  return `<div class="dilse-gift-drawer">
+    <h3>🎁 ${esc(other.name.split(' ')[0])} ko gift</h3>
+    ${hasNumber ? '' : `<p class="dilse-muted">Phone par gift bhejne ke liye pehle number exchange karo — ya saamne jaakar gift do.</p>`}
+    ${items.length ? items.map(([key, q]) => {
+      const info = giftItemInfo(key);
+      return `<div class="dilse-gift-row"><span class="dilse-gift-emoji" aria-hidden="true">${info.emoji}</span>
+        <span class="dilse-gift-meta"><strong>${esc(info.name)}</strong><small>Bag mein ${q} · ₹${info.price}</small></span>
+        <button type="button" class="dilse-btn dilse-btn-small dilse-btn-primary" data-action="dating-give-gift" data-id="${esc(other.id)}" data-item="${esc(key)}" ${hasNumber ? '' : 'disabled'}>Gift karo</button>
+      </div>`;
+    }).join('') : '<p class="dilse-muted">Bag khaali hai — pehle kuch kharido, phir gift karo.</p>'}
+    <small class="dilse-muted">${esc(genderedTemplate('Lena ya mana karna unki marzi hai — personality aur bharosa dekh kar decide karega/karegi.', other.gender))}</small>
+  </div>`;
+}
+
+/** Proposal + ring panel, shown from Dating stage up. Uses the real
+ *  marriage eligibility + proposeMarriage command; ring is ₹2,500 at
+ *  Joshi Jewellery (auto-bought there if you propose at the shop). */
+function proposalHtml(state: WorldState, player: Actor, other: Actor, match: DatingMatch) {
+  if (!stageAtLeast(match.stage, 'dating') || player.marriedTo === other.id) return '';
+  const ring = (player.inventory?.wedding_ring || 0) > 0;
+  const eligibility = marriageEligibility(state, player, other);
+  return `<section class="dilse-proposal" aria-label="Shaadi ka proposal">
+    <div class="dilse-proposal-ring" aria-hidden="true">💍</div>
+    <div class="dilse-proposal-main">
+      <strong>${match.stage === 'partner' ? 'Partner stage aa gaya — shaadi?' : 'Dating stage — shaadi ki taraf badho'}</strong>
+      <small>${ring ? 'Wedding ring bag mein hai. Saamne jaakar propose karo.' : `Wedding ring chahiye — Joshi Jewellery & Craft Market se ₹${WEDDING_RING_PRICE.toLocaleString('en-IN')} ki milegi.`}</small>
+      ${eligibility.ready ? '' : `<small class="dilse-proposal-why">${esc(eligibility.reason)}</small>`}
+    </div>
+    <button type="button" class="dilse-btn dilse-btn-small dilse-btn-primary" data-action="dating-propose-marriage" data-id="${esc(other.id)}" title="${esc(eligibility.reason)}" ${eligibility.ready ? '' : 'disabled'}>💍 Propose karo</button>
+  </section>`;
+}
+
 function chatHtml(state: WorldState, player: Actor, match: DatingMatch) {
   const otherId = match.participantIds.find(id => id !== player.id)!;
   const other = state.players[otherId] || state.npcs[otherId];
   if (!other) return '<p class="dilse-muted">Ye chat ab available nahi hai.</p>';
   const availability = datingAvailability(state, other);
-  const stageIndex = STAGES.indexOf(match.stage);
   const ended = !!match.blockedBy;
   const meetup = match.meetup;
   const venue = meetup ? datingVenue(meetup.venueId) : undefined;
@@ -309,9 +409,8 @@ function chatHtml(state: WorldState, player: Actor, match: DatingMatch) {
         <small>${esc(other.job)} · ${esc(datingArea(state, other))} · ${esc(availabilityLabel(availability, !!state.players[otherId]))}</small>
       </div>
     </div>
-    <div class="dilse-stage-bar" aria-label="Relationship stage ${esc(STAGE_LABEL[match.stage])}">
-      ${STAGES.map((stage, i) => `<span class="${i <= stageIndex ? 'on' : ''}"><i></i><small>${STAGE_LABEL[stage]}</small></span>`).join('')}
-    </div>
+    ${stageMeterHtml(match)}
+    ${ended ? '' : proposalHtml(state, player, other, match)}
     ${ended ? `<div class="dilse-meetup-banner"><strong>${esc(other.name.split(' ')[0])} ne ${match.endedReason === 'reported' ? 'tumhe report + block kar diya hai' : match.endedReason === 'blocked' ? 'tumhe block kar diya hai' : 'unmatch kar diya hai'}.</strong><span>Chat band ho gayi hai. Izzat se baat karne par hi DilSe par match bante hain.</span></div>` : ''}
     ${!ended && meetup?.status === 'proposed' && meetup.proposedBy !== player.id ? `<div class="dilse-meetup-banner">
       <strong>${esc(other.name.split(' ')[0])} ka plan: ${esc(meetup.venueName)}</strong>
@@ -372,7 +471,14 @@ function chatHtml(state: WorldState, player: Actor, match: DatingMatch) {
         }).join('')}`).join('')}
       <small class="dilse-muted">Plan bhejte hi ${esc(other.name.split(' ')[0])} khud decide karega/karegi — haan, na, ya doosra plan. Haan ho to paidala / gaadi / taxi se khud aakar intezaar karega/karegi.</small>
     </div>` : ''}
-    ${ended ? '' : `<form class="dilse-composer" data-form="dating-chat" data-id="${esc(match.id)}">
+    ${ended ? '' : dateSpotsHtml(state, match)}
+    ${ended ? '' : `<div class="dilse-quick-actions" role="group" aria-label="Chat actions">
+      <button type="button" data-action="dating-meetup-toggle" aria-expanded="${datingUiState.meetupOpen}">📍 Plan</button>
+      <button type="button" data-action="dating-gift-toggle" aria-expanded="${datingUiState.giftOpen}">🎁 Gift</button>
+      ${player.contacts?.includes(otherId) ? `<button type="button" data-action="dating-call-toggle" aria-expanded="${datingUiState.callOpen}">📞 Call</button>` : ''}
+    </div>
+    ${datingUiState.giftOpen ? giftDrawerHtml(player, other) : ''}
+    <form class="dilse-composer" data-form="dating-chat" data-id="${esc(match.id)}" data-recipient="${esc(match.id)}">
       <button type="button" class="dilse-meetup-toggle" data-action="dating-meetup-toggle" aria-label="Plan meetup" title="Plan meetup">📍</button>
       <input name="text" maxlength="600" placeholder="Message likho…" autocomplete="off" aria-label="Message ${esc(other.name)}" required>
       <button type="submit" class="dilse-send" aria-label="Send message">➤</button>
@@ -431,7 +537,7 @@ export function handleDatingAction(action: string, dataset: DOMStringMap, ctx: D
   switch (action) {
     case 'dating-tab':
       datingUiState.tab = (dataset.tab as DatingTab) || 'discover';
-      datingUiState.matchId = ''; datingUiState.meetupOpen = false; datingUiState.callOpen = false;
+      datingUiState.matchId = ''; datingUiState.meetupOpen = false; datingUiState.callOpen = false; datingUiState.giftOpen = false;
       rerender(); break;
     case 'dating-prompt':
       if (dataset.id) datingUiState.promptIndex[dataset.id] = Number(dataset.index || 0);
@@ -446,7 +552,7 @@ export function handleDatingAction(action: string, dataset: DOMStringMap, ctx: D
       if (dataset.id) send({ type: 'datingRespondLike', swipeId: dataset.id, accept: dataset.accept === '1' });
       break;
     case 'dating-open-chat':
-      datingUiState.matchId = dataset.id || ''; datingUiState.meetupOpen = false; datingUiState.callOpen = false;
+      datingUiState.matchId = dataset.id || ''; datingUiState.meetupOpen = false; datingUiState.callOpen = false; datingUiState.giftOpen = false;
       if (datingUiState.matchId) send({ type: 'datingRead', matchId: datingUiState.matchId });
       rerender(); break;
     case 'dating-close-chat':
@@ -489,6 +595,17 @@ export function handleDatingAction(action: string, dataset: DOMStringMap, ctx: D
       break;
     case 'dating-call-toggle':
       datingUiState.callOpen = !datingUiState.callOpen; rerender(); break;
+    case 'dating-gift-toggle':
+      datingUiState.giftOpen = !datingUiState.giftOpen; rerender(); break;
+    case 'dating-give-gift':
+      if (dataset.id && dataset.item) {
+        send({ type: 'giveGift', targetId: dataset.id, item: dataset.item, quantity: 1, via: 'phone' });
+        datingUiState.giftOpen = false;
+      }
+      break;
+    case 'dating-propose-marriage':
+      if (dataset.id) send({ type: 'proposeMarriage', targetId: dataset.id, venueId: 'rajwada' });
+      break;
     case 'dating-call-meetup':
       if (dataset.id && dataset.option) {
         send({ type: 'datingCallMeetup', matchId: dataset.id, optionId: dataset.option });

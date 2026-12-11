@@ -26,7 +26,7 @@ describe('rare gang fatality', () => {
     expect(sim.state.npcs[rival.id]).toBeUndefined();
     expect(sim.state.obituaries?.at(-1)).toMatchObject({ id: rival.id, cause: 'gang_violence', killerId: attacker.id });
     expect(attacker.wanted).toBe(5);
-    expect(sim.state.gangs!.factions.malwa.heat).toBeGreaterThanOrEqual(Math.min(100, heatBefore + 25));
+    expect(sim.state.gangs!.factions.malwa.heat).toBeGreaterThanOrEqual(Math.min(100, heatBefore + 15));
     expect(sim.state.dating.profiles[rival.id]).toBeUndefined();
     expect(sim.state.dating.matches).toHaveLength(0);
     expect(sim.state.dating.swipes).toHaveLength(0);

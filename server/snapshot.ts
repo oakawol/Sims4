@@ -3,6 +3,8 @@ import { npcDeliverySummary } from '../shared/delivery-status.js';
 import type { Actor, RestaurantDeliverySummary, WorldSnapshot, WorldState } from '../shared/types.js';
 import { rangdariSummary } from '../shared/rangdari.js';
 import { getActiveOrderTracking } from '../shared/restaurant.js';
+import { getActiveTaxiTracking } from '../shared/taxis.js';
+import { furniturePropDelta } from '../shared/furniture-delta.js';
 
 type SnapshotSocket = Pick<WebSocket, 'readyState' | 'bufferedAmount' | 'send'>;
 type AIStatus = WorldSnapshot['ai'];
@@ -26,6 +28,9 @@ export function canSendSnapshot(socket: Pick<SnapshotSocket, 'readyState' | 'buf
  */
 export function createSnapshot(state: WorldState, playerId: string, ai: AIStatus, summary = npcDeliverySummary(state)) {
   const view = { ...state };
+  // Authored-default interiors (~700 KB) are rebuilt client-side from
+  // the same building data; only edited/reserved zones travel.
+  view.furniture = furniturePropDelta(state.furniture);
   view.invitations = state.invitations?.filter(v=>v.fromId===playerId||v.toId===playerId);
   view.dates = state.dates?.filter(v=>v.participantIds.includes(playerId));
   view.obituaries = (state.obituaries||[]).slice(-30);
@@ -43,9 +48,10 @@ export function createSnapshot(state: WorldState, playerId: string, ai: AIStatus
     // score, bills), gang/underworld involvement and app invitation
     // codes, driving offences, leave and remote-work records. Only the
     // viewer's own actor is sent whole (below).
-    const {pfBalance,crimeMemory,approachNights,leaveBalance,jointAccountId,householdId,rental,rentDue,ownedHomes,bills,employment,previousEmployment,careerProgress,npcCareer,careerSummary,workplaceMessages,loan,creditScore,electricityDue,workplaceFinesAccounted,underworldAccess,gangRecruitment,discoveredGangs,gangQuota,gangMission,gangFleeUntil,dui,remoteWork,workLeave,emergencyCooldowns,lastSupportDay,npcFoodBudget,freelance,...publicActor}=actor;
+    const {pfBalance,crimeMemory,activeCourtCase,criminalConvictions,onBail,felonyDisqualified,lastConvictionAt,crimeFreeSince,approachNights,leaveBalance,jointAccountId,householdId,rental,rentDue,ownedHomes,bills,employment,previousEmployment,careerProgress,npcCareer,careerSummary,workplaceMessages,loan,creditScore,electricityDue,workplaceFinesAccounted,underworldAccess,gangRecruitment,discoveredGangs,gangQuota,gangMission,gangFleeUntil,dui,remoteWork,workLeave,emergencyCooldowns,lastSupportDay,npcFoodBudget,freelance,parkedVehicle,rainExposure,childrenIds,parentIds,parents,familySurname,rechargeUntilDay,npcRosterVersion,contactSources,hasUmbrella,spriteVersion,lastPaidDay,hasFever,earnedIncome,...publicActor}=actor as Actor & Record<string,unknown>;
     for (const key of ['gangApp','lastHeistDay','lastHeistInviteDay','lastPrayerAt','lastCrime']) delete (publicActor as unknown as Record<string,unknown>)[key];
-    return {...publicActor,x:Math.round(publicActor.x*100)/100,y:Math.round(publicActor.y*100)/100,cash:0,bank:0,debt:0,earnedIncome:0,contacts:[],contactSources:{},inventory:{}};
+    const needs=publicActor.needs?Object.fromEntries(Object.entries(publicActor.needs as Record<string,number>).map(([k,v])=>[k,Math.round(v*10)/10])) as Actor['needs']:publicActor.needs;
+    return {...publicActor,needs,x:Math.round((publicActor.x as number)*100)/100,y:Math.round((publicActor.y as number)*100)/100,cash:0,bank:0,debt:0,contacts:[],inventory:{}};
   };
   view.messages = state.messages.filter(message => message.from === playerId || message.to === playerId || message.to === '*').slice(-60);
   view.workEmails = state.workEmails?.filter(email => email.playerId === playerId)
@@ -69,8 +75,16 @@ export function createSnapshot(state: WorldState, playerId: string, ai: AIStatus
       ...gram,
       posts: gram.posts.slice(0, 30),
       stories: gram.stories.filter(story => state.minutes < story.expiresAt).slice(0, 15),
+      // 450 full follower lists were ~185 KB/snapshot. The client only
+      // needs counts, whether the viewer follows / is followed by each
+      // profile, and the viewer's own following list.
       profiles: Object.fromEntries(Object.entries(gram.profiles || {}).map(([id, profile]) => [id, {
-        ...profile, followers: (profile.followers || []).slice(0, 60), following: (profile.following || []).slice(0, 60),
+        actorId: profile.actorId, handle: profile.handle, bio: '', verified: profile.verified,
+        followers: (profile.followers || []).includes(playerId) ? [playerId] : [],
+        following: id === playerId ? (profile.following || []).slice(0, 80)
+          : (profile.following || []).includes(playerId) ? [playerId] : [],
+        followerCount: (profile.followers || []).length,
+        followingCount: (profile.following || []).length,
       }])),
       dms,
       activityLog: (gram.activityLog || []).filter(e => e.targetId === playerId).slice(-20),
@@ -105,7 +119,10 @@ export function createSnapshot(state: WorldState, playerId: string, ai: AIStatus
   // Compact rider telemetry rides along even when the rider is far
   // outside the player's viewport culling radius.
   view.foodOrderTracking = state.players[playerId] ? getActiveOrderTracking(state, state.players[playerId]) : undefined;
-  view.taxiRides = state.taxiRides?.map(ride => ride.passengerId === playerId ? ride : { ...ride, paidCash: 0, paidBank: 0 });
+  // Other passengers' fares and OTPs never leave the server.
+  view.taxiRides = state.taxiRides?.map(ride => ride.passengerId === playerId ? ride : { ...ride, paidCash: 0, paidBank: 0, otp: undefined });
+  // Active taxi/driver coordinates in every snapshot, viewport or not.
+  view.taxiTracking = getActiveTaxiTracking(state, playerId);
   view.npcs = Object.fromEntries(Object.entries(state.npcs).map(([id, npc]) => {
     const publicNpc = redact(npc);
     const careerSummary=npc.npcCareer?{title:npc.npcCareer.title,dailyRate:npc.npcCareer.dailyRate,recentPay:npc.npcCareer.recentPay}:undefined;
@@ -138,7 +155,11 @@ export function createSnapshot(state: WorldState, playerId: string, ai: AIStatus
       deliveries: state.underworld.deliveries.filter(delivery => delivery.playerId === playerId),
     };
   }
-  if((view as any).gangs){const g=(view as any).gangs;const factions:any={};for(const [id,f] of Object.entries<any>(g.factions??{}))factions[id]={heat:f.heat??0};(view as any).gangs={factions,clashes:g.clashes??[]};}delete (view as any).businessRevenue;if((view as any).stock){(view as any).stock=Object.fromEntries(Object.entries<any>((view as any).stock).map(([k,st])=>{const c={...st};delete c.cash;return [k,c];}));}const og=(view.players?.[playerId] as any)?.gangCareer?.gang; const ou=((view.players?.[playerId] as any)?.gangApp?.unlocked??[]).length>0; if(og&&ou){const f=(state as any).gangs?.factions?.[og]??{}; (view as any).ownGang={gang:og,budget:f.budget??0,stock:f.stock??0,ingredients:f.ingredients??0,heat:f.heat??0,members:8,productionTarget:f.productionTarget??null,rangdari:rangdariSummary(state,og)};}
+  if((view as any).gangs){const g=(view as any).gangs;const factions:any={};for(const [id,f] of Object.entries<any>(g.factions??{}))factions[id]={heat:f.heat??0};(view as any).gangs={factions,clashes:g.clashes??[]};}delete (view as any).businessRevenue;
+  // Shop stock is only read for the viewer's zone and the food venues;
+  // the other ~65 buildings' item tables were ~70 KB/snapshot.
+  if((view as any).stock){const keep=new Set([state.players[playerId]?.zone,'cafe','dominos','wendys','restaurant']);(view as any).stock=Object.fromEntries(Object.entries<any>((view as any).stock).filter(([k])=>keep.has(k)).map(([k,st])=>{const c={...st};delete c.cash;return [k,c];}));}
+  view.vehicles=state.vehicles.map(v=>({...v,x:Math.round(v.x*100)/100,y:Math.round(v.y*100)/100,fuel:Math.round(v.fuel*10)/10,health:Math.round(v.health*10)/10,...(v.parking?{parking:{...v.parking,x:Math.round(v.parking.x*100)/100,y:Math.round(v.parking.y*100)/100,road:v.parking.road?{x:Math.round(v.parking.road.x*100)/100,y:Math.round(v.parking.road.y*100)/100}:v.parking.road}}:{})}));const og=(view.players?.[playerId] as any)?.gangCareer?.gang; const ou=((view.players?.[playerId] as any)?.gangApp?.unlocked??[]).length>0; if(og&&ou){const f=(state as any).gangs?.factions?.[og]??{}; (view as any).ownGang={gang:og,budget:f.budget??0,stock:f.stock??0,ingredients:f.ingredients??0,heat:f.heat??0,members:8,productionTarget:f.productionTarget??null,aiExportTarget:f.aiExportTarget??null,lastExport:f.lastExport??null,lastSales:f.lastSales??null,lastRevenue:f.lastRevenue??null,marketLog:f.marketLog??null,rangdari:rangdariSummary(state,og)};}
 return { type: 'snapshot' as const, state: view, playerId, ai };
 }
 

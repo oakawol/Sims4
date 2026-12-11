@@ -33,7 +33,7 @@ describe('town plots and usable interiors', () => {
     }
   });
   it('keeps every building and its apron clear of every road', () => {
-    expect(TOWN.buildings).toHaveLength(43);
+    expect(TOWN.buildings).toHaveLength(70); // Phase 1 three-zone town
     for (const building of TOWN.buildings) {
       expect(building.x, building.id).toBeGreaterThan(0);
       expect(building.y, building.id).toBeGreaterThan(0);
@@ -78,6 +78,6 @@ describe('town plots and usable interiors', () => {
         expect(findPath(building.id, origin, approach, props).length, `${prop.id} approach`).toBeGreaterThan(0);
       }
     }
-    expect(signatures.size).toBe(16);
+    expect(signatures.size).toBe(32); // 16 older homes + 14 family homes + 2 apartment blocks
   });
 });

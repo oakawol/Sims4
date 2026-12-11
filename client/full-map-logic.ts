@@ -1,4 +1,5 @@
 import type { Building, BusStop, Point, Road, TownDistrict } from '../shared/types';
+import { placeHours } from '../shared/place-hours';
 
 /**
  * Pure helpers for the M full-screen map. No DOM, no Phaser: everything here
@@ -66,7 +67,7 @@ export interface MapPlace {
   keywords: string;
 }
 
-const FOOD_IDS = new Set(['cafe', 'sarafa', 'bar', 'pub', 'nightclub']);
+const FOOD_IDS = new Set(['cafe', 'bar', 'pub', 'nightclub']); // Aangan + nightlife venues; Joshi Jewellery (legacy 'poha') is shopping, Sarafa Hall is civic
 const CIVIC_IDS = new Set(['hospital', 'firestation', 'police', 'bank', 'community_aid',
   'election_bhavan', 'mayor_house', 'mandir', 'masjid', 'rajwada', 'utility', 'cleaner', 'road_depot']);
 const DANGER_IDS = new Set(['gunshop']);
@@ -74,7 +75,7 @@ const DANGER_IDS = new Set(['gunshop']);
 export function fullMapCategoryOf(b: Pick<Building, 'id' | 'kind'>, homeId?: string): Exclude<FullMapCategory, 'all'> {
   if (DANGER_IDS.has(b.id) || b.kind === 'gunshop') return 'danger';
   if (b.id === homeId || b.kind === 'home' || b.kind === 'playerhome') return 'homes';
-  if (FOOD_IDS.has(b.id) || ['cafe', 'bar', 'pub', 'nightclub', 'food'].includes(b.kind)) return 'food';
+  if (b.id !== 'poha' && (FOOD_IDS.has(b.id) || ['cafe', 'bar', 'pub', 'nightclub'].includes(b.kind))) return 'food';
   if (CIVIC_IDS.has(b.id) || ['hospital', 'firestation', 'police', 'bank', 'aid', 'election',
     'mayor_house', 'mandir', 'masjid', 'landmark', 'utility'].includes(b.kind)) return 'civic';
   // Shops, workplaces, school/college/multiplex, garage/showroom/petrol.
@@ -87,11 +88,10 @@ const MAJOR_IDS = new Set(['hospital', 'police', 'firestation', 'rajwada', 'sara
 
 /** District name for a town point on the 240x180 map. */
 export function districtFor(p: Point): string {
-  if (p.x >= 135 && p.y >= 122) return 'Education & Multiplex · East Indore';
-  if (p.x >= 168) return 'East Indore';
-  if (p.y < 55) return p.x < 70 ? 'West Rajwada · North Indore' : 'Rajwada · North Indore';
-  if (p.y < 112) return p.x < 70 ? 'West Sarafa · Central Indore' : 'Sarafa · Central Indore';
-  return p.x < 70 ? 'South-West Indore' : 'South Indore';
+  // Phase 1 three zones, split by the avenue grid thirds.
+  const zone = p.x < 80 ? 'West Residential' : p.x < 160 ? 'Center Commercial' : 'East Tech';
+  const band = p.y < 60 ? 'North Indore' : p.y < 120 ? 'Central Indore' : 'South Indore';
+  return `${zone} · ${band}`;
 }
 export const coordsLabel = (p: Point) => `${Math.round(p.x)}, ${Math.round(p.y)}`;
 export const subtitleFor = (p: Point) => `${districtFor(p)} · ${coordsLabel(p)}`;
@@ -290,7 +290,9 @@ export function declutterLabels(
     return p.major;
   };
   const candidates = places.filter(admitted)
-    .sort((a, b) => priority(a) - priority(b) || a.name.localeCompare(b.name));
+    .sort((a, b) => priority(a) - priority(b)
+      || (a.kind === 'bus-stop' ? 1 : 0) - (b.kind === 'bus-stop' ? 1 : 0)
+      || a.name.localeCompare(b.name));
   const placed: LabelBox[] = [];
   for (const place of candidates) {
     const at = opts.project(place.point);
@@ -308,37 +310,19 @@ export function declutterLabels(
   return placed;
 }
 
-const NIGHT_HOURS: Record<string, [number, number, string]> = {
-  bar: [960, 1440, '16:00–24:00'], pub: [1080, 1560, '18:00–02:00'], nightclub: [1200, 1680, '20:00–04:00'],
-};
-const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-
-/** Open/closed + hours label for the place card and tooltip. */
+/** Open/closed + hours label for the place card and tooltip. Real hours
+ *  per place from shared/place-hours (Aangan 06:00–24:00, school
+ *  08:30–14:30 Mon–Sat, prayer windows, 24h emergency/petrol, …). */
 export function openStatus(place: Pick<MapPlace, 'id' | 'kind' | 'buildingId'>, minutes: number, homeId?: string):
   { open: boolean; label: string } {
   const minute = ((minutes % 1440) + 1440) % 1440;
   if (place.kind === 'road') return { open: true, label: 'Open road · all hours' };
-  if (place.kind === 'bus-stop') return { open: true, label: 'Bus stop · school-bus hours' };
-  if (place.kind === 'danger') return { open: minute >= 1200 || minute < 360, label: 'Danger · active after dark' };
+  if (place.kind === 'bus-stop') return { open: true, label: 'Bus stop · school-bus hours 07:20–08:30, 14:30–15:30' };
+  if (place.kind === 'danger') return { open: minute >= 1200 || minute < 360, label: 'Danger · active after dark 20:00–06:00' };
   if (place.buildingId === homeId || place.kind === 'home' || place.kind === 'playerhome')
     return { open: true, label: 'Home · always open to you' };
-  if (['hospital', 'police', 'firestation'].includes(place.buildingId || ''))
-    return { open: true, label: 'Open 24 hours' };
-  const night = NIGHT_HOURS[place.buildingId || ''];
-  if (night) {
-    const open = minute >= night[0] && minute < Math.min(1440, night[1]) || night[1] > 1440 && minute < night[1] - 1440;
-    return { open, label: `${open ? 'Open now' : 'Closed'} · ${night[2]}` };
-  }
-  if (['school', 'college'].includes(place.buildingId || '')) {
-    const open = minute >= 510 && minute < 870;
-    return { open, label: `${open ? 'Open now' : 'Closed'} · 08:30–14:30` };
-  }
-  if (place.buildingId === 'mandir' || place.buildingId === 'masjid') {
-    const open = [[390, 570], [750, 930], [1140, 1320]].some(([a, b]) => minute >= a && minute < b);
-    return { open, label: `${open ? 'Prayer window open' : 'Between prayer windows'} · 06:30–09:30, 12:30–15:30, 19:00–22:00` };
-  }
-  const open = minute >= 360 && minute < 1320;
-  return { open, label: open ? 'Open now · 06:00–22:00' : `Closed · opens ${clock(360)} (06:00–22:00)` };
+  const { open, label } = placeHours(place.buildingId || place.id, place.kind, minutes);
+  return { open, label };
 }
 
 export const distanceSteps = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);

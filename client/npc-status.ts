@@ -1,7 +1,7 @@
 import type { Actor } from '../shared/types';
 
 const clean = (text: string) => text.replace(/^emote:/, '').replace(/\s+/g, ' ').trim();
-const short = (text: string, max = 44) => text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+const short = (text: string, max = 36) => text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 const clock = (minutes: number) => {
   const m = ((Math.floor(minutes) % 1440) + 1440) % 1440;
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -48,9 +48,17 @@ export function npcStatusBox(actor: Actor, minutes: number, buildingName: (id?: 
     const place = buildingName(actor.targetZone);
     next = place ? `Next: reach ${place}` : 'Next: reach destination';
   } else if (actor.target && Math.hypot(actor.target.x - actor.x, actor.target.y - actor.y) > 1) {
-    const place = buildingName(actor.zone);
-    next = place && /going|walking|driving|heading|returning|travelling|traveling/i.test(doing)
-      ? `Next: arrive at ${place}` : 'Next: head to destination';
+    const errand = doing.split('·')[1]?.trim();
+    if (errand && /^(walking|running|going|heading)$/i.test(doing.split('·')[0].trim())) {
+      // "Walking · Using the toilet" reads as one errand, not two lines
+      // saying the same thing; the next line then shows the shift.
+      const shiftNext = actor.shift
+        ? (minuteOfDay < actor.shift[0] ? `Next: work${buildingName(actor.workplace) ? ` at ${buildingName(actor.workplace)}` : ''} ${clock(actor.shift[0])}`
+          : minuteOfDay < actor.shift[1] ? `Next: finish shift ${clock(actor.shift[1])}` : 'Next: head home and rest')
+        : 'Next: continue routine';
+      return `${short(errand)}\n${short(shiftNext)}`;
+    }
+    next = errand ? `Next: ${errand.charAt(0).toLowerCase()}${errand.slice(1)}` : 'Next: head to destination';
   } else if (actor.needs.water < 25) next = 'Next: drink water';
   else if (actor.needs.hunger < 25) next = 'Next: eat food';
   else if (actor.needs.energy < 20) next = 'Next: sleep';

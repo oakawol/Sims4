@@ -232,3 +232,54 @@ describe('parking bay visuals sized to the vehicle',()=>{
     expect(parkingBayVisual('unknown-kind','up')).toEqual(parkingBayVisual('car','up'));
   });
 });
+
+import { BUSINESS_LOT_CAPACITY, BUSINESS_LOT_IDS, BUSINESS_LOT_SIZE, businessParkingLot, vehicleInBusinessLot } from '../shared/parking';
+import { grassBlockDecor } from '../shared/grass-blocks';
+
+describe('small permanent lots, no empty parking boxes', () => {
+  it('business/govt lots are small and on their own block; homes have none', () => {
+    for (const id of BUSINESS_LOT_IDS) {
+      const lot = businessParkingLot(id);
+      // Small everywhere except fleet-sized lots (cafe scooters,
+      // garage vans + city taxis), which hold their whole fleet.
+      expect(lot.length, id).toBeLessThanOrEqual(Math.max(BUSINESS_LOT_SIZE, 6, BUSINESS_LOT_CAPACITY[id] || 0));
+      const door = building(id)!.door;
+      for (const bay of lot) expect(distance(bay, door), `${id} bay`).toBeLessThanOrEqual(24);
+    }
+    for (const home of TOWN.buildings.filter(b => /home|house|apartment|residency/i.test(b.id) && b.id !== 'mayor_house'))
+      expect(BUSINESS_LOT_IDS, home.id).not.toContain(home.id);
+  });
+
+  it('whole cafe + garage/taxi fleets fit in their own lots on a fresh town', () => {
+    // Regression: 15 cafe scooters and 2 garage vans + 12 tier taxis overflowed
+    // the generic 8/6-bay lots, so migration left them scattered across
+    // the road instead of in their own parking lot.
+    const sim = new Simulation();
+    const fleet = sim.state.vehicles.filter(v => ['cafe', 'garage', 'taxi'].includes(v.companyId || ''));
+    expect(fleet.filter(v => v.companyId === 'cafe')).toHaveLength(15);
+    expect(fleet.filter(v => v.companyId === 'taxi')).toHaveLength(22);
+    // Cafe/garage fleets sit in their own lots; tier taxis stage at stands
+    // across town (bike/auto/mini/premier), not all at Patel Motors.
+    for (const vehicle of fleet.filter(v => v.companyId !== 'taxi'))
+      expect(vehicleInBusinessLot(vehicle), `${vehicle.id} at ${vehicle.x},${vehicle.y}`).toBe(true);
+    // And a scattered extra cafe scooter migrates into the lot, not
+    // merely to the nearest marked bay across the road.
+    sim.state.vehicles.push({ id: 'cafe-scooter-scattered', kind: 'scooter', name: 'Cafe scooter',
+      x: 119, y: 74, zone: 'town', facing: 'right', color: 0xd5b365, fuel: 90, health: 100,
+      companyId: 'cafe', assignedTo: 'food_courier',
+      parking: { x: 119, y: 74, road: { x: 119, y: 76 }, facing: 'right', manual: true, parkedBy: 'food_courier' } });
+    migrateParking(sim.state);
+    const extra = sim.state.vehicles.find(v => v.id === 'cafe-scooter-scattered')!;
+    expect(vehicleInBusinessLot(extra)).toBe(true);
+  });
+
+  it('visitors to a business/govt block park in its lot first', () => {
+    const state = createState();
+    const spot = chooseParkingSpot(state, 'community_aid', 'visitor-car')!;
+    expect(businessParkingLot('community_aid').some(b => b.x === spot.x && b.y === spot.y)).toBe(true);
+  });
+
+  it('no painted empty parking-bay decor anywhere on grass', () => {
+    expect(grassBlockDecor().some(item => item.kind === 'parking-bay')).toBe(false);
+  });
+});

@@ -1,10 +1,14 @@
 import type { Actor, Point, Vehicle, WorldState } from './types';
 import { building, freshNeeds } from './world';
-import { createCommunityAid } from './community-aid';
+import { clampTaxRates, createCommunityAid, ensureAidFunds, recordAidSpend, retainSalaryTax, salaryTaxRateOf } from './community-aid';
 import { deductPF } from './pension';
 import { advanceAlongRoute, driveRoute, insideBuildingFootprint, isOpen, roadPointNear, standAt } from './pathfinding';
 import { vehicleSpeed } from './movement';
 import { recordBurst } from './gunfire';
+import { candidacyBlock } from './court';
+
+/** Convicted residents cannot file Mayor candidacy until expunged. */
+export function mayorCandidacyBlock(actor: Actor): string | undefined { return candidacyBlock(actor); }
 
 /**
  * Mayor elections every 15 game days: polling on Day 15, 30, 45, 60, ...
@@ -99,11 +103,12 @@ export function escortFormationPoint(mayor: Point & { facing?: string }, rank: n
 /** Deadband + proportional approach: inside the slot the SUV holds still
  * instead of orbiting the target at full speed. */
 export function escortStepFactor(distToSlot: number): number {
-  if (distToSlot < 1.1) return 0;
-  if (distToSlot < 3) return 0.35;
-  if (distToSlot < 6) return 0.65;
-  return 1;
+  if (distToSlot <= 1.6) return 0;
+  return Math.min(1, (distToSlot - 1.2) / 7);
 }
+/** Cached convoy target per SUV: recomputing roadPointNear every tick made
+ *  the target flip between equal road points and the SUV wobble in place. */
+const escortTargets = new Map<string, Point>();
 /** Stable pseudo-random in [0,1) so elections are reproducible in tests. */
 export function electionHash(seed: string): number {
   let h = 2166136261;
@@ -274,6 +279,7 @@ export function applyMayor(state: WorldState, party: Party): void {
   const aid = state.communityAid ??= createCommunityAid();
   aid.salaryTaxRate = e.candidates[party].policy.salaryTaxRate;
   aid.businessTaxRate = e.candidates[party].policy.businessTaxRate;
+  clampTaxRates(aid); // election bundle can never break the tax-rate floor
 }
 /**
  * Mayor's ₹2,000/day salary, paid only from the Community Aid Fund.
@@ -287,15 +293,21 @@ export function payMayorDailySalary(state: WorldState): number {
   const mayor = state.npcs[e.mayorId]; if (!mayor) return 0;
   e.mayorSalaryDay = day;
   const aid = state.communityAid ??= createCommunityAid();
-  const paid = Math.min(MAYOR_DAILY_SALARY, Math.max(0, Math.floor(aid.balance)));
-  const shortfall = MAYOR_DAILY_SALARY - paid;
-  e.mayorSalaryShortfall = shortfall;
-  aid.balance -= paid; mayor.cash += paid - deductPF(state, mayor, paid); mayor.lastPaidDay = day;
+  // Fund pays the full gross like every department salary: short fund
+  // borrows from the community bank (visible debt), never a silent
+  // shortfall and never thin air. Single salary tax + 2% PF deducted.
+  ensureAidFunds(aid, day, MAYOR_DAILY_SALARY);
+  e.mayorSalaryShortfall = 0;
+  aid.balance -= MAYOR_DAILY_SALARY; recordAidSpend(aid, day, MAYOR_DAILY_SALARY);
   const reason = 'Mayor Daily Salary (Community Aid Fund)';
-  aid.ledger.unshift({ day, amount: -paid, reason: shortfall ? `${reason} — shortfall ₹${shortfall} (fund low)` : reason, balance: aid.balance });
-  aid.ledger = aid.ledger.slice(0, 120);
-  state.ledger.push({ actor: mayor.id, amount: paid, reason, at: state.minutes });
-  return paid;
+  aid.ledger.push({ day, source: 'community-aid', destination: mayor.id, amount: MAYOR_DAILY_SALARY, reason });
+  const tax = retainSalaryTax(aid, day, mayor, MAYOR_DAILY_SALARY);
+  const pf = deductPF(state, mayor, MAYOR_DAILY_SALARY);
+  const net = MAYOR_DAILY_SALARY - tax - pf;
+  mayor.cash += net; mayor.lastPaidDay = day;
+  state.ledger.push({ actor: mayor.id, amount: net, at: state.minutes,
+    reason: `${reason} (gross ₹${MAYOR_DAILY_SALARY} · salary tax ${Math.round(salaryTaxRateOf(aid) * 100)}% ₹${tax} to Community Aid · PF 2% ₹${pf} · net ₹${net})` });
+  return MAYOR_DAILY_SALARY;
 }
 export function currentPolicy(state: WorldState): PartyPolicy {
   const e = ensureElection(state);
@@ -625,14 +637,18 @@ export class ElectionService {
           const onDriveway = mayor.x >= door.x - 6 && mayor.x <= door.x + 6
             && mayor.y >= door.y - 2 && mayor.y < 50;
           const gate = { x: door.x + (rank === 0 ? -2.2 : 2.2), y: 48 };
-          const target = onDriveway ? gate
-            : roadPointNear(behind, other ? [other, mayor] : [mayor]);
+          let target = onDriveway ? gate : escortTargets.get(suv.id);
+          if (!target || distance(target, behind) > 3.5) {
+            target = onDriveway ? gate : roadPointNear(behind, other ? [other, mayor] : [mayor]);
+            escortTargets.set(suv.id, target);
+          }
           const factor = escortStepFactor(distance(suv, target));
           if (factor > 0) {
             const moved = driveSuv(suv, guard,
               onDriveway && distance(suv, gate) < 8 ? [gate]
                 : driveRoute(suv, target, other ? [other] : []),
-              'Z+ escort convoy with the Mayor (black SUV)', factor);
+              'Z+ escort convoy with the Mayor (black SUV)',
+              Math.min(factor, Math.max(0, distance(suv, target) - 1.2) / Math.max(.01, step)));
             // Stuck rescue: no progress for several ticks (hedge/gate
             // wedge) -> reroute through the gate centre onto the avenue,
             // then to the formation slot; never stay stuck.

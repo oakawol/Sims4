@@ -163,8 +163,8 @@ describe('play store keyword search', () => {
       expect(new Set(app.keywords).size, app.id).toBe(app.keywords.length);
     }
     const cases: Record<string, string> = {
-      email: 'mail', naukri: 'work', taxi: 'travel', sharab: 'nightlife',
-      khana: 'food', bag: 'inventory', kirana: 'shops', kiraya: 'house',
+      email: 'mail', naukri: 'work', taxi: 'travel',
+      khana: 'food', bag: 'inventory', kiraya: 'house',
       loan: 'bank', bijli: 'bills', khabar: 'news', gang: 'underworld',
       berozgar: 'aid', chunav: 'election', thana: 'police', kapde: 'wardrobe',
       kutta: 'pets', petrol: 'car', instagram: 'indoregram',

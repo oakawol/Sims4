@@ -7,8 +7,8 @@ export interface GangDefinition {
   id: GangId; name: string; roomId: string; entrance: Point; recruiterId: string; leaderId: string; color: number;
 }
 export const GANGS: Readonly<Record<GangId, GangDefinition>> = {
-  malwa: { id:'malwa', name:'Malwa Riders', roomId:'gang_malwa', entrance:{x:181,y:100}, recruiterId:'malwa_recruiter', leaderId:'malwa_recruiter', color:0xb91c1c },
-  sarafa: { id:'sarafa', name:'Sarafa Crew', roomId:'gang_sarafa', entrance:{x:119,y:75.5}, recruiterId:'sarafa_recruiter', leaderId:'sarafa_recruiter', color:0x1e3a8a },
+  malwa: { id:'malwa', name:'Malwa Riders', roomId:'gang_malwa', entrance:{x:190,y:94}, recruiterId:'malwa_recruiter', leaderId:'malwa_recruiter', color:0xb91c1c },
+  sarafa: { id:'sarafa', name:'Sarafa Crew', roomId:'gang_sarafa', entrance:{x:129,y:68}, recruiterId:'sarafa_recruiter', leaderId:'sarafa_recruiter', color:0x1e3a8a },
 };
 export function gangDefinition(id: unknown): GangDefinition | undefined {
   return typeof id==='string' && Object.hasOwn(GANGS,id) ? GANGS[id as GangId] : undefined;

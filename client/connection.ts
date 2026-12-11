@@ -1,5 +1,6 @@
 import type { AcknowledgedCommand, ClientApi, Command, CommandResult, WorldSnapshot, WorldState } from '../shared/types';
 import { applyMovementPacket, isMovementPacket, type MovementPacket } from '../shared/movement-sync';
+import { expandFurniturePropDelta } from '../shared/furniture-delta';
 
 export const CHAT_REPLY_TIMEOUT_MS = 40000;
 export const COMMAND_REPLY_TIMEOUT_MS = 40000;
@@ -116,7 +117,7 @@ export class Connection implements ClientApi {
       try {
         const data=JSON.parse(event.data);
         if (data.type==='snapshot') {
-          this.state=data.state; this.playerId=data.playerId || this.playerId; this.lastMovementSeq = 0;
+          this.state=data.state; if(this.state)this.state.furniture=expandFurniturePropDelta(this.state.furniture); this.playerId=data.playerId || this.playerId; this.lastMovementSeq = 0;
           for (const message of this.state?.messages || []) {
             if (!message.requestId) continue;
             const request=this.pending.get(message.requestId);

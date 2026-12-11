@@ -1,17 +1,19 @@
 import Phaser from 'phaser';
 import type { Actor } from '../shared/types';
 import { characterAppearanceKey, paintCharacterSheet } from './character-sprites';
+import { externalSpriteSheets, paintExternalSheet, spriteSheetMode } from './sprite-sheet';
 import { makeGardenObjects } from './garden-art';
 const rgba = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 const shade = (color: number, amount: number) => rgba((((Math.min(255, Math.max(0, (color >> 16) + amount))) << 16) | ((Math.min(255, Math.max(0, ((color >> 8) & 255) + amount))) << 8) | Math.min(255, Math.max(0, (color & 255) + amount))));
 
 export function makeLimeActor(scene: Phaser.Scene, actor: Actor, pose: 'run' | 'sit' | 'sit-front') {
   // Procedural Stardew-style sheet for every actor, cached per appearance.
-  const key = `char-${pose}-${characterAppearanceKey(actor)}`;
+  const key = `char-${pose}-${spriteSheetMode()}-${characterAppearanceKey(actor)}`;
   if (scene.textures.exists(key)) return key;
   const frameWidth = pose === 'sit' ? 32 : 16, frames = pose === 'run' ? 24 : 12;
   const tex = scene.textures.createCanvas(key, frameWidth * frames, 32)!;
-  paintCharacterSheet(tex.getContext(), actor, pose);
+  const ctx = tex.getContext(); ctx.imageSmoothingEnabled = false;
+  if (!externalSpriteSheets() || !paintExternalSheet(ctx, actor, pose)) paintCharacterSheet(ctx, actor, pose);
   for (let frame = 0; frame < frames; frame++) tex.add(frame, 0, frame * frameWidth, 0, frameWidth, 32);
   tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
   tex.refresh(); return key;

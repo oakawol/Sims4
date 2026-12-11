@@ -2,6 +2,7 @@ import type { Actor, PlayerBill, WorldState } from './types';
 import { PLAYER_WEEKLY_RENT } from './economy-constants';
 import { electricityBill } from './town-services';
 import { creditBijliRevenue } from './pension';
+import { recordBusinessRevenue } from './community-aid';
 
 const WEEK = 7 * 1440;
 export const ELECTRICITY_BILL_DAYS = 30;
@@ -63,6 +64,22 @@ export function restoreWorkplaceFineHistory(state: WorldState, actor: Actor): vo
   recordPlayerBill(actor, { id: `workplace-earlier-${actor.id}-${accounted}`, category: 'workplace_fine',
     title: 'Earlier workplace fines', amount: missing, paidAmount: status === 'recorded' ? 0 : missing - outstanding,
     outstanding, createdAt, status, debtBacked: outstanding > 0 });
+}
+
+/** Advance-payment cap: only the NEXT one period may be paid early.
+ *  An upcoming rent is advance-payable only inside its own 7-day period
+ *  and bijli only inside its 30-day period, so paying once pushes the
+ *  due date beyond the window and repeated clicks cannot drain cash
+ *  for many future periods. */
+export function billAdvanceLocked(bill: BillView, minutes: number): boolean {
+  if (!bill.upcoming || bill.dueAt === undefined) return false;
+  const period = bill.category === 'rent' ? WEEK : bill.category === 'electricity' ? ELECTRICITY_BILL_PERIOD : 0;
+  return period > 0 && bill.dueAt - minutes > period;
+}
+export function billAdvanceMessage(bill: BillView): string {
+  const days = bill.category === 'rent' ? 7 : 30;
+  const label = bill.category === 'rent' ? 'rent' : 'electricity bill';
+  return `Advance limit: sirf agla ek period pehle pay kar sakte ho. Ye ${label} Day ${Math.floor((bill.dueAt || 0) / 1440) + 1} ko due hai — due date ke ${days} din ke andar hi advance pay hoga. No charge made.`;
 }
 
 function makeUpcomingRent(dueAt: number): BillView {
@@ -145,6 +162,8 @@ export function payPlayerBill(state: WorldState, actor: Actor, billId: string, s
     if (state.minutes >= actor.electricityDue!)
       return 'This electricity bill is already due. '
         + 'Refresh Bills after it is issued.';
+    if (billAdvanceLocked(upcomingElectricity, state.minutes))
+      return billAdvanceMessage(upcomingElectricity);
     const problem = charge(state, actor,
       ELECTRICITY_BILL_AMOUNT, source,
       'Monthly electricity bill', transaction);
@@ -169,6 +188,7 @@ export function payPlayerBill(state: WorldState, actor: Actor, billId: string, s
   if (upcomingRent && billId === upcomingRent.id) {
     if (state.players[actor.id] !== actor) return 'Only the current player can pay a personal bill.';
     if (state.minutes >= actor.rentDue!) return 'This rent bill is already due for automatic settlement. Refresh Bills after it processes.';
+    if (billAdvanceLocked(upcomingRent, state.minutes)) return billAdvanceMessage(upcomingRent);
     const reason = source === 'bank' ? 'Weekly rent and utilities' : 'Weekly rent and utilities';
     const problem = charge(state, actor, PLAYER_WEEKLY_RENT, source, reason, transaction);
     if (problem) return problem;
@@ -177,7 +197,7 @@ export function payPlayerBill(state: WorldState, actor: Actor, billId: string, s
       dueAt: actor.rentDue, status: 'paid', paidAt: state.minutes, debtBacked: false });
     actor.rentDue = actor.rentDue! + WEEK;
     const landlord=actor.rental?.landlordId?state.npcs[actor.rental.landlordId]:undefined;
-    if(landlord)landlord.bank+=PLAYER_WEEKLY_RENT;
+    if(landlord){landlord.bank+=PLAYER_WEEKLY_RENT;recordBusinessRevenue(state,'rental_'+landlord.id,PLAYER_WEEKLY_RENT);}
     return `Paid ₹${PLAYER_WEEKLY_RENT.toLocaleString('en-IN')} rent and utilities. Your next bill is due in 7 days.`;
   }
   if (billId === `general-debt-${actor.id}`) {
@@ -192,14 +212,16 @@ export function payPlayerBill(state: WorldState, actor: Actor, billId: string, s
   }
   const bill = actor.bills?.find(item => item.id === billId && item.status === 'unpaid' && item.outstanding > 0);
   if (!bill) return 'Choose one of your own outstanding bills.';
-  const reason = bill.category === 'rent' ? 'Rent arrears payment' : bill.category === 'traffic_fine' ? 'Traffic fine payment' : bill.category==='medical'?'Medical bill payment':bill.category==='electricity'?'Electricity bill payment':'Workplace fine payment';
+  const reason = bill.category === 'rent' ? 'Rent arrears payment' : bill.category === 'traffic_fine' ? 'Traffic fine payment' : bill.category==='medical'?'Medical bill payment':bill.category==='electricity'?'Electricity bill payment':bill.category==='education'?'Education fees payment':'Workplace fine payment';
   const amount = money(bill.outstanding);
   const problem = charge(state, actor, amount, source, reason, transaction);
   if (problem) return problem;
   bill.paidAmount = money(bill.paidAmount + amount); bill.outstanding = 0; bill.status = 'paid'; bill.paidAt = state.minutes;
   if (bill.debtBacked) actor.debt = money(Math.max(0, (actor.debt || 0) - amount));
   if (bill.category === 'workplace_fine' && actor.employment) actor.employment.fineDebt = money(Math.max(0, (actor.employment.fineDebt || 0) - amount));
-  if (bill.category === 'rent') { const landlord=actor.rental?.landlordId?state.npcs[actor.rental.landlordId]:undefined; if(landlord)landlord.bank+=amount; }
+  if (bill.category === 'rent') { const landlord=actor.rental?.landlordId?state.npcs[actor.rental.landlordId]:undefined; if(landlord){landlord.bank+=amount;recordBusinessRevenue(state,'rental_'+landlord.id,amount);} }
+  if (bill.category === 'education') { const biz=/college/i.test(bill.title)?'college':'school'; const stock=state.stock?.[biz]; if(stock)stock.cash=(stock.cash||0)+amount; recordBusinessRevenue(state,biz,amount); }
+  if (bill.category === 'medical') { const stock=state.stock?.hospital; if(stock)stock.cash=(stock.cash||0)+amount; recordBusinessRevenue(state,'hospital',amount); }
   if (bill.category === 'electricity') creditBijliRevenue(state, actor.id, amount);
   let restored = false;
   if (bill.category === 'electricity' && actor.powerCut

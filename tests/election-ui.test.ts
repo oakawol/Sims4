@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { electionAppHtml } from '../client/election-app';
+import { electionAppHtml, electionCountdown } from '../client/election-app';
 import { counterHint, isVotingBoothProp, nearVotingBooth, votingPrompt } from '../shared/counter-hint';
 
 const election = (over: Record<string, unknown> = {}) => ({
@@ -118,5 +118,29 @@ describe('election phone app', () => {
     expect(html).toContain('data-action="vote-party" data-party="bjp"');
     expect(html).toContain('data-action="vote-party" data-party="congress"');
     expect(html).toContain('Press [1] for BJP, Press [2] for Congress');
+  });
+});
+
+describe('election dashboard redesign', () => {
+  it('countdown covers term, campaign, polling and counting', () => {
+    expect(electionCountdown(0, 14).label).toContain('Polling me');
+    expect(electionCountdown(12 * 1440, 14).phase).toBe('campaign');
+    expect(electionCountdown(14 * 1440 + 600, 14).label).toContain('Polling chal rahi hai');
+    expect(electionCountdown(14 * 1440 + 1140, 14).label).toContain('Counting');
+  });
+  it('renders incumbent hero, countdown and policy compare with better marks', () => {
+    const html = electionAppHtml({
+      minutes: 10 * 1440, npcs: {}, players: {}, news: [],
+      election: { term: 2, mayorParty: 'bjp', mayorId: 'civic_mayor', electionDay: 14, phase: 'term',
+        candidates: {
+          bjp: { name: 'Rakesh Malviya', policy: { salaryTaxRate: .04, businessTaxRate: .25, petrolMultiplier: .95, foodMultiplier: 1 } },
+          congress: { name: 'Meera Chauhan', policy: { salaryTaxRate: .07, businessTaxRate: .38, petrolMultiplier: 1.2, foodMultiplier: .85 } },
+        }, votedBy: [], votedActorIds: {}, incidents: [] },
+    }, { id: 'p1' });
+    expect(html).toContain('Incumbent Mayor');
+    expect(html).toContain('Polling me');
+    expect(html).toContain('Policy Compare');
+    expect(html).toContain('election-better');
+    expect(html).toContain('data-action="waypoint" data-id="election_bhavan"');
   });
 });

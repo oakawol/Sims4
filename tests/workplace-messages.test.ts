@@ -128,14 +128,14 @@ describe('coworker messages', () => {
       workplaceConnection: {
         relationship: 'coworkers', colleagueJob: 'Software developer',
         manager: { id: 'vikram', name: 'Vikram Rao' },
-        contract: { shift: [540, 1140], workdays: 6, dailyPay: 585 },
+        contract: { shift: [540, 1140], workdays: 6, dailyPay: 1330 },
       },
     });
     expect(workplaceMessageContext(state, player, state.npcs.sunita)).toEqual({});
     hire(state, player, 'mechanic');
     expect(workplaceMessageContext(state, player, state.npcs.rahul)).toEqual({});
     expect(workplaceMessageContext(state, player, state.npcs.rohan)).toMatchObject({
-      workplaceConnection: { playerJob: 'Mechanic', colleagueJob: 'Mechanic', contract: { dailyPay: 357 } },
+      workplaceConnection: { playerJob: 'Mechanic', colleagueJob: 'Mechanic', contract: { dailyPay: 980 } },
     });
   });
 

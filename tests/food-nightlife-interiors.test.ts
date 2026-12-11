@@ -125,14 +125,11 @@ describe('food and nightlife interiors (group B)', () => {
     expect(byKind('cafe', 'table')).toHaveLength(9);
     expect(byKind('cafe', 'chair')).toHaveLength(36);
 
-    // Joshi is a poha/jalebi/chai room with craft shelves, not a kirana.
-    expect(names('poha')).not.toMatch(/Kirana|Staples and grains|Household essentials|Pack customer groceries/);
-    expect(names('poha')).toMatch(/Poha kadhai/);
-    expect(names('poha')).toMatch(/Jalebi kadhai/);
-    expect(names('poha')).toMatch(/Chai station/);
-    expect(names('poha')).toMatch(/Poha and jalebi pickup counter/);
+    // Joshi Market sells jewellery and craft goods, no food (user rule).
+    expect(names('poha')).not.toMatch(/Kirana|Staples and grains|Household essentials|Pack customer groceries|Poha kadhai/);
+    expect(names('poha')).toMatch(/Jewellery display counter/);
+    expect(names('poha')).toMatch(/Gold necklace/);
     expect(names('poha')).toMatch(/Craft goods/);
-    expect(byKind('poha', 'chair')).toHaveLength(12);
 
     // Sarafa hall has a stage and food stall; nothing Rajwada inside it.
     expect(names('sarafa')).not.toMatch(/Rajwada|Heritage|fountain/i);
@@ -209,7 +206,7 @@ describe('food and nightlife interiors (group B)', () => {
     expect(migrateLayouts(state)).toBe(true);
     expect(state.interiorLayoutVersion).toBe(INTERIOR_LAYOUT_VERSION);
     expect(state.furniture.poha.map(p => p.name).join(' ')).not.toMatch(/Kirana|Staples|Pack customer/);
-    expect(state.furniture.poha.some(p => p.name === 'Poha kadhai')).toBe(true);
+    expect(state.furniture.poha.some(p => p.name === 'Jewellery display counter')).toBe(true);
     expect(state.furniture.sarafa.some(p => p.kind === 'fountain')).toBe(false);
     expect(state.furniture.sarafa.some(p => p.name === 'Community hall stage')).toBe(true);
     expect(state.furniture.bar.find(p => p.id === 'bar:sofa')).toMatchObject({ x: 3, y: 14.5 });
@@ -218,10 +215,10 @@ describe('food and nightlife interiors (group B)', () => {
     expect(state.furniture.pub.find(p => p.id === bought.id)).toEqual(bought);
     expect(state.furniture.cafe.find(p => p.id === 'cafe:counter2')?.name).toBe('My renamed counter');
     expect(state.furniture.cafe.some(p => p.id === 'cafe:sign')).toBe(true);
-    // Rooms outside group B are untouched, and migration is idempotent.
-    for (const id of Object.keys(untouchedRooms)) {
-      if (!IDS.includes(id as typeof IDS[number])) expect(state.furniture[id], id).toEqual(untouchedRooms[id]);
-    }
+    // Rooms outside group B and the Phase 1 upgrade set are untouched,
+    // and migration is idempotent.
+    for (const id of ['bank', 'gunshop', 'showroom', 'petrol'])
+      expect(state.furniture[id], id).toEqual(untouchedRooms[id]);
     const saved = JSON.stringify(state);
     expect(migrateLayouts(state)).toBe(false);
     expect(JSON.stringify(state)).toBe(saved);

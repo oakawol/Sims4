@@ -1,4 +1,5 @@
 import type { Actor, WorldState } from './types';
+import { recordBusinessRevenue } from './community-aid';
 export const MOVIE_TICKET_PRICE=180, POPCORN_PRICE=80, COLD_DRINK_PRICE=60;
 export const MOVIE_TITLES=['Indore Nights','Rajwada Romance','Sarafa Street','Monsoon in Malwa'];
 export const movieTitleForDay=(day:number)=>MOVIE_TITLES[Math.abs(day)%MOVIE_TITLES.length];
@@ -11,6 +12,7 @@ export function buyMovieTicket(state:WorldState,p:Actor,opts:{companionId?:strin
   const cost=MOVIE_TICKET_PRICE*(companion?2:1)+(opts.popcorn?POPCORN_PRICE:0)+(opts.drink?COLD_DRINK_PRICE:0);
   if(p.cash+Math.max(0,p.bank)<cost)return `Ticket ke liye ₹${cost} chahiye.`;
   const fromCash=Math.min(p.cash,cost);p.cash-=fromCash;p.bank-=cost-fromCash;
+  recordBusinessRevenue(state,'multiplex',cost);
   const day=Math.floor(state.minutes/1440);
   p.movieTicket={day,title:movieTitleForDay(day),companionId:companion?.id,popcorn:!!opts.popcorn,drink:!!opts.drink,boughtAt:state.minutes};
   if(opts.popcorn)p.inventory.popcorn=(p.inventory.popcorn||0)+1;

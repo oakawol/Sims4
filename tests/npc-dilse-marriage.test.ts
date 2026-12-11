@@ -39,10 +39,12 @@ function setup() {
 }
 
 describe('autonomous NPC DilSe dating → partner → wedding', () => {
-  it('only single adults 22–59 are eligible (kid/teen/elder/gang/married excluded)', () => {
+  it('only single adults 21–59 are eligible (kid/teen/elder/gang/married excluded)', () => {
     const { sim, a } = setup();
     expect(npcDilSeEligible(sim.state, a)).toBe(true);
-    for (const age of [10, 17, 21, 60, 75]) {
+    a.age = 21; // 21-year-old worker is an adult, not a teen
+    expect(npcDilSeEligible(sim.state, a)).toBe(true);
+    for (const age of [10, 17, 20, 60, 75]) {
       a.age = age;
       expect(npcDilSeEligible(sim.state, a)).toBe(false);
     }

@@ -37,20 +37,8 @@ export function schoolPhase(minutes: number): 'holiday' | 'pickup' | 'class' | '
 export const isMinor = (a?: Actor | null): boolean =>
   !!a && (a.ageGroup === 'kid' || a.ageGroup === 'teen' || (a.age !== undefined && a.age < 18));
 
-/** Same stops/coords as the map branch (TOWN.busStops wins when present). */
-export const FALLBACK_BUS_STOPS: BusStop[] = [
-  { id: 'stop_playerhome', name: 'Aangan Apartments Bus Stop', x: 16, y: 48, buildingId: 'playerhome' },
-  { id: 'stop_sukh_sagar', name: 'Sukh Sagar Apartments Bus Stop', x: 49, y: 48, buildingId: 'home_market' },
-  { id: 'stop_gulmohar', name: 'Gulmohar Apartments Bus Stop', x: 15, y: 74, buildingId: 'home_garden' },
-  { id: 'stop_neelam', name: 'Neelam Apartments Bus Stop', x: 51, y: 168, buildingId: 'home_lake' },
-  { id: 'stop_surya', name: 'Surya Residency Bus Stop', x: 51, y: 74, buildingId: 'home_station' },
-  { id: 'stop_sharma', name: 'Sharma House Bus Stop', x: 51, y: 22, buildingId: 'home_police' },
-  { id: 'stop_gupta', name: 'Gupta House Bus Stop', x: 82, y: 152, buildingId: 'home_shop' },
-  { id: 'stop_khan', name: 'Khan House Bus Stop', x: 83, y: 168, buildingId: 'home_river' },
-  { id: 'stop_school', name: 'Indore Public School Bus Stop', x: 226, y: 152, buildingId: 'school' },
-  { id: 'stop_college', name: 'Holkar College Bus Stop', x: 157, y: 152, buildingId: 'college' },
-  { id: 'stop_multiplex', name: 'Indore Multiplex Bus Stop', x: 190, y: 152, buildingId: 'multiplex' },
-];
+/** iBus stops come from the town layout (shared/education-district). */
+export const FALLBACK_BUS_STOPS: BusStop[] = TOWN.busStops;
 export const busStops = (): BusStop[] => (TOWN.busStops?.length ? TOWN.busStops : FALLBACK_BUS_STOPS);
 export const busStopById = (id?: string) => busStops().find(s => s.id === id);
 
@@ -125,12 +113,24 @@ function ensureBed(state: WorldState, actor: Actor): void {
   if (existing) { actor.sleepBedId = existing.id; return; }
   const room = building(actor.home);
   const width = room?.interior.width || 24, height = room?.interior.height || 18;
-  const blocked = (x: number, y: number) => props.some(p => !['chair', 'plant', 'door'].includes(p.kind)
-    && x < p.x + (p.w || 1) && x + 2 > p.x && y < p.y + (p.h || 1) && y + 3 > p.y);
+  const overlaps = (x: number, y: number, w: number, h: number) => props.some(p => p.kind !== 'door'
+    && x < p.x + (p.w || 1) && x + w > p.x && y < p.y + (p.h || 1) && y + h > p.y);
+  // The bed, its foot point, and every existing bed's foot must stay
+  // clear so all sleepers can reach their beds.
+  const blocked = (x: number, y: number) => overlaps(x, y, 2, 3)
+    || overlaps(x - .3, y + 3.4, 1.2, .7)
+    || props.some(p => p.kind === 'bed' && p.x >= x - .3 && p.x < x + 2.3
+      && p.y + (p.h || 1) + .7 >= y - .3 && p.y + (p.h || 1) + .7 < y + 3.3);
+  // First pass keeps a margin on every side so later beds cannot seal
+  // this one in; second pass accepts any clear, reachable spot.
+  for (const margin of [.6, 0])
   for (let y = 1; y < height - 4; y++) for (let x = 1; x < width - 3; x++) {
     if (Math.abs(x - width / 2) < 3 && y > height - 7) continue; // keep entrance clear
-    if (!blocked(x, y)) {
+    if (!blocked(x, y) && !overlaps(x - margin, y - margin, 2 + margin * 2, 3 + margin)) {
       const bed = { id: `${actor.home}:edu-bed-${actor.id}`, kind: 'bed', name: `${actor.name.split(' ')[0]} ka bed`, x, y, w: 2, h: 3, bedReservedFor: actor.id };
+      // Sleeper must reach the bed itself (nap spot at its centre).
+      const spawn = room?.interior.spawn || { x: width / 2, y: height - 2 };
+      if (!findPath(actor.home, spawn, { x: x + 1, y: y + 1.5 }, [...props, bed]).length) continue;
       props.push(bed); actor.sleepBedId = bed.id; return;
     }
   }
@@ -175,7 +175,7 @@ export function ensureEducation(state: WorldState): boolean {
   // Yellow school bus (kind school_bus — the retired city-bus cleanup only
   // removes kind 'bus' / id 'city-bus', so this survives reloads).
   if (!state.vehicles.some(v => v.id === SCHOOL_BUS_ID)) {
-    state.vehicles.push({ id: SCHOOL_BUS_ID, kind: 'school_bus', name: 'Indore School Bus', x: 230, y: 150.8, color: 0xf2b705, facing: 'right', zone: 'town', fuel: 100, health: 100, assignedTo: SCHOOL_BUS_DRIVER_ID, companyId: 'school', occupants: [] });
+    state.vehicles.push({ id: SCHOOL_BUS_ID, kind: 'school_bus', name: 'Indore School Bus', x: 19.5, y: 93, color: 0xf2b705, facing: 'right', zone: 'town', fuel: 100, health: 100, assignedTo: SCHOOL_BUS_DRIVER_ID, companyId: 'school', occupants: [] });
     changed = true;
   }
   state.education.seeded = true;
@@ -249,13 +249,16 @@ export class EducationService {
       if (a.zone === campus) { this.hooks.goal(a, campus, classroomSeat(this.state, a), 'Studying · Class shuru hone wali hai'); return true; }
       const stop = busStopById(a.education.busStopId) || busStops()[0];
       const idx = a.education.seatIndex || 0;
-      this.hooks.goal(a, 'town', { x: stop.x + (idx % 4) * .7 - 1, y: stop.y + 1.2 + Math.floor(idx / 4) * .6 }, `School bus ka intezaar · ${stop.name}`);
+      // Compact 8-wide waiting grid: with ~50 students per campus the old
+      // 4-wide column ran past the 6-tile boarding radius.
+      this.hooks.goal(a, 'town', { x: stop.x + (idx % 8) * .55 - 1.9, y: stop.y + 1.2 + Math.floor((idx % 24) / 8) * .55 }, `School bus ka intezaar · ${stop.name}`);
       return true;
     }
     // dismissal
     if (a.zone === campus) {
       const stop = busStopById(a.education.kind === 'college' ? 'stop_college' : 'stop_school')!;
-      this.hooks.goal(a, 'town', { x: stop.x + ((a.education.seatIndex || 0) % 4) * .7 - 1, y: stop.y + 1.2 }, 'School bus ka intezaar · ghar jaana hai');
+      const idx = a.education.seatIndex || 0;
+      this.hooks.goal(a, 'town', { x: stop.x + (idx % 8) * .55 - 1.9, y: stop.y + 1.2 + Math.floor((idx % 24) / 8) * .55 }, 'School bus ka intezaar · ghar jaana hai');
       return true;
     }
     if (a.zone === 'town') {

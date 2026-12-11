@@ -60,7 +60,19 @@ export function repairAtPatelMotors(state: WorldState, actor: Actor, vehicle: Ve
 export function callMechanicForFuel(state: WorldState, actor: Actor, vehicle: Vehicle): number {
   if (!actor.contacts.includes(MECHANIC_CONTACT_ID)) actor.contacts.push(MECHANIC_CONTACT_ID);
   const target = Math.max(vehicle.fuel, MECHANIC_FUEL_PERCENT);
-  const cost = charge(actor, MECHANIC_CALLOUT_FEE + (target - vehicle.fuel) * petrolPricePerPercent(state));
+  const cost = Math.round(MECHANIC_CALLOUT_FEE + (target - vehicle.fuel) * petrolPricePerPercent(state));
+  // Emergency fuel is never partly free: cash first, then bank, and any
+  // shortfall becomes the driver's debt. Patel Motors' till is credited
+  // the full amount regardless of the till's current balance (a low till
+  // used to mean the garage silently absorbed / minted the difference).
+  const cashPaid = charge(actor, cost);
+  const bankPaid = Math.min(Math.max(0, actor.bank), cost - cashPaid); actor.bank -= bankPaid;
+  const shortfall = cost - cashPaid - bankPaid;
+  if (shortfall > 0) actor.debt = (actor.debt || 0) + shortfall;
+  const day = Math.floor(state.minutes / 1440); const key = day + ':' + PATEL_MOTORS_ID;
+  state.businessRevenue ??= {}; state.businessRevenue[key] = (state.businessRevenue[key] || 0) + cost;
+  const stock = state.stock?.[PATEL_MOTORS_ID]; if (stock) stock.cash = (stock.cash || 0) + cost;
+  state.ledger.push({ at: state.minutes, actor: actor.id, amount: -cost, reason: shortfall > 0 ? 'Mechanic emergency fuel (part on debt)' : 'Mechanic emergency fuel' });
   vehicle.fuel = target; actor.activity = 'Mechanic filled fuel';
   const mechanic = state.npcs[MECHANIC_CONTACT_ID];
   if (mechanic) { mechanic.zone = actor.zone; mechanic.x = actor.x + 1; mechanic.y = actor.y; mechanic.activity = 'Filling fuel for stranded driver'; }

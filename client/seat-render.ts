@@ -19,7 +19,7 @@ export interface SeatRender {
   facing: 'up' | 'down' | 'left' | 'right';
 }
 
-const SEAT_KINDS = ['sofa', 'chair', 'bench'];
+const SEAT_KINDS = ['sofa', 'chair', 'bench', 'desk', 'table', 'counter'];
 const SEATED_ACTIVITY = /sitting on |watching tv on sofa|relaxing on sofa|using pc at desk|reading a book|having chai at dining table|sitting at table|waiting to order|waiting for the kitchen|seated at|eating .* at table|eating at|drinking at/i;
 
 export function isSeatedActor(actor: Actor, moving: boolean): boolean {

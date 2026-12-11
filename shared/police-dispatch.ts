@@ -26,3 +26,33 @@ export function dispatchPolice(state:WorldState,opts:{incidentId:string;point:Po
 export function releasePoliceDispatch(state:WorldState,incidentId:string){
   for(const o of Object.values(state.npcs))if(o.assignedIncident===incidentId)delete o.assignedIncident;
 }
+
+const EMERGENCY_ACTIVITY=/pursu|armed engagement|responding to gang clash|handcuff|arrest|escort.*suspect|booking|rescu|stretcher|loading patient|firefight|extinguish|medical emergency|ambulance.*patient/i;
+export const isEmergencyResponder=(a:Actor)=>isPoliceService(a)||/paramedic|firefighter/i.test(a.job);
+/** Active emergency duty lock: assigned incident still unresolved, medical
+ *  patient in care, incident responder, police team member, or emergency
+ *  activity. Sleep/off-shift routines must not override while locked. */
+export function hasActiveEmergencyLock(actor:Actor,state:WorldState):boolean{
+  if(!isEmergencyResponder(actor))return false;
+  if(actor.medicalIncidentId)return true;
+  if(actor.assignedIncident){
+    const inc=state.incidents?.find(i=>i.id===actor.assignedIncident);
+    if(!inc||!['resolved','treated','extinguished'].includes(inc.status))return true;
+  }
+  if(state.incidents?.some(i=>i.responderId===actor.id&&!['resolved','treated','extinguished'].includes(i.status)))return true;
+  if(state.policeTeams?.some(t=>t.officerIds.includes(actor.id)))return true;
+  return EMERGENCY_ACTIVITY.test(actor.activity||'');
+}
+/** Relief handover: tired/off-shift locked officer transfers assigned
+ *  incident to nearest fresh on-duty unassigned officer. Returns relief. */
+export function reliefHandover(state:WorldState,officer:Actor,opts:{onDuty:(a:Actor)=>boolean;available?:(a:Actor)=>boolean;maxDistance?:number}):Actor|undefined{
+  if(!officer.assignedIncident)return undefined;
+  const tired=!opts.onDuty(officer)||officer.needs.energy<15;
+  if(!tired)return undefined;
+  const relief=Object.values(state.npcs).filter(o=>o.id!==officer.id&&isPoliceService(o)&&opts.onDuty(o)&&!o.assignedIncident&&o.needs.energy>=30&&o.needs.health>30&&o.jailUntil<=state.minutes&&o.hospitalUntil<=state.minutes&&(opts.available?opts.available(o):true))
+    .sort((a,b)=>Math.hypot(a.x-officer.x,a.y-officer.y)-Math.hypot(b.x-officer.x,b.y-officer.y))[0];
+  if(!relief||Math.hypot(relief.x-officer.x,relief.y-officer.y)>(opts.maxDistance??80))return undefined;
+  relief.assignedIncident=officer.assignedIncident;delete officer.assignedIncident;
+  relief.activity='Police responding to incident - relief handover';officer.activity='Relieved from emergency duty - heading home';
+  return relief;
+}

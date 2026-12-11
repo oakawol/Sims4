@@ -1,7 +1,8 @@
 import { typingBubbleVisible } from '../shared/typing-reveal';
-import { renderSocialActivity, renderHousehold, renderJointBank, renderRelationshipControls } from './social-ui';
+import { genderedTemplate } from '../shared/gender-grammar';
+import { renderSocialActivity, renderJointBank, renderRelationshipControls } from './social-ui';
 import type { AcknowledgedCommand, Actor, ClientApi, CommandResult, Need, Role, WorldSnapshot, WorldState } from '../shared/types';
-import { building, CAREERS, FURNITURE_PRICES, SHOP_ITEMS, TOWN, NPC_POPULATION_COUNT } from '../shared/world';
+import { building, CAREERS, SHOP_ITEMS, TOWN, NPC_POPULATION_COUNT } from '../shared/world';
 import { GAME_SPEEDS, nextGameSpeed, normalizeGameSpeed } from '../shared/game-speed';
 import './phone.css';
 import { productArt } from './item-art';
@@ -11,7 +12,7 @@ import { vehicleInfo } from './vehicle-art';
 import { playerBills, type BillView } from '../shared/bills';
 import { creditBand, creditDailyRate, creditScore, loanBlockReason, loanLimit, LOAN_MIN } from '../shared/loans';
 import { employmentDailyPay } from '../shared/employment';
-import { FOOD_MENU, SHOP_LOCATIONS, foodDeliveryQuote } from '../shared/restaurant';
+import { ALL_FOOD_MENU, FOOD_MENU, SHOP_LOCATIONS, foodDeliveryQuote } from '../shared/restaurant';
 import { SHOP_COUNTER_ZONES, nearVotingBooth, votingPrompt, type VotingParty, type VotingPrompt } from '../shared/counter-hint';
 import { actorAppearance, actorPortrait } from './actor-art';
 import { CONTACT_DISTANCE, contactReadiness } from '../shared/social';
@@ -21,25 +22,27 @@ import { RestaurantMenu } from './restaurant-menu';
 import { ShopPanel, shopPanelKindForZone, type ShopPanelKind } from './shop-panel';
 import { renderShowroomCatalogue, showroomVehicleArt } from './showroom';
 import { canDriveVehicle, vehiclePurchaseStatus } from '../shared/vehicle-economy';
-import { ownsHome } from '../shared/housing';
 import { UNDERWORLD_ITEMS, LOOT_ITEMS, SECRET_ENTRANCE, canSellLoot, nightLockState } from '../shared/underworld';
 import './underworld.css';
 import { clothingKey, currentOutfit, OUTFITS, tailorPurchaseProblem } from '../shared/clothing';
-import { renderTailorCatalogue, renderWardrobeCollection, renderInventoryClothing, renderWorkClothingStatus } from './clothing-ui';
+import { renderTailorCatalogue, renderInventoryClothing, renderWorkClothingStatus } from './clothing-ui';
 import { renderWorkRewards, workPromotionTitle } from './work-rewards';
 import { renderRemoteWork } from './remote-work';
 import { gangDefinition, type GangId } from '../shared/gang-world';
 import { nearestRangdariTarget, nearRangdariTarget, RANGDARI_TARGETS } from '../shared/rangdari';
 import { gangClashTarget, renderGangCareer, renderGangRecruitment } from './gang-ui';
-import {playStoreHtml,gangAppHtml} from './gang-phone';import {counterServiceApp,DEFAULT_PHONE_APPS,DOWNLOADABLE_PHONE_APPS,DownloadManager,downloadPercent,getAppSizeMb,installPhoneApp,uninstallPhoneApp,installedPhoneApps,isPhoneAppInstalled,playerPhoneStorage,canDownloadApp,PHONE_MODEL,PHONE_OS,PHONE_RAM,PHONE_BUILD,phoneAppSizeMB,formatStorage} from './phone-apps';import {aidAppHtml} from './aid-app';import {electionAppHtml} from './election-app';import {electionFoodPrice} from '../shared/elections';import {moneyToast} from './money-toast';
-import {playStoreCatalogueHtml,appIconHtml} from './play-store-ui';import {playStoreApp,formatSize,appNeedsRecharge} from '../shared/play-store';
+import {playStoreHtml,gangAppHtml} from './gang-phone';import {counterServiceApp,DEFAULT_PHONE_APPS,DOWNLOADABLE_PHONE_APPS,DownloadManager,downloadPercent,getAppSizeMb,installPhoneApp,uninstallPhoneApp,installedPhoneApps,isPhoneAppInstalled,playerPhoneStorage,canDownloadApp,PHONE_MODEL,PHONE_OS,PHONE_RAM,PHONE_BUILD,phoneAppSizeMB,formatStorage} from './phone-apps';import {aidAppHtml,handleAidAction} from './aid-app';
+import './community-aid.css';import {electionAppHtml} from './election-app';import {electionFoodPrice} from '../shared/elections';import {moneyToast} from './money-toast';
+import {playStoreCatalogueHtml,appIconHtml} from './play-store-ui';import {playStoreApp,formatSize,appNeedsRecharge,hasActiveRecharge} from '../shared/play-store';
 import { alcoholLevel, intoxicationLabel, nightlifeVenue, venueHours } from '../shared/nightlife';
 import { renderAlcoholStatus, renderDrinkInventory, renderNightlife, renderResidentRoster, residentScheduleSummary } from './nightlife-ui';
-import { renderTaxi } from './taxi-ui';
+import { renderTaxi, taxiUiState, panTaxiMapByDrag, zoomTaxiMap, recenterTaxiMap } from './taxi-ui';
+import './taxi-app.css';
 import { activeTaxiRide } from '../shared/taxis';
-import { wantedLevel } from './police-ui';
+import { wantedLevel, policePortalHtml } from './police-ui';
+import { newsAppHtml } from './news-app';
 import { lineOfSight } from '../shared/pathfinding';
-import { petAction, petFoodCount, petHunger, petInteractionProblem } from './pet-ui';
+import { petFoodCount, petHunger, petInteractionProblem } from './pet-ui';
 import { vehicleHud } from './vehicle-hud';
 import './vehicle-hud.css';
 import { indoreGramHtml, gramUiState, handleGramAction, handleGramSubmit } from './indoregram-ui';
@@ -51,18 +54,29 @@ import './dating.css';
 import './election.css';
 import { attachHorizontalScroll, captureHorizontalScroll, restoreHorizontalScroll } from './horizontal-scroll';
 import { indoreMapsHtml, indoreMapsState, isMapDrag, panMapByDrag, zoomMapAt, type MapCategory } from './indore-maps-ui';
-import { foodAppHtml, foodUiState } from './food-ui';
+import { foodAppHtml, foodMarkupWithoutTracking, foodTrackingMarkup, foodUiState } from './food-ui';
+import { gigUiState } from './gig-ui';
 import './food-app.css';
 import './indore-maps.css';
 import './bag-panel.css';
+import { messagesUiState, filterInbox, smartReplies, type MessageFilter } from './messages-ui';
 import { parseActivityLabelMode, readActivityLabelMode, writeActivityLabelMode } from './activity-labels';
-import { aiSettingsHtml } from './ai-settings';
+import { settingsAppHtml } from './settings-app';
+import './settings-app.css';
 import { giftItemInfo } from '../shared/gift';
 import { dialerHtml, dialerUiState, dialerKeyPress, emergencyForNumber, t9Matches, type DialerTab } from './dialer-app';
+import { buildCareerViews, careersHtml, epfoHtml, leaveCardHtml, techOfficesHtml, vacanciesHtml, workplaceStatusHtml, workplaceUiState, type JobFilterTab } from './workplace-ui';
+import { mailHtml, mailUiState, type MailFilter } from './work-email-ui';
+import { appIconSvg, DOCK_APPS, homeWidgetsHtml, iosStatusBarHtml, statusBarShape, statusBarText } from './iphone-shell';
+import { gmailHtml, gmailUiState, type GmailFilter } from './gmail-app';
+import { homeAppHtml, homeUiState, type HomeFurnitureFilter } from './home-ui';
 import './gift.css';
+import { bankAppHtml, billsAppHtml } from './bank-bills-ui';
+import './bank-bills.css';
+import { wardrobeAppHtml, petsAppHtml, carAppHtml } from './wardrobe-pets-car-ui';
 
 type AiRoutes = NonNullable<WorldSnapshot['ai']>['routes'];
-type App = 'mail' | 'home' | 'work' | 'contacts' | 'chats' | 'underworld'|'playstore'|'gangapp'|'aid'|'election' | 'news' | 'map' | 'house' | 'bank' | 'bills' | 'settings' | 'shops' | 'travel' | 'food' | 'inventory' | 'police' | 'wardrobe' | 'pets' | 'car' | 'tailor' | 'nightlife' | 'indoregram' | 'dating';
+type App = 'mail' | 'home' | 'work' | 'contacts' | 'chats' | 'underworld'|'playstore'|'gangapp'|'aid'|'election' | 'news' | 'map' | 'house' | 'bank' | 'bills' | 'settings' | 'travel' | 'food' | 'inventory' | 'police' | 'wardrobe' | 'pets' | 'car' | 'tailor' | 'indoregram' | 'dating';
 type SubscribedApi=ClientApi&{
   offSnapshot?(listener:(snapshot:WorldSnapshot)=>void):void;
   offNotice?(listener:(text:string)=>void):void;
@@ -104,10 +118,8 @@ const apps: { id: App; label: string; title: string; emoji: string; color: strin
   { id: 'work', label: 'Work', title: 'WorkPlace', emoji: '💼', color: '#ffd66f' },
   { id: 'map', label: 'Indore Maps', title: 'Indore Maps', emoji: '📍', color: '#1a73e8' },
   { id: 'travel', label: 'Taxi', title: 'Taxi', emoji: '🚕', color: '#f4e781' },
-  { id: 'nightlife', label: 'Nightlife', title: 'After hours', emoji: '🍸', color: '#ceaccd' },
   { id: 'food', label: 'Food', title: 'Food', emoji: '🍱', color: '#f4af8b' },
   { id: 'inventory', label: 'Inventory', title: 'Inventory', emoji: '🎒', color: '#c4d8ac' },
-  { id: 'shops', label: 'Supplies', title: 'Local shops', emoji: '⚡', color: '#ffcd56' },
   { id: 'house', label: 'Homes', title: 'My home', emoji: '🏡', color: '#e4c09b' },
   { id: 'bank', label: 'Bank', title: 'Paisa', emoji: '₹', color: '#d1eaa6' },
   { id: 'bills', label: 'Bills', title: 'Bills', emoji: '🧾', color: '#f0c77b' },
@@ -211,6 +223,8 @@ export class GameUI {
   private activeWaypoint?: Waypoint;
   private phoneOpen = false;
   private bagOpen = false;
+  private readChats = new Map<string, number>();
+  private bagFilter: 'all'|'food'|'gear'|'clothing' = 'all';
   private app: App = 'home';
   private chatId = '';private giftOpenFor='';
   private selectedNpc = '';
@@ -256,6 +270,7 @@ export class GameUI {
   private downloadTimer?:ReturnType<typeof setInterval>;
   private storeQuery='';private storeCategory='All';private storeDetailId='';
   private pendingTaxiDestination='';
+  private pendingDownloads=new Map<string,number>();
   private readonly events=new AbortController();
   private destroyed=false;
   private readonly snapshotListener=(snapshot:WorldSnapshot)=>{if(!this.destroyed)this.onSnapshot(snapshot);};
@@ -264,7 +279,7 @@ export class GameUI {
 
   constructor(api: ClientApi) {
     this.api = api; this.root = $('#ui')!;
-    this.root.innerHTML = `<div class="game-ui"><header class="game-header"><div class="district-brand">${icon('pin')}<div><span>indore<span class="wordmark-dot">.</span></span><small id="district-name">RAJWADA MOHALLA</small></div></div><div class="time-pill"><span id="time-icon">${icon('sun')}</span><div><strong id="world-time">08:30</strong><span id="world-date">MONDAY · DAY 1</span></div><div class="time-speed-group" id="world-speed" role="group" aria-label="Game speed">${GAME_SPEEDS.map(speed => `<button type="button" class="time-speed${speed === 1 ? ' active' : ''}" data-action="speed" data-speed="${speed}" aria-label="${speed}x speed" aria-pressed="${speed === 1}">${speed}×</button>`).join('')}</div></div><div class="balance-pill"><span>${icon('wallet')}</span><div><strong id="cash">₹0</strong><small id="bank-balance">₹0 in bank</small></div><span class="wanted-stars" id="wanted-stars" aria-label="Wanted level"></span></div></header><div class="town-ribbon"><span class="connection-dot"></span><span id="connection-label">Connecting</span><span class="ribbon-separator">/</span><span id="online-count">1 resident online</span><button type="button" data-action="invite" title="Copy town invite code">${icon('copy')}<span id="invite-code"></span></button></div><aside class="life-card"><div class="life-card-heading"><div id="player-avatar"></div><div><strong id="player-name">Resident</strong><small id="player-role">A fresh start</small></div><button type="button" class="icon-button" data-action="help" title="How to play">?</button></div><div class="need-bars" id="need-bars">${needs.map(n => `<div class="need" data-need="${n.key}" title="${n.label}">${icon(n.icon)}<span class="need-track"><i style="--need-color:${n.color};width:100%"></i></span><small>100</small></div>`).join('')}</div><p class="activity-line"><span class="live-dot"></span><span id="player-activity">Taking it all in</span></p></aside><section id="help-panel" class="help-panel" hidden><button type="button" class="icon-button" data-action="help" aria-label="Close help">${icon('close')}</button><span class="eyebrow">CONTROLS</span><h3>Know your way around.</h3><p>Move with <kbd>WASD</kbd> or <kbd>↑↓←→</kbd>. Hold <kbd>Shift</kbd> to run. On touch, use the joystick.</p><p><kbd>E</kbd> / action enters doors and uses nearby objects. Click a person to talk. <kbd>F</kbd> enters a nearby vehicle.</p><p>Open your phone with <kbd>P</kbd>. Find work, message friends, make plans and follow the news.</p><p>Press <kbd>I</kbd> for Inventory: eat carried food, use supplies and feed a nearby companion. Bars, the pub and nightclub keep their posted evening hours. Other places lock from 22:00–06:00; the Underworld app sells break-in tools.</p><p>On mobile, landscape gives your town more room.</p></section><section id="person-panel" class="person-panel" hidden aria-label="Person interactions"></section><div id="social-approach-banner" class="social-approach-banner" aria-live="polite"></div><div id="world-notices" class="toast-stack" aria-live="polite"></div><div id="touch-controls" class="touch-controls"><div id="touchpad" class="touchpad" aria-label="Movement joystick"><span class="touch-ring"></span><span class="touch-stick"></span></div><div class="touch-actions"><button type="button" class="touch-vehicle" data-action="vehicle" aria-label="Enter or exit vehicle">${icon('truck')}</button><button type="button" class="touch-action" data-action="interact" aria-label="Interact">E</button></div></div><footer class="game-footer"><div class="controls-hint"><span><kbd>WASD</kbd> Move</span><span><kbd>Shift</kbd> Run</span><span><kbd>E</kbd> Interact</span><span><kbd>F</kbd> Vehicle</span><span><kbd>P</kbd> Phone</span><span><kbd>M</kbd> Map</span></div><button type="button" class="inventory-toggle" data-action="inventory" aria-label="Open inventory bag" aria-controls="bag-panel" aria-expanded="false" title="Bag · I"><span aria-hidden="true">🎒</span><span>Bag <kbd>I</kbd></span></button><button type="button" class="town-view-toggle" data-action="town-view" aria-label="Open Indore Maps" aria-pressed="false">${icon('map')}<span>Map</span><kbd>M</kbd></button><button type="button" class="phone-toggle" data-action="phone" aria-label="Open phone" aria-controls="phone-wrap" aria-expanded="false">${icon('phone')}<span>Phone <kbd>P</kbd></span><i id="phone-unread" hidden></i></button></footer><section class="bag-panel" id="bag-panel" hidden role="dialog" aria-modal="false" aria-label="Inventory bag"><header class="bag-panel-header"><strong>🎒 Bag</strong><button type="button" class="icon-button" data-action="inventory" aria-label="Close bag">✕</button></header><main class="bag-panel-content" id="bag-content"></main></section><section class="phone-wrap" id="phone-wrap" hidden aria-label="In-game phone"><div class="phone-shell"><div class="phone-screen"><header class="phone-app-header"><button type="button" class="icon-button" data-action="phone-home" aria-label="Back to phone home">${icon('back')}</button><strong id="phone-app-title">Apna phone</strong><button type="button" class="icon-button" data-action="phone" aria-label="Close phone">${icon('close')}</button></header><main id="phone-content" class="phone-content"></main></div><button type="button" class="phone-home-indicator" data-action="phone-home" aria-label="Phone home"></button></div></section><div class="placing-banner" id="placing-banner" hidden>${icon('home')}<span>Tap a free spot in your home to place furniture.</span><button type="button" data-action="cancel-furniture">Cancel</button></div></div>`;
+    this.root.innerHTML = `<div class="game-ui"><header class="game-header"><div class="district-brand">${icon('pin')}<div><span>indore<span class="wordmark-dot">.</span></span><small id="district-name">RAJWADA MOHALLA</small></div></div><div class="time-pill"><span id="time-icon">${icon('sun')}</span><div><strong id="world-time">08:30</strong><span id="world-date">MONDAY · DAY 1</span></div><div class="time-speed-group" id="world-speed" role="group" aria-label="Game speed">${GAME_SPEEDS.map(speed => `<button type="button" class="time-speed${speed === 1 ? ' active' : ''}" data-action="speed" data-speed="${speed}" aria-label="${speed}x speed" aria-pressed="${speed === 1}">${speed}×</button>`).join('')}</div></div><div class="balance-pill"><span>${icon('wallet')}</span><div><strong id="cash">₹0</strong><small id="bank-balance">₹0 in bank</small></div><span class="wanted-stars" id="wanted-stars" aria-label="Wanted level"></span></div></header><div class="town-ribbon"><span class="connection-dot"></span><span id="connection-label">Connecting</span><span class="ribbon-separator">/</span><span id="online-count">1 resident online</span><button type="button" data-action="invite" title="Copy town invite code">${icon('copy')}<span id="invite-code"></span></button></div><aside class="life-card"><div class="life-card-heading"><div id="player-avatar"></div><div><strong id="player-name">Resident</strong><small id="player-role">A fresh start</small></div><button type="button" class="icon-button" data-action="help" title="How to play">?</button></div><div class="need-bars" id="need-bars">${needs.map(n => `<div class="need" data-need="${n.key}" title="${n.label}">${icon(n.icon)}<span class="need-track"><i style="--need-color:${n.color};width:100%"></i></span><small>100</small></div>`).join('')}</div><p class="activity-line"><span class="live-dot"></span><span id="player-activity">Taking it all in</span></p></aside><section id="help-panel" class="help-panel" hidden><button type="button" class="icon-button" data-action="help" aria-label="Close help">${icon('close')}</button><span class="eyebrow">CONTROLS</span><h3>Know your way around.</h3><p>Move with <kbd>WASD</kbd> or <kbd>↑↓←→</kbd>. Hold <kbd>Shift</kbd> to run. On touch, use the joystick.</p><p><kbd>E</kbd> / action enters doors and uses nearby objects. Click a person to talk. <kbd>F</kbd> enters a nearby vehicle.</p><p>Open your phone with <kbd>P</kbd>. Find work, message friends, make plans and follow the news.</p><p>Press <kbd>I</kbd> for Inventory: eat carried food, use supplies and feed a nearby companion. Bars, the pub and nightclub keep their posted evening hours. Other places lock from 22:00–06:00; the Underworld app sells break-in tools.</p><p>On mobile, landscape gives your town more room.</p></section><section id="person-panel" class="person-panel" hidden aria-label="Person interactions"></section><div id="social-approach-banner" class="social-approach-banner" aria-live="polite"></div><div id="world-notices" class="toast-stack" aria-live="polite"></div><div id="touch-controls" class="touch-controls"><div id="touchpad" class="touchpad" aria-label="Movement joystick"><span class="touch-ring"></span><span class="touch-stick"></span></div><div class="touch-actions"><button type="button" class="touch-vehicle" data-action="vehicle" aria-label="Enter or exit vehicle">${icon('truck')}</button><button type="button" class="touch-action" data-action="interact" aria-label="Interact">E</button></div></div><footer class="game-footer"><div class="controls-hint"><span><kbd>WASD</kbd> Move</span><span><kbd>Shift</kbd> Run</span><span><kbd>E</kbd> Interact</span><span><kbd>F</kbd> Vehicle</span><span><kbd>P</kbd> Phone</span><span><kbd>M</kbd> Map</span></div><button type="button" class="inventory-toggle" data-action="inventory" aria-label="Open inventory bag" aria-controls="bag-panel" aria-expanded="false" title="Bag · I"><span aria-hidden="true">🎒</span><span>Bag <kbd>I</kbd></span></button><button type="button" class="town-view-toggle" data-action="town-view" aria-label="Open Indore Maps" aria-pressed="false">${icon('map')}<span>Map</span><kbd>M</kbd></button><button type="button" class="phone-toggle" data-action="phone" aria-label="Open phone" aria-controls="phone-wrap" aria-expanded="false">${icon('phone')}<span>Phone <kbd>P</kbd></span><i id="phone-unread" hidden></i></button></footer><section class="bag-panel" id="bag-panel" hidden role="dialog" aria-modal="false" aria-label="Inventory bag"><header class="bag-panel-header"><strong>🎒 Bag</strong><button type="button" class="icon-button" data-action="inventory" aria-label="Close bag">✕</button></header><main class="bag-panel-content" id="bag-content"></main></section><section class="phone-wrap" id="phone-wrap" hidden aria-label="In-game phone"><div class="phone-shell"><span class="phone-side-btn action" aria-hidden="true"></span><span class="phone-side-btn vol-up" aria-hidden="true"></span><span class="phone-side-btn vol-down" aria-hidden="true"></span><span class="phone-side-btn power" aria-hidden="true"></span><div class="phone-screen"><div class="phone-display"><div id="ios-statusbar"></div><header class="phone-app-header"><button type="button" class="icon-button" data-action="phone-home" aria-label="Back to phone home">${icon('back')}</button><strong id="phone-app-title">Apna phone</strong><button type="button" class="icon-button" data-action="phone" aria-label="Close phone">${icon('close')}</button></header><main id="phone-content" class="phone-content"></main></div></div><button type="button" class="phone-home-indicator" data-action="phone-home" aria-label="Phone home"></button></div></section><div class="placing-banner" id="placing-banner" hidden>${icon('home')}<span>Tap a free spot in your home to place furniture.</span><button type="button" data-action="cancel-furniture">Cancel</button></div></div>`;
     this.mountedElement=$('.game-ui',this.root)!;
     this.prepareHud();
     this.workProgress = new WorkProgressHud(api, this.mountedElement);
@@ -302,35 +317,52 @@ export class GameUI {
     this.root.addEventListener('input',event=>{
       const input=event.target as HTMLInputElement,key=input.dataset.audio;
       const form=input.closest<HTMLFormElement>('form[data-form="work-email"]');
+      const chatForm=input.closest<HTMLFormElement>('form[data-form="chat"]');
+      if(chatForm&&input.name==='text'&&chatForm.dataset.recipient)this.drafts.set(`chat:${chatForm.dataset.recipient}`,input.value);
       if(form&&input.name==='text')this.drafts.set(`work-email:${form.dataset.recipient}`,input.value);
       if(input.closest('form[data-form="play-store-search"]')){this.storeQuery=input.value;this.renderPhone(true);return;}
       if(input.dataset.imapsSearch!==undefined){indoreMapsState.query=input.value;this.renderPhone(true);return;}
+      if(input.dataset.input==='gmail-search'){gmailUiState.query=input.value.slice(0,80);this.renderPhone(true);return;}
       if(input.dataset.input==='dialer-search'){dialerUiState.query=input.value.slice(0,60);this.renderPhone(true);return;}
+      if(input.dataset.input==='messages-search'){messagesUiState.query=input.value.slice(0,60);this.renderPhone(true);return;}
+      if(input.dataset.input==='mail-search'){mailUiState.query=input.value.slice(0,60);this.renderPhone(true);return;}
+      if(input.dataset.input==='job-search'){workplaceUiState.jobSearchQuery=input.value.slice(0,60);this.renderPhone(true);return;}
+      if(input.dataset.input==='gig-otp'){gigUiState.otp=input.value.replace(/\D/g,'').slice(0,4);return;}
       if(input.dataset.input==='food-search'){foodUiState.searchQuery=input.value.slice(0,60);this.renderPhone(true);return;}
+      if(input.dataset.input==='taxi-search'){taxiUiState.searchQuery=input.value.slice(0,60);this.renderPhone(true);return;}
       if(input.dataset.input==='gram-search'){gramUiState.searchQuery=input.value.slice(0,60);this.renderPhone(true);return;}
       if(input.dataset.input==='gram-dm-draft'){const partner=input.closest<HTMLFormElement>('form[data-form="gram-dm"]')?.dataset.recipient;if(partner)gramUiState.dmDrafts[partner]=input.value.slice(0,500);return;}
       if(input.dataset.input==='gram-story-reply-draft'){gramUiState.storyReplyDraft=input.value.slice(0,500);return;}
+      if(input.dataset.input==='gram-comment-draft'){const postId=input.closest<HTMLFormElement>('form[data-form="gram-comment"]')?.dataset.postId;if(postId)gramUiState.commentDrafts[postId]=input.value.slice(0,140);return;}
+      if(input.dataset.input==='gram-caption-draft'){gramUiState.captionDraft=input.value.slice(0,220);return;}
+      if(input.dataset.input==='gram-dm-search'){gramUiState.dmSearchQuery=input.value.slice(0,60);this.renderPhone(true);return;}
       if(!key||!['music','effects','mute'].includes(key))return;
       const settings=soundPreferences();
       if(key==='mute')settings.mute=input.checked;else settings[key as 'music'|'effects']=Number(input.value);
       localStorage.setItem('indore-audio',JSON.stringify(settings));dispatch('audio-settings',settings);
+      // Settings slider fill/% follow the drag live, not just on rerender.
+      if(key!=='mute'){input.style.setProperty('--fill',`${input.value}%`);const value=input.closest('.ios-slider-line')?.querySelector('.ios-row-value');if(value)value.textContent=`${input.value}%`;}
     },options);
-    { let drag: { id:number; x:number; y:number; panX:number; panY:number; moved:boolean } | undefined;
+    { let drag: { id:number; x:number; y:number; panX:number; panY:number; moved:boolean; taxi?:boolean } | undefined;
       let suppressMapClickUntil = 0;
       this.root.addEventListener('pointerdown', event => {
-        const view = (event.target as HTMLElement).closest<HTMLElement>('[data-imaps-viewport]');
-        if (!view || (event.target as HTMLElement).closest('button,input,form,.imaps-chips,.imaps-results,.imaps-controls')) return;
-        drag = { id: event.pointerId, x: event.clientX, y: event.clientY, panX: indoreMapsState.panX, panY: indoreMapsState.panY, moved: false };
+        const taxiView = (event.target as HTMLElement).closest<HTMLElement>('[data-taxi-map-viewport]');
+        const view = taxiView || (event.target as HTMLElement).closest<HTMLElement>('[data-imaps-viewport]');
+        if (!view || (event.target as HTMLElement).closest('button,input,form,.imaps-chips,.imaps-results,.imaps-controls,.taxi-map-controls')) return;
+        drag = taxiView
+          ? { id: event.pointerId, x: event.clientX, y: event.clientY, panX: taxiUiState.mapPanX, panY: taxiUiState.mapPanY, moved: false, taxi: true }
+          : { id: event.pointerId, x: event.clientX, y: event.clientY, panX: indoreMapsState.panX, panY: indoreMapsState.panY, moved: false };
         try { view.setPointerCapture(event.pointerId); } catch { /* older browsers */ }
       }, options);
       this.root.addEventListener('pointermove', event => {
         if (!drag || event.pointerId !== drag.id) return;
-        const view = $('[data-imaps-viewport]', this.root); if (!view) return;
+        const view = $(drag.taxi ? '[data-taxi-map-viewport]' : '[data-imaps-viewport]', this.root); if (!view) return;
         const rect = view.getBoundingClientRect(); if (!rect.width) return;
         const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
         if (!isMapDrag(dx, dy)) return;
         drag.moved = true;
-        panMapByDrag(indoreMapsState, { x: drag.panX, y: drag.panY }, dx, dy, rect);
+        if (drag.taxi) panTaxiMapByDrag({ x: drag.panX, y: drag.panY }, dx, dy, rect);
+        else panMapByDrag(indoreMapsState, { x: drag.panX, y: drag.panY }, dx, dy, rect);
         this.renderPhone(true);
       }, options);
       const endDrag = (event: PointerEvent) => {
@@ -341,21 +373,23 @@ export class GameUI {
       this.root.addEventListener('pointerup', endDrag, options);
       this.root.addEventListener('pointercancel', endDrag, options);
       this.root.addEventListener('click', event => {
-        if (Date.now() < suppressMapClickUntil && (event.target as HTMLElement).closest('[data-imaps-viewport]')) {
+        if (Date.now() < suppressMapClickUntil && (event.target as HTMLElement).closest('[data-imaps-viewport],[data-taxi-map-viewport]')) {
           event.preventDefault(); event.stopImmediatePropagation();
         }
       }, { ...options, capture: true });
       this.root.addEventListener('wheel', event => {
-        const view = (event.target as HTMLElement).closest<HTMLElement>('[data-imaps-viewport]');
+        const taxiView = (event.target as HTMLElement).closest<HTMLElement>('[data-taxi-map-viewport]');
+        const view = taxiView || (event.target as HTMLElement).closest<HTMLElement>('[data-imaps-viewport]');
         if (!view || (event.target as HTMLElement).closest('.imaps-chips,.imaps-results')) return;
         event.preventDefault();
         const rect = view.getBoundingClientRect(); if (!rect.width) return;
+        if (taxiView) { zoomTaxiMap(Math.exp(-event.deltaY * 0.0015)); this.renderPhone(true); return; }
         zoomMapAt(indoreMapsState, Math.exp(-event.deltaY * 0.0015),
           { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height });
         this.renderPhone(true);
       }, { ...options, passive: false });
     }
-    $('.game-ui', this.root)!.insertAdjacentHTML('beforeend', '<div class="context-hint" id="context-hint" hidden><button type="button" id="context-text" title="Interact"></button><button type="button" data-action="app" data-app="shops" id="context-shop" hidden>Open shops</button></div>');
+    $('.game-ui', this.root)!.insertAdjacentHTML('beforeend', '<div class="context-hint" id="context-hint" hidden><button type="button" id="context-text" title="Interact"></button><button type="button" data-action="counter-service" id="context-shop" hidden>Open shop counter</button></div>');
     window.addEventListener('game-context', ((e: CustomEvent) => {
       const hint = $('#context-hint')!, detail = e.detail || {};
       const vote = this.currentVotingPrompt();
@@ -374,7 +408,7 @@ export class GameUI {
       const service = counterServiceApp(this.player?.zone, prop?.kind, SHOP_COUNTER_ZONES);
       const serviceButton = $('#context-shop') as HTMLButtonElement;
       serviceButton.hidden = !service;
-      if (service) { serviceButton.dataset.app = service; serviceButton.dataset.inPerson = 'true'; serviceButton.textContent = service === 'bank' ? 'Open bank counter' : 'Open shop counter'; }
+      if (service) { serviceButton.dataset.service = service; serviceButton.textContent = service === 'bank' ? 'Open bank counter' : 'Open shop counter'; }
     }) as EventListener,options);
     window.addEventListener('select-npc', ((e: CustomEvent) => { this.selectPerson(typeof e.detail === 'string' ? e.detail : e.detail?.id || ''); }) as EventListener,options);
     window.addEventListener('toggle-phone', () => this.phoneOpen?this.togglePhone(false):(this.app='home',this.togglePhone(true)),options);
@@ -477,7 +511,7 @@ export class GameUI {
     const handset = $('#phone-wrap', this.mountedElement)!;
     handset.setAttribute('role','dialog'); handset.setAttribute('aria-modal','false'); handset.setAttribute('aria-label','In-game phone');
     const home = $('.phone-home-indicator', handset)!;
-    home.innerHTML = `${icon('home')}<span>Home</span>`; home.setAttribute('aria-label','Phone home');
+    home.innerHTML = ''; home.setAttribute('aria-label','Phone home');
   }
 
   destroy():void {
@@ -551,7 +585,7 @@ export class GameUI {
     this.restaurantMenu.update(state, p); this.shopPanel.update(state, p);
     const hour = Math.floor(state.minutes % 1440 / 60), night = hour < 6 || hour >= 19;
     this.hudText('#world-time', time(state.minutes));
-    if (this.app === 'home') this.hudText('#phone-app-title', `📱 PHONE · ${time(state.minutes)}`);
+    if (this.phoneOpen) this.paintStatusBar();
     if (night !== this.nightIcon) { this.hud('#time-icon').innerHTML = icon(night ? 'moon' : 'sun'); this.nightIcon = night; }
     this.hudText('#world-date', `${day(state.minutes).slice(0, 3).toUpperCase()} · DAY ${Math.floor(state.minutes / 1440) + 1}`);
     const speedGroup = this.hud('#world-speed');
@@ -584,7 +618,7 @@ export class GameUI {
     if (!taxiHud) { taxiHud = document.createElement('p'); taxiHud.id = 'taxi-eta-hud'; taxiHud.className = 'taxi-eta-hud'; alcoholHud.after(taxiHud); }
     const ride = state.taxiRides?.find(r => r.passengerId === p.id && activeTaxiRide(r));
     const taxiText = !ride ? '' : ride.stage === 'waiting_pickup'
-      ? `🚕 Taxi aa gayi — pickup bay par board karo · ${building(ride.destinationId)?.name || ride.destinationId}`
+      ? genderedTemplate(`🚕 Taxi aa gayi — driver OTP pooch raha/rahi hai, Taxi app me sahi wala chuno · ${building(ride.destinationId)?.name || ride.destinationId}`, ride.driverId ? state.npcs[ride.driverId]?.gender : undefined)
       : ride.boardedAt !== undefined
         ? `🚕 Taxi me ho · ${building(ride.destinationId)?.name || ride.destinationId} ja rahe ho`
         : `🚕 Taxi ETA ~${Math.max(1, Math.ceil(ride.etaMinutes ?? Math.max(0, ride.deadline - state.minutes)))} min · ${building(ride.destinationId)?.name || ride.destinationId}`;
@@ -847,7 +881,7 @@ export class GameUI {
   private handleTaxiBooked(destinationName: string) {
     this.pendingTaxiDestination = destinationName;
     this.toast(`🚕 Taxi booked to ${destinationName} — pickup bay par jao, ETA Taxi app me dikhega.`);
-    if (isPhoneAppInstalled(this.playerId, 'travel')) { this.pendingTaxiDestination = ''; this.navigate('travel'); }
+    if (this.appInstalled('travel')) { this.pendingTaxiDestination = ''; this.navigate('travel'); }
     else {
       this.toast('Taxi app download karo Play Store se — booking pending hai, install hote hi Taxi app khul jayega.');
       this.storeQuery = 'Taxi'; this.storeDetailId = 'travel';
@@ -855,23 +889,57 @@ export class GameUI {
     }
   }
   private navigate(app: App, chatId = '', inPerson = false) {
+    if ((app as string) === 'nightlife' || (app as string) === 'shops') app = 'home'; // removed apps: legacy shortcuts land home
     // Standing at the teller/ATM/shop counter is in-person service, not
     // opening a phone app, so it never redirects to the Play Store.
-    if(!inPerson&&!isPhoneAppInstalled(this.playerId,app)){this.toast('Download this app from Play Store first.');app='playstore';}
+    if(!inPerson&&!this.appInstalled(app)){this.toast('Download this app from Play Store first.');app='playstore';}
     if (this.bagOpen) this.toggleBag(false);
     this.app = app; if (chatId) this.chatId = chatId;
-    if (app === 'mail') this.markEmailsRead();
     const content = $('#phone-content'); if (content) content.scrollTop = 0;
     if (!this.phoneOpen) this.togglePhone(true); else this.renderPhone();
   }
+  private statusBarHtml = '';
+  private paintStatusBar() {
+    const bar = $('#ios-statusbar', this.root);
+    if (!bar || !this.state || !this.player) return;
+    const html = iosStatusBarHtml(this.state, this.player);
+    if (html === this.statusBarHtml) return;
+    // Compare against the last markup we painted, never bar.innerHTML:
+    // browser serialisation (SVG path tags etc.) never equals our string,
+    // so the old check rebuilt the bar on every snapshot and replayed the
+    // Dynamic Island expand animation — the visible flicker/refresh.
+    // When only the clock/ETA text changed, update text nodes in place so
+    // the island node (and its animation) is never recreated. The ETA also
+    // lives in the island button's aria-label — statusBarShape strips that
+    // too, otherwise every ETA minute rebuilt the whole black bar.
+    const clockEl = bar.querySelector('.ios-clock');
+    const labelEl = bar.querySelector('.island-label');
+    const islandEl = bar.querySelector('.dynamic-island');
+    const { clock: nextClock, label: nextLabel } = statusBarText(html);
+    const sameShape = !!clockEl && !!nextClock && !!this.statusBarHtml
+      && statusBarShape(html) === statusBarShape(this.statusBarHtml);
+    if (sameShape) {
+      if (clockEl.textContent !== nextClock) clockEl.textContent = nextClock;
+      if (labelEl && nextLabel && labelEl.textContent !== nextLabel) labelEl.textContent = nextLabel;
+      if (islandEl && nextLabel && islandEl.getAttribute('aria-label') !== nextLabel) islandEl.setAttribute('aria-label', nextLabel);
+    } else bar.innerHTML = html;
+    this.statusBarHtml = html;
+  }
+  private markEmailRead(id: string) {
+    if (this.readEmailPlayerId !== this.playerId) this.updateUnreadEmails();
+    if (!this.readEmailIds.has(id)) {
+      this.readEmailIds.add(id);
+      this.readEmailIds = new Set([...this.readEmailIds].slice(-500));
+      try { localStorage.setItem(`indore-read-email:${encodeURIComponent(this.playerId)}`, JSON.stringify([...this.readEmailIds])); } catch { /* storage optional */ }
+    }
+    this.updateUnreadEmails();
+  }
   private renderPhone(preserveScroll = false) {
     if (!this.state || !this.player) return;
-    if (this.app === 'mail') this.markEmailsRead();
-    if (this.app === 'shops' && this.player.zone === 'tailor' && !this.player.underworldAccess) {
-      this.app = 'tailor'; $('#phone-content')!.scrollTop = 0;
-    }
+    if ((this.app as string) === 'nightlife' || (this.app as string) === 'shops') this.app = 'home';
     const content = $('#phone-content')!, priorScroll = content.scrollTop;
-    const title = this.app === 'home' ? `📱 PHONE · ${time(this.state.minutes)}` : this.app === 'tailor' ? 'Rang Tailors' : apps.find(a => a.id === this.app)?.title || 'Phone';
+    const title = this.app === 'home' ? '' : this.app === 'tailor' ? 'Rang Tailors' : apps.find(a => a.id === this.app)?.title || 'Phone';
+    this.paintStatusBar();
     this.hudText('#phone-app-title', title);
     this.attribute($('#phone-wrap')!, 'data-app', this.app);
     const back = $<HTMLButtonElement>('.phone-app-header [data-action="phone-home"]')!;
@@ -880,19 +948,37 @@ export class GameUI {
     const renders: Record<App, () => string> = {
       mail: () => this.renderMail(), home: () => this.renderPhoneHome(), work: () => this.renderWork(), contacts: () => this.renderContacts(), chats: () => this.renderChats(),
       underworld:()=>this.renderUnderworld(),playstore:()=>playStoreHtml(this.player,this.state,button,this.renderPlayStoreCatalogue()),gangapp:()=>gangAppHtml(this.player,this.state,button),aid:()=>aidAppHtml(this.state,this.player),election:()=>electionAppHtml(this.state,this.player), news: () => this.renderNews(), map: () => this.renderMap(), house: () => this.renderHouse(), bank: () => this.renderBank(), bills: () => this.renderBills(), settings: () => this.renderSettings(),
-      shops: () => this.renderShops(), inventory: () => this.renderInventory(),
+      inventory: () => this.renderInventory(),
       travel: () => this.renderTravel(), food: () => this.renderFood(), police: () => this.renderPolice(),
       wardrobe: () => this.renderWardrobe(), pets: () => this.renderPets(), car: () => this.renderCar(),
       tailor: () => renderTailorCatalogue(this.state!, this.player!, this.api.getConnection() === 'connected'),
-      nightlife: () => renderNightlife(this.state!, this.player!, this.api.getConnection() === 'connected'),
       indoregram: () => indoreGramHtml(this.state!, this.player!),
       dating: () => datingHtml(this.state!, this.player!),
     };
-    const replaced = this.replaceChatContent(content, renders[this.app]());
+    const markup = renders[this.app]();
+    // ETA/rider ticks change only the tracking card: patch that node alone
+    // so expanded sections, scroll and focus in the rest of Food survive.
+    const replaced = !(this.app === 'food' && this.patchFoodTracking(content, markup))
+      && this.replaceChatContent(content, markup);
     if (this.app === 'chats' && this.chatId) this.renderMessages();
     if (replaced && preserveScroll) content.scrollTop = priorScroll;
     else if (replaced) content.scrollTop = 0;
     this.renderAvatars();
+  }
+
+  /** Patch only the live tracking card when nothing else in Food changed. */
+  private patchFoodTracking(content: HTMLElement, markup: string): boolean {
+    const previous = this.renderedMarkup.get(content);
+    if (!previous || !content.querySelector('.food-app')) return false;
+    if (previous === markup) return true;
+    if (foodMarkupWithoutTracking(previous) !== foodMarkupWithoutTracking(markup)) return false;
+    const nextTrack = foodTrackingMarkup(markup);
+    const oldTrack = content.querySelector('.food-track');
+    if (oldTrack && nextTrack) oldTrack.outerHTML = nextTrack;
+    else if (oldTrack) oldTrack.remove();
+    else if (nextTrack) content.querySelector('.food-sub')?.insertAdjacentHTML('afterend', nextTrack);
+    this.renderedMarkup.set(content, markup);
+    return true;
   }
 
   private renderAvatars() {
@@ -944,6 +1030,13 @@ export class GameUI {
     const openEmails = new Set(Array.from(container.querySelectorAll<HTMLDetailsElement>('details.work-email[open]')).map(node => node.dataset.emailId));
     const gangRulesOpen = !!container.querySelector('details.gang-rules[open]');
     const openRosters = new Set(Array.from(container.querySelectorAll<HTMLDetailsElement>('details.resident-roster[open]')).map(node => node.dataset.residentId));
+    // Any expanded <details> section (e.g. Food's Live Kitchen Pulse) keeps
+    // its open/closed state across re-renders; new sections keep their
+    // markup default. Keyed by id/data id, else class + summary text.
+    const detailsKey = (node: HTMLDetailsElement) => node.id
+      || node.dataset.emailId || node.dataset.residentId
+      || `${node.className}|${node.querySelector('summary')?.textContent?.trim() || ''}`;
+    const previousDetails = new Map(Array.from(container.querySelectorAll<HTMLDetailsElement>('details')).map(node => [detailsKey(node), node.open]));
     // Keep horizontal chip/story rows where the player scrolled them;
     // innerHTML replacement would otherwise snap them back to the start.
     const horizontalScroll = captureHorizontalScroll(container);
@@ -955,6 +1048,10 @@ export class GameUI {
       const wasOpen = openEmails.has(email.dataset.emailId);
       const isNew = !previousEmailIds.has(email.dataset.emailId);
       if (previousEmailIds.size) email.open = wasOpen || isNew && email === nextEmails[0];
+    }
+    for (const node of container.querySelectorAll<HTMLDetailsElement>('details')) {
+      const wasOpen = previousDetails.get(detailsKey(node));
+      if (wasOpen !== undefined) node.open = wasOpen;
     }
     if (gangRulesOpen) container.querySelector('details.gang-rules')?.setAttribute('open', '');
     for (const roster of container.querySelectorAll<HTMLDetailsElement>('details.resident-roster')) if (openRosters.has(roster.dataset.residentId)) roster.open = true;
@@ -983,8 +1080,8 @@ export class GameUI {
     const route=this.aiRoutes?.[channel];
     const provider=route?.provider==='google'?'Gemini':route?.provider==='cloudflare'?'Cloudflare':route?.provider==='zai'?'Z.AI':route?.provider==='kilo'?'Kilo Auto':'AI';
     if(route){
-      if(!route.enabled||route.status==='disabled')return `Offline dialogue · AI keys are not configured on the server for ${channel==='nearby'?'in-person':'phone'} chat.`;
-      if(route.status==='fallback')return `Offline dialogue · ${route.reason||`${provider} is temporarily unavailable.`}`;
+      if(!route.enabled||route.status==='disabled')return `Local dialogue · AI keys are not configured on the server for ${channel==='nearby'?'in-person':'phone'} chat.`;
+      if(route.status==='fallback')return `Local dialogue · ${route.reason||`${provider} is temporarily unavailable.`}`;
       if(route.status==='connected')return `${provider} conversation · ${route.model}`;
       return channel==='nearby'?'In-person AI configured · Gemini 3.5 Flash Lite first, then Gemini 3.1 Flash Lite, then Z AI.':'Phone AI configured · Cloudflare Llama 3.3 70B first, then Llama 3.1 8B, Gemini 3.5 / 3.1 Flash Lite, then Z AI.';
     }
@@ -1000,12 +1097,13 @@ export class GameUI {
     return `<div class="app-download" data-download="${app.id}" role="progressbar" aria-label="Downloading ${esc(app.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span class="app-download-icon" style="--app-color:${app.color}" aria-hidden="true">${appIconHtml(app as any)}</span><span class="app-download-main"><span class="app-download-label" data-download-label>${label}<span class="app-download-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span><span class="app-download-track"><i data-download-fill style="width:${pct}%"></i></span><span class="app-download-meta"><span data-download-mb>${mb}</span><span data-download-speed>${speed}</span></span></span><strong data-download-pct>${pct}%</strong><button type="button" class="app-download-cancel" data-action="cancel-download" data-app="${app.id}" aria-label="Cancel ${esc(app.name)} download">Cancel</button></div>`;
   }
   private renderPlayStoreCatalogue(): string {
-    const installed=installedPhoneApps(this.playerId);
+    const installed=installedPhoneApps(this.playerId,localStorage,this.serverPhoneApps());
     const day=Math.floor((this.state?.minutes??0)/1440),active=((this.player as any)?.gangApp?.rechargeUntil??0)>day;
+    const storage=playerPhoneStorage(this.playerId,this.gangInstalledIds(),localStorage,this.serverPhoneApps());
     return playStoreCatalogueHtml({
       state:this.state!,installed,downloading:new Set(this.downloads.ids()),
       rechargeActive:active,query:this.storeQuery,category:this.storeCategory,detailId:this.storeDetailId,
-      storageFreeMb:playerPhoneStorage(this.playerId,this.gangInstalledIds()).freeMB-this.downloads.reservedMb(),
+      storageFreeMb:storage.freeMB-this.downloads.reservedMb(),storageTotalMb:storage.totalMB,
       downloadProgressHtml:app=>this.downloadProgressHtml(app),
     });
   }
@@ -1029,6 +1127,14 @@ export class GameUI {
   private ensureDownloadTimer() {
     if(this.downloadTimer)return;
     this.downloadTimer=setInterval(()=>{
+      // Server is authoritative: progress starts only after it confirms the
+      // download (active recharge), and stops if recharge expires mid-way.
+      const rechargeOk=hasActiveRecharge((this.player as any)?.gangApp?.rechargeUntil,this.state?.minutes??0);
+      for(const [id,since] of [...this.pendingDownloads]){
+        if(!rechargeOk||Date.now()-since>6000){this.pendingDownloads.delete(id);this.toast('Mobile recharge required — download start nahi hua. Pehle recharge karo.');if(this.phoneOpen&&this.app==='playstore')this.renderPhone(true);}
+        else if(((this.player as any)?.phoneApps??[]).includes(id)){this.pendingDownloads.delete(id);this.downloads.start(id);if(this.phoneOpen&&this.app==='playstore')this.renderPhone(true);this.paintDownloads();}
+      }
+      if(!rechargeOk)for(const id of this.downloads.ids()){this.downloads.cancel(id);this.toast('Recharge khatm — download ruk gaya. Recharge karke phir try karo.');if(this.phoneOpen&&this.app==='playstore')this.renderPhone(true);}
       const completed=this.downloads.tick(100);
       this.paintDownloads();
       for(const id of completed){
@@ -1042,19 +1148,20 @@ export class GameUI {
         }
       }
       if(completed.length&&this.phoneOpen&&this.app==='playstore')this.renderPhone(true);
-      if(!this.downloads.size&&this.downloadTimer){clearInterval(this.downloadTimer);this.downloadTimer=undefined;}
+      if(!this.downloads.size&&!this.pendingDownloads.size&&this.downloadTimer){clearInterval(this.downloadTimer);this.downloadTimer=undefined;}
     },100);
   }
   /** Realistic Play Store download: size-proportional, shared bandwidth. */
   private startAppDownload(id: string) {
-    if (!(DOWNLOADABLE_PHONE_APPS as readonly string[]).includes(id) || this.downloads.has(id) || isPhoneAppInstalled(this.playerId, id)) return;
+    if (!(DOWNLOADABLE_PHONE_APPS as readonly string[]).includes(id) || this.downloads.has(id) || this.appInstalled(id)) return;
     const label = apps.find(a => a.id === id)?.label || playStoreApp(id)?.name || id;
-    const _day = Math.floor((this.state?.minutes ?? 0) / 1440);
-    if (appNeedsRecharge(id) && (((this.player as any)?.gangApp?.rechargeUntil ?? -1) < _day)) { this.toast(`Mobile recharge chahiye ${label} download karne ke liye. Zaroori apps bina recharge ke milte hain.`); return; }
+    if (appNeedsRecharge(id) && !hasActiveRecharge((this.player as any)?.gangApp?.rechargeUntil, this.state?.minutes ?? 0)) { this.toast(`Mobile recharge chahiye ${label} download karne ke liye. Recharge ₹149 wala button dabao.`); return; }
     const needMb=getAppSizeMb(id);
-    const freeMb=playerPhoneStorage(this.playerId,this.gangInstalledIds()).freeMB-this.downloads.reservedMb();
+    const freeMb=playerPhoneStorage(this.playerId,this.gangInstalledIds(),localStorage,this.serverPhoneApps()).freeMB-this.downloads.reservedMb();
     if (freeMb<needMb) { this.toast(`Not enough phone storage (need ${needMb} MB)`); return; }
-    this.downloads.start(id);
+    if(this.pendingDownloads.has(id))return;
+    this.pendingDownloads.set(id,Date.now());
+    this.api.send({type:'phoneAppDownload',app:id});
     this.ensureDownloadTimer();
     if (this.phoneOpen && this.app === 'playstore') this.renderPhone(true);
     this.paintDownloads();
@@ -1066,12 +1173,31 @@ export class GameUI {
     this.toast(`${label} download cancelled`);
     if(this.phoneOpen&&this.app==='playstore')this.renderPhone(true);
   }
+  private appBadge(id: string): number {
+    const s = this.state!, p = this.player!;
+    switch (id) {
+      case 'chats': return this.unread;
+      case 'mail': return this.unreadEmails;
+      case 'dating': return datingUnread(s, this.playerId);
+      case 'bills': return playerBills(s, p).filter(b => b.status === 'unpaid').length;
+      case 'food': return (s.foodOrders || []).filter(o => o.playerId === p.id && ['queued', 'preparing', 'delivering'].includes(o.status)).length;
+      case 'indoregram': return (s.indoreGram?.activityLog || []).filter((a: any) => a.targetId === p.id && !a.seen).length;
+      default: return 0;
+    }
+  }
+  private appTile(a: typeof apps[number]): string {
+    const badge = this.appBadge(a.id);
+    return `<button type="button" class="app-tile" data-action="app" data-app="${a.id}" aria-label="${a.title}${badge ? `, ${badge} unread` : ''}">${appIconSvg(a.id)}<small>${a.label}</small>${badge ? `<i class="app-badge"${a.id === 'mail' ? ' data-email-unread' : ''}>${badge > 99 ? '99+' : badge}</i>` : ''}</button>`;
+  }
   private renderPhoneHome(): string {
     const p = this.player!, s = this.state!;
     const meetings = s.appointments.filter(a => a.playerId === p.id && ['scheduled', 'arrived'].includes(a.status));
     const next = meetings.sort((a, b) => a.at - b.at)[0];
     const autoNpc = Object.values(s.npcs).find(n => n.autonomy?.requestedBy === p.id);
-    return `<div class="app-grid">${apps.filter(a=>a.id==='gangapp'?Boolean((this.player as any)?.gangApp?.installed?.length):isPhoneAppInstalled(this.playerId,a.id)).map(a => `<button type="button" class="app-tile" data-action="app" data-app="${a.id}" aria-label="${a.title}"><span style="--app-color:${a.color}" aria-hidden="true">${icon(a.id)}</span><small>${a.label}</small>${a.id === 'chats' && this.unread ? `<i class="app-badge">${this.unread}</i>` : ''}${a.id === 'mail' && this.unreadEmails ? `<i class="app-badge" data-email-unread>${this.unreadEmails}</i>` : ''}${a.id === 'dating' && this.state && datingUnread(this.state, this.playerId) ? `<i class="app-badge">${datingUnread(this.state, this.playerId)}</i>` : ''}</button>`).join('')}</div>${autoNpc?.autonomy ? `<div class="next-meeting">${icon('pin')}<span><small>${autoNpc.autonomy.phase === 'travel' ? 'AA RAHA/RAHI HAI' : 'INTEZAAR KAR RAHA/RAHI HAI'}</small><strong>${esc(autoNpc.name)}</strong><small>${esc(autoNpc.autonomy.placeName || '')} · ${esc(autoNpc.activity)}</small></span></div>` : ''}${next ? `<button type="button" class="next-meeting" data-action="app" data-app="chats" data-id="${esc(next.npcId)}">${icon('clock')}<span><small>MEETUP · ${time(next.at)}</small><strong>${esc(this.actor(next.npcId)?.name || 'A friend')}</strong><small>${esc(TOWN.buildings.find(b => b.id === next.buildingId)?.name || next.buildingId)}</small></span>${icon('arrow')}</button>` : ''}<div class="phone-lockline">${esc(day(s.minutes))} · Day ${Math.floor(s.minutes / 1440) + 1}<span>INDORE MOBILE</span></div>`;
+    const installed = apps.filter(a => a.id === 'gangapp' ? Boolean((p as any)?.gangApp?.installed?.length) : this.appInstalled(a.id));
+    const dock = DOCK_APPS.map(id => installed.find(a => a.id === id)).filter(Boolean) as typeof apps;
+    const grid = installed.filter(a => !dock.some(d => d.id === a.id));
+    return `${homeWidgetsHtml(s, p)}<div class="app-grid">${grid.map(a => this.appTile(a)).join('')}</div>${autoNpc?.autonomy ? `<div class="next-meeting">${icon('pin')}<span><small>${autoNpc.autonomy.phase === 'travel' ? 'AA RAHA/RAHI HAI' : 'INTEZAAR KAR RAHA/RAHI HAI'}</small><strong>${esc(autoNpc.name)}</strong><small>${esc(autoNpc.autonomy.placeName || '')} · ${esc(autoNpc.activity)}</small></span></div>` : ''}${next ? `<button type="button" class="next-meeting" data-action="app" data-app="chats" data-id="${esc(next.npcId)}">${icon('clock')}<span><small>MEETUP · ${time(next.at)}</small><strong>${esc(this.actor(next.npcId)?.name || 'A friend')}</strong><small>${esc(TOWN.buildings.find(b => b.id === next.buildingId)?.name || next.buildingId)}</small></span>${icon('arrow')}</button>` : ''}<div class="phone-lockline">${esc(day(s.minutes))} · Day ${Math.floor(s.minutes / 1440) + 1}<span>INDORE MOBILE · iOS STYLE</span></div><nav class="ios-dock" aria-label="Dock">${dock.map(a => this.appTile(a)).join('')}</nav>`;
   }
 
   private updateUnreadEmails() {
@@ -1100,32 +1226,19 @@ export class GameUI {
   }
 
   private renderMail(): string {
-    const emails=(this.state!.workEmails||[]).map((email,index)=>({email,index})).filter(({email})=>email.playerId===this.playerId)
-      .sort((a,b)=>b.email.at-a.email.at||a.index-b.index).map(({email})=>email);
-    const connected=this.api.getConnection()==='connected';
-    return `<div class="app-hero work-hero"><span class="eyebrow">WORK EMAIL</span><h2>Your boss is watching.</h2><p>Shift instructions, performance feedback and company notices. Reply directly below each message.</p></div>${!connected?'<p class="muted" role="status" data-email-connection>Reconnect to send a reply. Your draft is saved.</p>':''}${emails.length?emails.map((email,index)=>`<details class="work-email" data-email-id="${esc(email.id)}" ${index===0?'open':''}><summary><strong>${esc(email.subject)}</strong><small>Day ${Math.floor(email.at/1440)+1} · ${time(email.at)} · ${email.source==='ai'?'AI manager':'Authored manager'}</small></summary><p class="email-body">${esc(email.body)}</p>${email.overtime?email.overtime.status==='offered'?`<div class="button-pair"><button type="button" class="btn btn-primary" data-action="overtime-respond" data-email-id="${esc(email.id)}" data-accept="1">Accept overtime · 1.5x pay</button><button type="button" class="btn" data-action="overtime-respond" data-email-id="${esc(email.id)}" data-accept="0">Decline</button></div>`:`<p class="muted small-text" role="status">Saturday overtime: ${esc(email.overtime.status)}${email.overtime.status==='accepted'?' — aaj har task par 1.5x pay milega.':''}</p>`:''}${(email.replies||[]).map(reply=>reply.pending?`<div class="email-reply email-reply-pending"><small>Manager</small>${typingBubbleVisible(reply.pendingSince||0,Date.now())?'<div class="typing-bubble" role="status" aria-label="Manager is writing a reply"><i></i><i></i><i></i><span>Manager is writing…</span></div>':''}</div>`:`<div class="email-reply"><small>${reply.from==='player'?'You':'Manager'} · ${time(reply.at)}</small><p>${esc(reply.text)}</p></div>`).join('')}<form data-form="work-email" data-recipient="${esc(email.id)}"><input type="hidden" name="emailId" value="${esc(email.id)}"><label>Reply to manager<textarea name="text" maxlength="1200" rows="3" required ${this.pendingEmails.has(email.id)?'readonly':''} aria-label="Reply to ${esc(email.subject)}">${esc(this.drafts.get('work-email:'+email.id)||'')}</textarea></label><button type="submit" class="btn btn-primary btn-full" ${!connected||this.pendingEmails.has(email.id)?'disabled':''}>${this.pendingEmails.has(email.id)?'Sending reply…':'Send reply'}</button></form></details>`).join(''):`<div class="tip-card"><p>Apply for a job in WorkPlace to receive your contract, shift requirements and manager emails.</p></div>`}`;
-  }
-
-  private renderJobVacancies(): string {
-    const p = this.player!, s = this.state!;
-    const openings = (s.jobOpenings || []).filter(o => !o.status || o.status === 'open')
-      .sort((a, b) => a.closesAt - b.closesAt);
-    if (!openings.length) return `<div class="section-heading"><h3>Open Vacancies / Hiring</h3><span>0 open</span></div><div class="tip-card"><p>Abhi koi vacancy nahi hai. Koi retire hoga ya post khaali hogi to Indore Post me khabar aayegi aur yahan board par dikhegi.</p></div>`;
-    const nameOf = (id: string) => s.players[id]?.name || s.npcs[id]?.name || 'Resident';
-    const rows = openings.map(o => {
-      const applied = o.applicants.includes(p.id);
-      const preview = o.applicants.slice(0, 5).map(nameOf).join(', ');
-      const salary = o.salary || 1000 + (o.rank || 0) * 150;
-      const eligible = !o.degreeRequired || !!p.hasDegree;
-      return `<article class="job-card vacancy-card" data-opening-id="${esc(o.id)}"><span class="job-icon" style="--job-color:#b7791f">${icon('work')}</span><div><strong>${esc(o.title)}</strong><small>${esc(TOWN.buildings.find(b => b.id === o.workplaceId)?.name || o.workplaceId)} · ${money(salary)}/day${o.rank ? ` · Rank ${o.rank}` : ''}${o.degreeRequired ? ' · 🎓 Degree required' : ''}</small><small class="job-meta"><b>${o.applicants.length} log applied</b>${preview ? ` — ${esc(preview)}${o.applicants.length > 5 ? ` +${o.applicants.length - 5} aur` : ''}` : ''} · Hiring Day ${Math.floor(o.closesAt / 1440) + 1}</small></div>${applied ? '<span class="selected-job">Applied ✓</span>' : button('Apply', 'apply-opening', 'btn', `data-id="${esc(o.id)}" aria-label="Apply for ${esc(o.title)}" ${eligible && !p.gangCareer ? '' : 'disabled'} title="${eligible ? '' : 'Is post ke liye degree chahiye'}"`)}</article>`;
-    }).join('');
-    return `<div class="section-heading"><h3>Open Vacancies / Hiring</h3><span>${openings.length} open</span></div><div class="job-list vacancy-list">${rows}</div>`;
+    const emails = (this.state!.workEmails || []).map((email, index) => ({ email, index })).filter(({ email }) => email.playerId === this.playerId)
+      .sort((a, b) => b.email.at - a.email.at || a.index - b.index).map(({ email }) => email);
+    if (this.readEmailPlayerId !== this.playerId) this.updateUnreadEmails();
+    return gmailHtml(emails, {
+      playerName: this.player?.name || 'Resident',
+      connected: this.api.getConnection() === 'connected',
+      readIds: this.readEmailIds, drafts: this.drafts, pending: this.pendingEmails,
+    });
   }
 
   private renderWork(): string {
     const p = this.player!, s = this.state!, current = careers.find(c => c.id === p.role), job = p.role ? CAREERS[p.role] : undefined;
-    const workplace = job && TOWN.buildings.find(b => b.id === job.buildingId);
-    const contract = p.salary ?? (p.role ? employmentDailyPay(p.role) : 0);
+    const contract = p.role ? employmentDailyPay(p.role, p.employment?.rewards?.level) : 0;
     const status = workplaceStatus(p, s), count = p.workDay === Math.floor(s.minutes / 1440) ? p.workCount || 0 : 0;
     const destination = status.destination || p.delivery || job?.buildingId;
     const destinationBuilding = TOWN.buildings.find(b => b.id === destination);
@@ -1136,20 +1249,19 @@ export class GameUI {
       : p.role === 'coder' && destination === p.home ? 'Resolve development tickets at your home laptop. Your manager verifies completed home work by email.' : current?.task;
     const stationGuide = stationNames.length ? `Work stations: ${stationNames.join(' · ')}.` : '';
     const taskPay = count >= 6 ? 0 : Math.floor((count + 1) * contract / 6) - Math.floor(count * contract / 6);
-    const pfCard = `<section class="pf-card" data-pf-card><div class="section-heading"><h3>EPF / Pension Fund</h3><span>2% of salary</span></div><div class="bank-summary"><span>Your PF balance<strong>${money(p.pfBalance || 0)}</strong></span><span>Contribution<strong>2% of salary</strong></span><span>City Pension Fund Treasury<strong>${money(s.pensionFund || 0)}</strong></span><span>Elder pension<strong>${money(500)}/day at 60+</strong></span></div><p class="muted small-text">Har salary se 2% PF kat kar tumhare PF balance aur sheher ke Pension Fund me jama hota hai. 60 saal ke baad roz ₹500 pension milegi — fund kam pade to Community Aid bharpai karega.</p></section>`;
-    return `<div class="app-hero work-hero"><span class="eyebrow">WORKPLACE</span><h2>Earn your living.</h2><p>Choose a job, report for your shift and complete paid tasks.</p>${p.hasDegree?'<p class="degree-badge">🎓 Degree Promotion Unlocked — har job me entry post skip, seedha promoted post.</p>':p.collegeEnrolled?`<p class="degree-badge">🎓 College progress ${Math.floor(p.degreeProgress||0)}% — 100% par exam, phir har job me promoted post.</p>`:''}</div>${pfCard}${p.gangCareer?renderGangCareer(s,p,this.api.getConnection()==='connected',true):current && job ? `<section class="current-job"><div>${icon(current.icon)}<span><small>YOUR CURRENT ROLE</small><strong>${esc(workPromotionTitle(p))}</strong></span></div>
-      <p>${esc(workplace?.name)} · ${time(p.shift?.[0] ?? job.shift[0])}–${p.shift?.[1] === 1440 ? '24:00' : time(p.shift?.[1] ?? job.shift[1])} · ${p.workdays || 6} days/week</p>
+    const header = workplaceStatusHtml(p, s, careers.length) + epfoHtml(p, s);
+    return `${header}${p.gangCareer?renderGangCareer(s,p,this.api.getConnection()==='connected',true):current && job ? `<section class="current-job">
       <p>${esc(guidance)}</p>${stationGuide ? `<p class="muted" data-work-stations>${esc(stationGuide)}</p>` : ''}
       ${renderWorkClothingStatus(p)}
       ${renderRemoteWork(p, s.minutes)}
-      <div class="leave-card"><strong>Leave & breaks</strong><p class="muted">${p.workLeave&&p.workLeave.day===Math.floor(s.minutes/1440)?`Today: ${esc(p.workLeave.kind)} leave (${p.workLeave.paid?'paid':'unpaid, excused'})`:'Call in sick, take a paid holiday, or a two-hour break. Approved leave has no absence fine.'} Sick balance ${p.leaveBalance?.sick??5} · Holiday balance ${p.leaveBalance?.holiday??10}</p><div class="button-pair">${button('Call in sick','work-leave','btn','data-kind="sick"')}${button('Take holiday','work-leave','btn','data-kind="holiday"')}${button('Holiday tomorrow','work-leave','btn','data-kind="holiday" data-days="1"')}${button('Take a break','work-leave','btn','data-kind="break"')}</div></div>
+      ${leaveCardHtml(p, s)}
       <div class="progress-track"><i style="width:${Math.min(100, p.taskProgress || 0)}%"></i></div>
       <p role="status" id="work-status" data-work-status>${esc(status.reason)}</p>
       <p class="muted">${count}/6 paid tasks · ${money(taskPay)}/task · ${money(contract)} daily rate</p>
       ${button(status.label || 'Do work task', 'work', 'btn btn-primary btn-full', `aria-describedby="work-status work-requirements" ${status.ready ? '' : 'disabled'}`)}
       <p class="muted" id="work-requirements">${status.ready ? 'Press E beside the station, Space, or the task button. Stay nearby until the task finishes.' : 'The task button becomes available when the requirement above is met.'}</p>
       ${destination ? button(icon('pin') + ' Find ' + (p.delivery ? 'delivery counter' : 'workstation'), 'waypoint', 'btn btn-quiet btn-full', 'data-id="' + esc(destination) + '" data-follow-job="true"') : ''}</section>${renderWorkRewards(p,s.minutes)}` : `<div class="tip-card">${icon('bolt')}<p>Apply below, find the marked workplace and use its workstation during your shift.</p></div>`}
-      ${this.renderJobVacancies()}<div class="section-heading"><h3>All careers</h3><span>${careers.length} roles</span></div><div class="job-list">${careers.map(c => `<article class="job-card"><span class="job-icon" style="--job-color:${c.color}">${icon(c.icon)}</span><div><strong>${c.name}</strong><small>${esc(TOWN.buildings.find(b => b.id === CAREERS[c.id].buildingId)?.name)}</small><small class="job-meta">${money(employmentDailyPay(c.id,p.hasDegree?1:0))}/day${p.hasDegree?' 🎓 promoted post':''} · ${time(CAREERS[c.id].shift[0])}–${CAREERS[c.id].shift[1] >= 1440 ? '24:00' : time(CAREERS[c.id].shift[1])} · ${CAREERS[c.id].workdays} days/week</small></div>${button(current?.id === c.id ? icon('check') : icon('plus'), 'job', 'icon-button', 'data-role="' + c.id + '" aria-label="Apply as ' + c.name + '" ' + (p.gangCareer || current?.id === c.id ? 'disabled' : ''))}</article>`).join('')}</div>`;
+      ${vacanciesHtml(s, p)}${techOfficesHtml(s, p)}${careersHtml(p, buildCareerViews(careers, !!p.hasDegree))}`;
   }
 
   private contactLabel(a: Actor): string {
@@ -1167,10 +1279,14 @@ export class GameUI {
     const latest = preview ? this.latestMessage(a.id) : undefined;
     return `<button type="button" class="contact-row" data-action="${known ? 'open-chat' : 'select-person'}" data-id="${esc(a.id)}">${avatar(a)}<span><strong>${esc(a.name)}${a.online ? '<i class="person-online"></i>' : ''}</strong><small>${esc(known ? this.contactLabel(a) : a.job || 'Neighbour')}</small><small>${latest ? esc((latest.from === this.playerId ? 'You: ' : '') + latest.text) : esc(building(a.zone)?.name || 'Town streets') + ' · ' + esc(a.activity)}</small>${a.online===undefined ? `<small class="contact-routine">${esc(residentScheduleSummary(a,this.state!.minutes))}</small>` : ''}</span>${icon(known ? 'chat' : 'arrow')}</button>`;
   }
-  private emergencyTarget(): Actor | undefined {
+  private emergencyTarget(service?: string): Actor | undefined {
     const p=this.player, target=this.actor(this.selectedNpc);
-    return p && target && p.zone===target.zone && Math.hypot(p.x-target.x,p.y-target.y)<=12
-      && lineOfSight(p.zone,p,target,this.state?.furniture[p.zone]) ? target : undefined;
+    if(!p || !target || p.zone!==target.zone || Math.hypot(p.x-target.x,p.y-target.y)>12
+      || !lineOfSight(p.zone,p,target,this.state?.furniture[p.zone])) return undefined;
+    // 108 for a healthy selected neighbour blocked the injured player from
+    // booking for themselves; ambulance targets must actually need care.
+    if(service==='ambulance' && target.needs.health>=80) return undefined;
+    return target;
   }
   private renderContacts(): string {
     return dialerHtml(this.state!, this.player!, this.actors, {
@@ -1180,12 +1296,15 @@ export class GameUI {
   }
   private renderChats(): string {
     if (!this.chatId || !this.actor(this.chatId)) {
-      const p = this.player!, contacts = this.actors.filter(a => p.contacts.includes(a.id)).sort((a, b) => (this.latestMessage(b.id)?.at ?? -1) - (this.latestMessage(a.id)?.at ?? -1));
-      return `<div class="app-intro"><span class="eyebrow">MESSAGES</span><h2>Chats</h2><p>Friends, rent reminders and conversations with your workmates.</p></div>${contacts.length ? contacts.map(a => this.contactRow(a, true, true)).join('') : empty('chat', 'Your next conversation is out there.', 'Exchange numbers with people you meet to message them here.')}`;
+      const p = this.player!, all = this.actors.filter(a => p.contacts.includes(a.id)).sort((a, b) => (this.latestMessage(b.id)?.at ?? -1) - (this.latestMessage(a.id)?.at ?? -1));
+      const entries = all.map(a=>{const latest=this.latestMessage(a.id);const rel=a.relationships[this.playerId]||p.relationships[a.id];return {a,id:a.id,name:a.name,preview:latest?.text||'',unread:!!latest&&latest.from===a.id&&latest.at>(this.readChats.get(a.id)??-1),friend:!!rel&&(rel.trust>=50||['Friend','Partner','Spouse','Best Friend'].includes(rel.status))};});
+      const shown = filterInbox(entries, messagesUiState.query, messagesUiState.filter);
+      const chip=(id:MessageFilter,label:string)=>button(label,'messages-filter',`rcs-chip${messagesUiState.filter===id?' active':''}`,`data-filter="${id}" aria-pressed="${messagesUiState.filter===id}"`);
+      return `<div class="rcs-inbox-head"><h2 class="rcs-title">Messages</h2><label class="rcs-search">🔍<input type="search" data-input="messages-search" value="${esc(messagesUiState.query)}" placeholder="Search conversations" aria-label="Search conversations">${messagesUiState.query?button('✕','messages-filter','rcs-clear','data-filter="all" aria-label="Clear search"'):''}</label><div class="rcs-filters" role="group" aria-label="Filter conversations">${chip('all','All')}${chip('unread','Unread')}${chip('friends','Friends')}</div></div>${shown.length ? shown.map(e=>`<div class="rcs-row${e.unread?' unread':''}">${this.contactRow(e.a, true, true)}${e.unread?'<i class="rcs-unread-dot" aria-label="Unread"></i>':''}</div>`).join('') : empty('chat', all.length?'No conversations match.':'Your next conversation is out there.', all.length?'Try another search or filter.':'Exchange numbers with people you meet to message them here.')}`;
     }
     const a = this.actor(this.chatId)!, playerContact = a.id in this.state!.players;
     const rel = a.relationships[this.playerId] || this.player!.relationships[a.id];
-    return `<div class="conversation"><header class="conversation-head">${button(icon('back'), 'chat-list', 'icon-button', 'aria-label="Back to conversations"')}${avatar(a)}<div><strong>${esc(a.name)}</strong><small>${playerContact ? a.online ? 'Online in your town' : 'Away' : esc(a.activity)}</small></div>${!playerContact ? button(icon('clock'), 'meeting-form', 'icon-button', 'aria-label="Arrange a meeting"') : ''}</header>${renderResidentRoster(a,this.state!.minutes)}${rel ? `<div class="relationship-strip"><span>${icon('shield')} Trust ${Math.round(rel.trust)}</span><span>${icon('heart')} ${Math.round(rel.affection)}</span><b>${esc(rel.status)}</b></div>` : ''}<div class="message-list" id="message-list" role="log" aria-label="Conversation with ${esc(a.name)}" aria-live="polite"></div><div class="meeting-form" id="meeting-form" hidden><h4>Make an actual plan</h4><form data-form="meeting"><label>Meet at<select name="buildingId">${TOWN.buildings.filter(b => !['home', 'residential'].includes(b.kind)).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label><label>Time<input type="time" name="time" value="21:00" required></label><button type="submit" class="btn btn-primary btn-full">Ask to meet ${icon('arrow')}</button></form></div><form class="compose" data-form="chat" data-recipient="${esc(a.id)}"><input type="text" name="text" maxlength="700" autocomplete="off" placeholder="${this.pendingChat.has(a.id) ? 'Waiting for a reply…' : 'Message…'}" aria-label="Message to ${esc(a.name)}" required><button type="submit" aria-label="Send message" ${this.pendingChat.has(a.id) ? 'disabled' : ''}>${this.pendingChat.has(a.id) ? '<span class="spinner"></span>' : icon('send')}</button></form>${!playerContact?this.giftPicker(a.id,'phone'):''}${this.chatErrors.has(a.id) ? `<p class="chat-error" role="alert">${esc(this.chatErrors.get(a.id))}</p>` : ''}${!playerContact ? `<p class="offline-chat-note">${esc(this.conversationMode())}</p>` : ''}</div>`;
+    return `<div class="conversation"><header class="conversation-head">${button(icon('back'), 'chat-list', 'icon-button', 'aria-label="Back to conversations"')}${avatar(a)}<div><strong>${esc(a.name)}</strong><small>${playerContact ? a.online ? 'Online in your town' : 'Away' : esc(a.activity)}</small></div>${!playerContact ? button(icon('clock'), 'meeting-form', 'icon-button', 'aria-label="Arrange a meeting"') : ''}</header>${renderResidentRoster(a,this.state!.minutes)}${rel ? `<div class="relationship-strip"><span>${icon('shield')} Trust ${Math.round(rel.trust)}</span><span>${icon('heart')} ${Math.round(rel.affection)}</span><b>${esc(rel.status)}</b></div>` : ''}<div class="message-list" id="message-list" role="log" aria-label="Conversation with ${esc(a.name)}" aria-live="polite"></div><div class="meeting-form" id="meeting-form" hidden><h4>Make an actual plan</h4><form data-form="meeting"><label>Meet at<select name="buildingId">${TOWN.buildings.filter(b => !['home', 'residential'].includes(b.kind)).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label><label>Time<input type="time" name="time" value="21:00" required></label><button type="submit" class="btn btn-primary btn-full">Ask to meet ${icon('arrow')}</button></form></div>${(()=>{const latest=this.latestMessage(a.id);const chips=smartReplies(latest?.text, latest?.from===this.playerId);return chips.length&&!this.pendingChat.has(a.id)?`<div class="rcs-smart-replies" aria-label="Smart replies">${chips.map(c=>button(esc(c),'smart-reply','rcs-smart-chip',`data-text="${esc(c)}"`)).join('')}</div>`:'';})()}<form class="compose" data-form="chat" data-recipient="${esc(a.id)}"><input type="text" name="text" maxlength="700" autocomplete="off" value="${esc(this.drafts.get('chat:'+a.id)||'')}" placeholder="${this.pendingChat.has(a.id) ? 'Waiting for a reply…' : 'RCS messaging'}" aria-label="Message to ${esc(a.name)}" required><button type="submit" aria-label="Send message" ${this.pendingChat.has(a.id) ? 'disabled' : ''}>${this.pendingChat.has(a.id) ? '<span class="spinner"></span>' : icon('send')}</button></form>${!playerContact?this.giftPicker(a.id,'phone'):''}${this.chatErrors.has(a.id) ? `<p class="chat-error" role="alert">${esc(this.chatErrors.get(a.id))}</p>` : ''}${!playerContact ? `<p class="offline-chat-note">${esc(this.conversationMode())}</p>` : ''}</div>`;
   }
   private renderMessages(id = this.chatId, selector = '#message-list') {
     const node = $(selector); if (!node || !this.state) return;
@@ -1199,15 +1318,12 @@ export class GameUI {
     if (node.dataset.scrollTop) { node.scrollTop = Number(node.dataset.scrollTop); delete node.dataset.scrollTop; }
     else if (wasAtBottom || !node.scrollTop) node.scrollTop = node.scrollHeight;
   }
-  private renderNews(): string {
-    const news = [...this.state!.news].sort((a, b) => b.at - a.at);
-    return `<div class="newspaper-head"><span>EST. IN YOUR MOHALLA</span><h2>THE INDORE POST</h2><p>${esc(day(this.state!.minutes))} · Day ${Math.floor(this.state!.minutes / 1440) + 1}<i>LOCAL LIVES. REAL STORIES.</i></p></div>${news.length ? news.map((n, i) => `<article class="news-story ${i === 0 ? 'news-lead' : ''}"><span class="news-category">${n.kind === 'afwah' ? 'AFWAH · UNCONFIRMED' : n.kind === 'khabar' ? 'KHABAR' : n.suspect ? 'POLICE REPORT' : 'AROUND TOWN'} · ${time(n.at)}</span><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p><small>Day ${Math.floor(n.at / 1440) + 1} · ${n.aiGenerated ? 'Kilo Auto desk' : 'Mohalla desk'}</small></article>`).join('') : empty('news', 'A quiet day in the neighbourhood.', 'Town events, emergency responses and witnessed crimes will make the local headlines.')}`;
-  }
+  private renderNews(): string { return newsAppHtml(this.state!); }
   private renderShops(foodOnly = false, inPerson = false): string {
     const p = this.player!, s = this.state!;
     const places = SHOP_LOCATIONS;
     const shop = building(p.zone);
-    const catalogue = Object.keys(SHOP_ITEMS).filter(item => !foodOnly || FOOD_MENU.some(menuItem => menuItem.id === item));
+    const catalogue = Object.keys(SHOP_ITEMS).filter(item => !foodOnly || ALL_FOOD_MENU.some(menuItem => menuItem.id === item));
     const here = catalogue.filter(item => places[item]?.includes(p.zone));
     const staff = Object.values(s.npcs).find(n => n.zone === p.zone && n.workplace === p.zone);
     const product = (item: string, local: boolean) => {
@@ -1219,7 +1335,7 @@ export class GameUI {
   }
   private renderFood(): string {
     const p = this.player!, s = this.state!, orders = (s.foodOrders || []).filter(order => order.customerId === p.id);
-    const quote = foodDeliveryQuote(p), reachable = Number.isFinite(quote.distance) && Number.isFinite(quote.fee);
+    const quote = foodDeliveryQuote(p, foodUiState.kitchenId), reachable = Number.isFinite(quote.distance) && Number.isFinite(quote.fee);
     const pending = orders.some(order => !['delivered','cancelled'].includes(order.status));
     const minute=((s.minutes%1440)+1440)%1440;
     const problem=this.api.getConnection()!=='connected'?'Reconnect to order food.':this.foodSubmitting?'Waiting for order confirmation…':s.speed<=0?'Resume the town to order food.':minute<360?'The restaurant is closed. Order between 06:00 and midnight.':p.jailUntil>s.minutes||p.hospitalUntil>s.minutes||p.needs.health<6||(p.intoxication?.blackoutUntil||0)>s.minutes?'Recover before ordering food.':p.ridingVehicleId?'Leave the taxi before ordering food.':pending?'Finish your current delivery before placing another order.':!reachable?'Move to a reachable delivery location.':'';
@@ -1241,160 +1357,156 @@ export class GameUI {
       const energy = key === 'coffee' || key === 'chai' ? 10 : 3;
       const art = tool?.emoji || loot?.emoji || (key === 'petfood' ? '🐾' : icon(isDrink ? 'drop' : key === 'medicine' ? 'medical' : key === 'pistol' || key === 'ammo' ? 'shield' : key === 'coffee' || key === 'chai' ? 'coffee' : isFood ? 'food' : 'shop'));
       const description = isFood ? [hunger > 0 ? `Hunger +${hunger}` : '',water > 0 ? `Water +${water}` : '',`Energy +${energy}`].filter(Boolean).join(' · ') : tool ? door ? `Ready at ${door.name} · stay by the door` : 'Use beside a locked door · 22:00–06:00' : loot ? `Stolen goods · fence pays ${money(loot.sellPrice)} each` : key === 'petfood' ? pets.length ? 'Feed a nearby companion below' : 'Bring your companion close · Use Pets to feed or locate' : key === 'medicine' ? 'Not edible · Use to restore health' : 'Not edible';
-      let actions = isFood ? button(consume, 'eat', 'btn buy-button', `data-item="${esc(key)}" aria-label="${consume} ${esc(name)}" ${unavailable ? 'disabled' : ''}`) : '';
-      if(key==='gang_drugs'||key==='gang_intro')actions=button('Open assignment','app','btn buy-button','data-app="underworld"');
-      if (key === 'medicine') actions = button('Use', 'use-item', 'btn buy-button', `data-item="medicine" aria-label="Use Medicine" ${unavailable || p.needs.health >= 100 ? 'disabled' : ''}`);
+      let actions = isFood ? button(consume, 'eat', 'btn buy-button bag-action-btn', `data-item="${esc(key)}" aria-label="${consume} ${esc(name)}" ${unavailable ? 'disabled' : ''}`) : '';
+      if(key==='gang_drugs'||key==='gang_intro')actions=button('Open assignment','app','btn buy-button bag-action-btn','data-app="underworld"');
+      if (key === 'medicine') actions = button('Use', 'use-item', 'btn buy-button bag-action-btn', `data-item="medicine" aria-label="Use Medicine" ${unavailable || p.needs.health >= 100 ? 'disabled' : ''}`);
       if (key === 'petfood') actions = pets.length ? pets.map(pet => {
         const problem=petInteractionProblem(s,p,pet,this.api.getConnection()==='connected');
-        return button(`Feed ${esc(pet.name)}`, 'pet', 'btn buy-button', `data-id="${esc(pet.id)}" aria-label="Feed ${esc(pet.name)} from inventory" ${problem ? `disabled title="${esc(problem)}"` : ''}`);
-      }).join('') : button('Find companion', 'app', 'btn buy-button', 'data-app="pets"');
-      if (tool) actions = button('Use', 'break-in', 'btn buy-button', `data-tool="${esc(key)}" data-building-id="${esc(door?.id || '')}" aria-label="Use ${esc(name)}" ${unavailable || !door || attempt || p.vehicle || p.taskUntil ? 'disabled' : ''}`);
-      if (loot) actions = button('Sell 1', 'underworld-sell', 'btn buy-button', `data-item="${esc(key)}" aria-label="Sell ${esc(name)}" ${unavailable || !canSellLoot(s,p) ? 'disabled' : ''}`);
-      return `<article class="product-card inventory-item" data-inventory-item="${esc(key)}"><span class="product-icon">${productArt(key, art)}</span><div><strong>${esc(name)}</strong><small class="inventory-quantity">${quantity} ${key === 'groceries' ? quantity === 1 ? 'meal' : 'meals' : 'carried'}</small><small>${esc(description)}</small></div>${actions ? `<div class="inventory-actions">${actions}</div>` : ''}</article>`;
+        return button(`Feed ${esc(pet.name)}`, 'pet', 'btn buy-button bag-action-btn', `data-id="${esc(pet.id)}" aria-label="Feed ${esc(pet.name)} from inventory" ${problem ? `disabled title="${esc(problem)}"` : ''}`);
+      }).join('') : button('Find companion', 'app', 'btn buy-button bag-action-btn', 'data-app="pets"');
+      if (tool) actions = button('Use', 'break-in', 'btn buy-button bag-action-btn', `data-tool="${esc(key)}" data-building-id="${esc(door?.id || '')}" aria-label="Use ${esc(name)}" ${unavailable || !door || attempt || p.vehicle || p.taskUntil ? 'disabled' : ''}`);
+      if (loot) actions = button('Sell 1', 'underworld-sell', 'btn buy-button bag-action-btn', `data-item="${esc(key)}" aria-label="Sell ${esc(name)}" ${unavailable || !canSellLoot(s,p) ? 'disabled' : ''}`);
+      const tags = isFood ? [hunger>0?`+${hunger} Hunger`:'',water>0?`+${water} Water`:'',`+${energy} Energy`].filter(Boolean) : [];
+      const nearbyNpc = this.actors.find(a=>a.id!==p.id && !(a.id in s.players) && a.zone===p.zone && Math.hypot(a.x-p.x,a.y-p.y)<=3);
+      const gift = nearbyNpc && !loot ? button('🎁 Gift','give-gift','btn bag-gift-btn',`data-id="${esc(nearbyNpc.id)}" data-item="${esc(key)}" data-via="person" aria-label="Gift ${esc(name)} to ${esc(nearbyNpc.name)}"`) : '';
+      return `<article class="product-card inventory-item bag-item-card" data-inventory-item="${esc(key)}"><span class="product-icon bag-item-icon">${productArt(key, art)}</span><div class="bag-item-copy"><strong>${esc(name)} <span class="bag-qty-pill">×${quantity}</span></strong>${tags.length?`<span class="bag-stat-tags">${tags.map(t=>`<i>${esc(t)}</i>`).join('')}</span>`:`<small>${esc(description)}</small>`}</div>${actions||gift ? `<div class="inventory-actions">${actions}${gift}</div>` : ''}</article>`;
     };
-    return `<div class="app-hero shop-hero"><span class="eyebrow">YOUR INVENTORY · I</span><h2>In your bag.</h2><p>Eat a meal, drink to restore water, use supplies or feed a companion. Carried items stay with you.</p></div><div class="inventory-summary"><span>Hunger <strong>${Math.round(p.needs.hunger)}/100</strong></span><span>Water <strong>${Math.round(p.needs.water ?? 85)}/100</strong></span><span>Food &amp; drinks <strong>${food.reduce((total, [, quantity]) => total + quantity, 0)}</strong></span></div>${unavailable ? `<div class="tip-card" role="status"><p>${esc(unavailable)}</p></div>` : ''}<div class="section-heading"><h3>Food &amp; drinks</h3><span>Eat or drink</span></div>${food.map(row).join('') || empty('food', 'No carried food.', 'Buy a meal at the restaurant, order delivery or visit the grocery shop.')}<div class="section-heading"><h3>Other items</h3><span>${supplies.reduce((total, [, quantity]) => total + quantity, 0)} carried</span></div>${supplies.map(row).join('') || '<p class="muted">No other items in your inventory.</p>'}${renderAlcoholStatus(p,s.minutes)}${renderDrinkInventory(s,p,this.api.getConnection()==='connected')}${renderInventoryClothing(p)}${button(`${icon('food')} Order food`, 'app', 'btn btn-full', 'data-app="food"')}${button(`${icon('shop')} Find food & supplies`, 'app', 'btn btn-quiet btn-full', 'data-app="shops"')}${supplies.some(([key]) => !!LOOT_ITEMS[key as keyof typeof LOOT_ITEMS]) ? button('💀 Find the secret buyer', 'underworld-waypoint', 'btn btn-quiet btn-full') : ''}`;
+    const filter=this.bagFilter, showFood=filter==='all'||filter==='food', showGear=filter==='all'||filter==='gear', showClothing=filter==='all'||filter==='clothing';
+    const totalItems=items.reduce((t,[,q])=>t+q,0);
+    const need=(label:string,value:number,color:string)=>`<span class="bag-need"><small>${label} <strong>${Math.round(value)}/100</strong></small><i class="bag-need-track"><b style="width:${Math.max(0,Math.min(100,value))}%;background:${color}"></b></i></span>`;
+    const chip=(id:string,label:string)=>button(label,'bag-filter',`bag-filter-chip${filter===id?' active':''}`,`data-filter="${id}" aria-pressed="${filter===id}"`);
+    const clothingHtml=renderInventoryClothing(p), clothingEmpty=clothingHtml.includes('No purchased clothing');
+    return `<div class="bag-needs-strip" aria-label="Needs and bag capacity">${need('Hunger',p.needs.hunger,'#f59e0b')}${need('Water',p.needs.water ?? 85,'#38bdf8')}${need('Energy',p.needs.energy,'#a3e635')}<span class="bag-need bag-slots"><small>Bag <strong>${totalItems} items</strong></small><i class="bag-need-track"><b style="width:${Math.min(100,totalItems*5)}%;background:#c084fc"></b></i></span></div><div class="bag-filter-row" role="group" aria-label="Filter bag items">${chip('all','All')}${chip('food','Food & Drinks')}${chip('gear','Supplies & Gear')}${chip('clothing','Clothing')}</div>${unavailable ? `<div class="tip-card bag-tip" role="status"><p>${esc(unavailable)}</p></div>` : ''}${showFood?`<div class="section-heading"><h3>Food &amp; drinks</h3><span>Eat or drink</span></div>${food.map(row).join('') || '<p class="bag-empty-pill">🍽️ No carried food · Order below or visit Aangan</p>'}`:''}${showGear?`<div class="section-heading"><h3>Other items</h3><span>${supplies.reduce((total, [, quantity]) => total + quantity, 0)} carried</span></div>${supplies.map(row).join('') || '<p class="bag-empty-pill">🎒 No supplies yet · Visit Gupta Kirana</p>'}${renderAlcoholStatus(p,s.minutes)}${renderDrinkInventory(s,p,this.api.getConnection()==='connected')}`:''}${showClothing?(clothingEmpty?'<p class="bag-empty-pill">👕 No outfits yet · Visit Rang Tailors</p>':clothingHtml):''}<div class="bag-cta-bar">${button(`${icon('food')} Order food`, 'app', 'btn btn-full bag-order-btn', 'data-app="food"')}${button(`${icon('shop')} Find supplies in person`, 'waypoint', 'btn btn-quiet btn-full bag-find-btn', 'data-id="grocer"')}${supplies.some(([key]) => !!LOOT_ITEMS[key as keyof typeof LOOT_ITEMS]) ? button('💀 Find the secret buyer', 'underworld-waypoint', 'btn btn-quiet btn-full bag-find-btn') : ''}</div>`;
   }
   private renderTravel(): string {
     const p = this.player!;
-    return `<div class="app-intro"><span class="eyebrow">INDORE TAXI</span><h2>Taxi</h2><p>Book a taxi, fare aur driver ETA dekho, aur aaj ki rides ka hisaab bhi.</p></div>${renderTaxi(this.state!,p,this.api.getConnection()==='connected')}`;
+    return renderTaxi(this.state!,p,this.api.getConnection()==='connected');
   }
-  private renderPolice(): string {
-    const p = this.player!, s = this.state!, jailed = p.jailUntil > s.minutes,wanted=wantedLevel(p.wanted);
-    const records=[...(p.crimeMemory||[])].sort((a,b)=>b.at-a.at),record=records.slice(0,12);
-    const active=records.filter(entry=>entry.identified&&!Number.isFinite(entry.resolvedAt)&&entry.wantedPoints!==0);
-    const caseTime=(at:number)=>`Day ${Math.floor(at/1440)+1} · ${time(at)}`;
-    const history=record.map(entry=>{
-      const settled=Number.isFinite(entry.resolvedAt),pending=entry.identified&&!settled&&entry.wantedPoints!==0;
-      const status=settled?'SETTLED':pending?'ACTIVE WARRANT':entry.identified?'IDENTIFIED RECORD':'UNIDENTIFIED REPORT';
-      const witnessIds=entry.witnessIds||[];
-      return `<article class="news-story police-case" data-police-case="${esc(entry.id)}" data-case-status="${settled?'settled':pending?'active':'record'}"><span class="news-category">${caseTime(entry.at)} · ${status}</span><h3>${esc(entry.kind.replaceAll('_', ' '))}</h3><p>${witnessIds.length?`Witnessed by ${witnessIds.map(id=>esc(s.npcs[id]?.name||'a town resident')).join(', ')}.`:'No resident officer identified you at the scene.'}</p>${settled?`<small>Settled ${caseTime(entry.resolvedAt!)}. History remains on file.</small>`:pending?'<small>Still outstanding. Surrender or an arrest settles the warrant.</small>':'<small>Saved history alone does not create wanted stars.</small>'}</article>`;
-    }).join('');
-    const reports=s.news.filter(report=>report.suspect===p.id).sort((a,b)=>b.at-a.at).slice(0,5);
-    return `<div class="police-status"><span class="police-mark">${icon('shield')}</span><small>RAJWADA POLICE</small><h2>${jailed?'In custody':wanted?'Wanted':records.length?'Record on file':'Record clear'}</h2><div class="police-stars" aria-label="Wanted level ${wanted} of 5">${'★'.repeat(wanted)}${'☆'.repeat(5-wanted)}</div><p>${jailed?`Release at ${time(p.jailUntil)} · Day ${Math.floor(p.jailUntil/1440)+1}`:wanted?`Officers are actively chasing you (${s.policeTeams?.find(t=>t.suspectId===p.id)?.officerIds.length||0} dispatched${wanted>=3?', roadblocks ahead':''}). Stop and surrender for a reduced fine, or break line of sight and hide indoors — stars fade when police lose you. Arrest fine about ₹${200+(wanted-1)*300}.`:records.length?'No active warrant. Your case history remains on file.':'No active warrant for your arrest.'}</p></div>${button(`${icon('pin')} Find police station`,'waypoint','btn btn-full','data-id="police"')}${wanted&&!jailed?button('Surrender (station or near an officer)','surrender','btn btn-primary btn-full'):''}<div class="section-heading"><h3>Case history</h3><span>${records.length} saved · ${active.length} outstanding</span></div>${history||'<p class="muted">No prior cases on file.</p>'}${records.length>12?'<p class="muted small-text">Showing your 12 most recent cases.</p>':''}<div class="section-heading"><h3>Public reports</h3></div>${reports.map(report=>`<article class="news-story"><span class="news-category">${caseTime(report.at)}</span><h3>${esc(report.title)}</h3><p>${esc(report.body)}</p></article>`).join('')||'<p class="muted">No reports naming you.</p>'}`;
-  }
-  private renderWardrobe(): string {
-    const p = this.player!, outfit = currentOutfit(p);
-    return `<div class="app-intro"><span class="eyebrow">YOUR WARDROBE</span><h2>Fresh fit.</h2><p>Clothes you choose. A collection you build.</p></div><div class="wardrobe-preview">${avatar(p, true)}<strong>${esc(p.name)}</strong><small>${esc(outfit?.name || 'Arrival outfit')}${p.autoWorkOutfit ? ' · on duty' : ''}</small></div>${renderWardrobeCollection(p)}`;
-  }
-  private renderPets(): string {
-    const p = this.player!,s=this.state!,connected=this.api.getConnection()==='connected';
-    const animals=[...s.animals].sort((a,b)=>Number(b.owner===p.id)-Number(a.owner===p.id));
-    return `<div class="app-intro"><span class="eyebrow">LITTLE COMPANIONS</span><h2>Who's a good friend?</h2><p>Walk beside a companion to adopt, feed or play. They follow you through doorways.</p></div><p class="muted small-text">Pet food in your bag: ${petFoodCount(p)}. Feeding uses one portion; playing needs no food.</p>${animals.map(pet=>{
-      const mine=pet.owner===p.id,action=petAction(p,pet),problem=petInteractionProblem(s,p,pet,connected),hunger=petHunger(pet);
-      const location=pet.zone==='town'?'Town streets':building(pet.zone)?.name||'Indoors';
-      return `<article class="animal-card" data-pet-id="${esc(pet.id)}"><span class="animal-portrait" aria-hidden="true">${pet.kind==='dog'?'🐕':'🐈'}</span><div><strong>${esc(pet.name)}</strong><small>${mine?'Your companion':pet.owner?'Has a home':'Looking for a home'} · ${esc(location)}</small><p>${esc(pet.activity)}</p><div class="pet-hunger" role="meter" aria-label="${esc(pet.name)} hunger" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${hunger}"><i style="width:${hunger}%"></i></div><small>Hunger ${hunger}/100</small>${(!pet.owner||mine)&&problem?`<small class="pet-interaction-status" role="status">${esc(problem)}</small>`:''}</div><div class="animal-actions">${button(icon('pin'),'locate-pet','icon-button',`data-id="${esc(pet.id)}" aria-label="Locate ${esc(pet.name)}"`)}${!pet.owner||mine?button(action,'pet','btn',`data-id="${esc(pet.id)}" ${problem?'disabled':''} aria-label="${action} ${esc(pet.name)}"`):''}</div></article>`;
-    }).join('')||'<p class="muted">No companions are currently in this town.</p>'}${button('Find pet food','waypoint','btn btn-full','data-id="grocer"')}`;
-  }
-  private renderCar(): string {
-    const p = this.player!, s = this.state!, current = s.vehicles.find(v => v.id === p.vehicle);
-    const vehicles = [...s.vehicles].sort((a,b) => Number(b.ownerId === p.id || b.assignedTo === p.id)-Number(a.ownerId === p.id || a.assignedTo === p.id));
-    return `${renderShowroomCatalogue(s,p)}${current ? button('Park and get out', 'vehicle', 'btn btn-primary btn-full') : ''}<div class="section-heading"><h3>Your vehicles &amp; town rides</h3><span>${vehicles.length}</span></div><p class="muted small-text">Walk beside a parked vehicle to get in. Workplace vehicles stay assigned to their employee.</p>${vehicles.map(v => {
-      const near = p.zone === v.zone && Math.hypot(v.x-p.x,v.y-p.y) <= 3;
-      const assigned = canDriveVehicle(s,p,v);
-      const ownership = v.ownerId === p.id ? 'Owned by you' : v.assignedTo === p.id ? 'Your assigned workplace vehicle' : v.companyId ? 'Workplace vehicle' : v.ownerId ? 'Privately owned' : 'Town vehicle';
-      return `<article class="vehicle-card" data-vehicle-id="${esc(v.id)}"><div class="vehicle-card-title">${showroomVehicleArt(v.kind,v.color)}<div><strong>${esc(v.name)}</strong><small>${esc(vehicleInfo(v.kind).label)} · ${v.driver ? v.driver === p.id ? 'You are driving' : 'Occupied' : 'Parked'}</small><span class="vehicle-ownership">${ownership}</span></div>${button(icon('pin'), 'locate-vehicle', 'icon-button', `data-id="${esc(v.id)}" aria-label="Locate ${esc(v.name)}"`)}</div><div class="vehicle-meters"><span>FUEL <b>${Math.round(v.fuel)}%</b></span><span>CONDITION <b>${Math.round(v.health)}%</b></span></div>${!p.vehicle && !v.driver ? button('Get in', 'enter-vehicle', 'btn btn-full', `data-id="${esc(v.id)}" ${near && assigned && this.api.getConnection()==='connected' && !p.ridingVehicleId ? '' : 'disabled'} title="${v.companyId==='taxi'?'Book a passenger ride in Taxi.':assigned?'Walk beside this vehicle to drive.':'This workplace vehicle is assigned to another employee.'}"`) : ''}</article>`;
-    }).join('')}${button('Find repair garage', 'waypoint', 'btn btn-full', 'data-id="garage"')}`;
-  }
+  private renderPolice(): string { return policePortalHtml(this.state!, this.player!, { shield: icon('shield'), pin: icon('pin') }); }
+  private renderWardrobe(): string { return wardrobeAppHtml(this.player!, avatar(this.player!, true)); }
+  private renderPets(): string { return petsAppHtml(this.state!, this.player!, this.api.getConnection() === 'connected'); }
+  private renderCar(): string { return carAppHtml(this.state!, this.player!, this.api.getConnection() === 'connected'); }
   private renderUnderworld(): string {
     const p = this.player!, s = this.state!, contacts = this.actors.filter(a => a.gang && p.contacts.includes(a.id));
-    const wanted=wantedLevel(p.wanted);
+    const wanted = wantedLevel(p.wanted);
     const networks = contacts.map(a => this.contactRow(a)).join('');
     const armedAction = this.selectedNpc && p.inventory.pistol > 0 ? button(`${icon('shield')} Fire at selected person`, 'crime', 'btn btn-dark', 'data-kind="shoot"') : '';
     const deliveries = (s.underworld?.deliveries || []).filter(order => order.playerId === p.id).slice(-4).reverse();
     const pending = deliveries.some(order => order.status === 'outbound');
-    const available = this.api.getConnection() === 'connected' && s.speed > 0 && p.jailUntil <= s.minutes && p.hospitalUntil <= s.minutes && p.needs.health >= 6 && !p.vehicle && !p.taskUntil;
-    const door = this.lockedDoor(), attempt = s.underworld?.attempts[p.id], selling = canSellLoot(s,p);
-    const nearGate = p.zone === 'town' && Math.hypot(p.x-SECRET_ENTRANCE.x,p.y-SECRET_ENTRANCE.y) <= 2;
+    const connected = this.api.getConnection() === 'connected';
+    const available = connected && s.speed > 0 && p.jailUntil <= s.minutes && p.hospitalUntil <= s.minutes && p.needs.health >= 6 && !p.vehicle && !p.taskUntil;
+    const door = this.lockedDoor(), attempt = s.underworld?.attempts[p.id], selling = canSellLoot(s, p);
+    const nearGate = p.zone === 'town' && Math.hypot(p.x - SECRET_ENTRANCE.x, p.y - SECRET_ENTRANCE.y) <= 2;
     const loot = Object.entries(LOOT_ITEMS).filter(([key]) => p.inventory[key] > 0);
-    const catalogue = Object.entries(UNDERWORLD_ITEMS).map(([key,item]) => `<article class="product-card underworld-product" data-underworld-item="${esc(key)}"><span class="product-icon" aria-hidden="true">${item.emoji}</span><div><strong>${esc(item.name)}</strong><small>${money(item.price)} · ${p.inventory[key] || 0} carried</small><p>${esc(item.description)}</p></div>${button('Order', 'underworld-order', 'btn buy-button', `data-item="${esc(key)}" aria-label="Order ${esc(item.name)}" ${!available || pending || p.cash < item.price ? 'disabled' : ''}`)}</article>`).join('');
-    const shipment = deliveries.map(order => `<article class="underworld-delivery" data-underworld-delivery="${esc(order.id)}"><strong>${esc(UNDERWORLD_ITEMS[order.item as keyof typeof UNDERWORLD_ITEMS]?.name || order.item)} × ${order.quantity}</strong><span>${esc(({outbound:'Courier on the way',leaving:'Delivered · courier leaving',delivered:'Delivered',cancelled:'Cancelled · refunded'} as Record<string,string>)[order.status] || order.status)} · ${money(order.total)}</span>${order.status === 'outbound' ? '<small>Meet outside your building. Your items enter the bag only at the physical handoff.</small>' : ''}</article>`).join('');
-    const lootRows = loot.map(([key,item]) => `<article class="product-card underworld-loot" data-fence-item="${esc(key)}"><span class="product-icon" aria-hidden="true">${item.emoji}</span><div><strong>${esc(item.name)}</strong><small>${p.inventory[key]} carried · ${money(item.sellPrice)} each</small></div>${button('Sell 1','underworld-sell','btn buy-button',`data-item="${esc(key)}" aria-label="Sell ${esc(item.name)} to fence" ${available && selling ? '' : 'disabled'}`)}</article>`).join('');
-    return `<div class="underworld-hero"><span class="eyebrow">PRIVATE MARKET · 💀</span><h2>Below the city.</h2><p>Night work. Rival crews.<br>Real money, real consequences.</p></div>'<div class="card"><h3>Plan Heist</h3><p>Weekly gang raid on Community Aid surplus. Join a gang, download its app from Play Store with active recharge, unlock with the Underworld code, then answer the heist invitation in the gang app.</p></div>'+${renderGangCareer(s,p,this.api.getConnection()==='connected')}${renderGangRecruitment(s,p,this.api.getConnection()==='connected',this.gangConsents)}<div class="underworld-rule"><strong>Night locks · 22:00–06:00</strong><p>Your home and authorised workplaces accept your key. Breaking another lock takes time and tools; police can investigate.</p></div><div class="section-heading"><h3>Discreet supplies</h3><span>Physical delivery</span></div>${catalogue}${pending ? '<p class="dark-note" role="status">One delivery at a time. Meet the courier outside; they leave town after the handoff.</p>' : ''}${shipment ? `<div class="section-heading"><h3>Your deliveries</h3></div>${shipment}` : ''}<div class="section-heading"><h3>At the door</h3><span>Use carried tools</span></div>${attempt ? `<div class="underworld-rule" role="status"><strong>Opening ${esc(TOWN.buildings.find(b=>b.id===attempt.buildingId)?.name || attempt.buildingId)}</strong><progress max="100" value="${Math.max(0,Math.min(100,(s.minutes-attempt.startedAt)/(attempt.completeAt-attempt.startedAt)*100))}" aria-label="Break-in progress"></progress><p>Stay beside the door for ${Math.max(0,Math.ceil(attempt.completeAt-s.minutes))} more game minutes. Moving away cancels the attempt.</p>${button('Cancel attempt','cancel-break-in','btn btn-dark btn-full')}</div>` : door ? `<p class="dark-note">${esc(door.name)} is locked. Choose a carried tool and stay by its door.</p><div class="crime-actions">${Object.entries(UNDERWORLD_ITEMS).map(([key,item]) => button(`Use ${esc(item.name)}`,'break-in','btn btn-dark',`data-tool="${esc(key)}" data-building-id="${esc(door.id)}" ${available && p.inventory[key]>0 && !p.vehicle && !p.taskUntil ? '' : 'disabled'}`)).join('')}</div>` : '<p class="dark-note">Stand beside a locked entrance at night to use a tool. Open Inventory with I to see what you carry.</p>'}${p.zone !== 'town' && nightLockState(s,p.zone,p).broken ? button('Search nearby valuables cache','search-loot','btn btn-dark btn-full') : ''}<div class="section-heading"><h3>💀 The quiet buyer</h3><span>Rang Tailors</span></div><div class="underworld-rule"><p>A normal clothing shop out front. Use the secret side-alley gate for the hidden counter, then sell stolen goods in person. Each place holds only a small amount of loot per night.</p>${button('Mark secret side gate','underworld-waypoint','btn btn-dark btn-full')}${p.underworldAccess && p.zone==='tailor' ? button('Leave through secret gate','underworld-gate','btn btn-dark btn-full','data-gate-action="leave"') : button('Enter secret gate','underworld-gate','btn btn-dark btn-full',`data-gate-action="enter" ${available && nearGate ? '' : 'disabled'}`)}<small>${selling ? 'At the hidden counter · buyer ready' : p.underworldAccess && p.zone==='tailor' ? 'Move beside the hidden counter.' : 'Selling is available only inside the secret room.'}</small></div>${lootRows || '<p class="dark-note">No stolen goods in your bag. Search nearby containers after a successful break-in.</p>'}<div class="section-heading"><h3>Street contacts</h3><span>${contacts.length}</span></div>${contacts.length ? networks : '<div class="dark-empty">Connections start face to face. Get to know the people behind the ordinary jobs.</div>'}<div class="section-heading"><h3>Your reputation</h3></div><div class="underworld-stats"><span>WANTED<strong>${wanted ? '★'.repeat(wanted) : 'Clear'}</strong></span><span>AFFILIATION<strong>${esc(p.gang || 'Independent')}</strong></span></div>${p.gang&&!p.gangCareer?'<p class="dark-note">Your existing affiliation is an association. Complete recruitment above to choose a full-time gang career.</p>':''}<div class="section-heading"><h3>Street actions</h3><span>At your location</span></div><div class="crime-actions">${button(`${icon('bank')} Rob nearby ATM`, 'crime', 'btn btn-dark', 'data-kind="atm"')}${button(`${icon('truck')} Steal vehicle`, 'crime', 'btn btn-dark', 'data-kind="vehicle"')}${this.selectedNpc ? button(`${icon('bolt')} Confront selected person`, 'crime', 'btn btn-dark', 'data-kind="assault"') : ''}${armedAction}</div>${wanted ? button(`${icon('shield')} Surrender at police station`, 'surrender', 'btn btn-dark btn-full') : ''}<p class="dark-note">Police sight, darkness and obstacles matter. Witnesses report crimes to police after a few minutes. Gang heat is separate from your personal wanted stars.</p>`;
+    const clock = `${String(Math.floor(s.minutes / 60) % 24).padStart(2, '0')}:${String(Math.floor(s.minutes % 60)).padStart(2, '0')}`;
+    const inviteCode = p.gangCareer ? ((p as any).gangApp?.codes?.[p.gangCareer.gang] ?? Object.values((p as any).gangApp?.codes ?? {})[0]) : undefined;
+    const catalogue = Object.entries(UNDERWORLD_ITEMS).map(([key, item]) => `<article class="product-card underworld-product uw-row" data-underworld-item="${esc(key)}"><span class="product-icon" aria-hidden="true">${item.emoji}</span><div><strong>${esc(item.name)}</strong><small>${money(item.price)} · ${p.inventory[key] || 0} carried</small><p>${esc(item.description)}</p></div>${button('Order', 'underworld-order', 'btn buy-button uw-btn', `data-item="${esc(key)}" aria-label="Order ${esc(item.name)}" ${!available || pending || p.cash < item.price ? 'disabled' : ''}`)}</article>`).join('');
+    const shipment = deliveries.map(order => `<article class="underworld-delivery uw-parcel" data-underworld-delivery="${esc(order.id)}"><strong>${esc(UNDERWORLD_ITEMS[order.item as keyof typeof UNDERWORLD_ITEMS]?.name || order.item)} × ${order.quantity}</strong><span>${esc(({ outbound: 'Courier on the way', leaving: 'Delivered · courier leaving', delivered: 'Delivered', cancelled: 'Cancelled · refunded' } as Record<string, string>)[order.status] || order.status)} · ${money(order.total)}</span>${order.status === 'outbound' ? '<small>Meet outside your building. Your items enter the bag only at the physical handoff.</small>' : ''}</article>`).join('');
+    const lootRows = loot.map(([key, item]) => `<article class="product-card underworld-loot uw-row" data-fence-item="${esc(key)}"><span class="product-icon" aria-hidden="true">${item.emoji}</span><div><strong>${esc(item.name)}</strong><small>${p.inventory[key]} carried · ${money(item.sellPrice)} each</small></div>${button('Sell 1', 'underworld-sell', 'btn buy-button uw-btn', `data-item="${esc(key)}" aria-label="Sell ${esc(item.name)} to fence" ${available && selling ? '' : 'disabled'}`)}</article>`).join('');
+    const radarBlips = deliveries.filter(order => order.status === 'outbound' || order.status === 'leaving')
+      .map((order, i) => `<circle class="uw-blip" cx="${62 + i * 18}" cy="${38 + i * 14}" r="4"><title>${esc(UNDERWORLD_ITEMS[order.item as keyof typeof UNDERWORLD_ITEMS]?.name || order.item)} courier</title></circle>`).join('');
+    const radar = `<section class="uw-card uw-radar-card" aria-label="Parcel radar"><div class="uw-card-head"><h3>Parcel radar</h3><span class="uw-chip ${pending ? 'is-live' : ''}">${pending ? 'COURIER LIVE' : 'SWEEPING'}</span></div><div class="uw-radar-wrap"><svg class="uw-radar" viewBox="0 0 120 120" role="img" aria-label="${pending ? 'Radar showing a courier parcel on the way' : 'Radar sweeping, no parcel on the way'}"><circle cx="60" cy="60" r="54"/><circle cx="60" cy="60" r="38"/><circle cx="60" cy="60" r="22"/><path d="M60 6v108M6 60h108"/><path class="uw-sweep" d="M60 60 L60 6 A54 54 0 0 1 98 22 Z"/><circle class="uw-you" cx="60" cy="60" r="4"/>${radarBlips}</svg><div class="uw-radar-side"><p>${pending ? 'A courier is carrying your parcel. Meet outside your building for the physical handoff — nothing enters your bag before that.' : 'No parcel on radar. Order discreet supplies below and the courier will appear here until the handoff.'}</p>${pending ? '<p class="dark-note" role="status">One delivery at a time. Meet the courier outside; they leave town after the handoff.</p>' : ''}</div></div>${shipment ? `<div class="section-heading"><h3>Your deliveries</h3><span>${deliveries.length}</span></div>${shipment}` : ''}</section>`;
+    const invite = `<section class="uw-card uw-invite" aria-label="Crew invite"><div class="uw-card-head"><h3>Crew invite</h3><span class="uw-chip">${p.gangCareer ? 'JOINED' : 'PARCEL FIRST'}</span></div>${p.gangCareer
+      ? `<p class="uw-code"><small>Gang app invitation code</small><strong>${esc(inviteCode ?? 'deliver a parcel first')}</strong></p><ol class="uw-steps"><li>Download the gang app from Play Store (active recharge needed).</li><li>Unlock it with this code.</li><li>Choose produce or sell, then answer the heist invitation there.</li></ol><div class="uw-actions">${button('Open Play Store', 'app', 'btn btn-dark uw-btn', 'data-app="playstore"')}${button('Open gang app', 'app', 'btn btn-dark uw-btn', 'data-app="gangapp"')}</div>`
+      : `<ol class="uw-steps"><li>Meet a recruiter after dark (20:00–06:00).</li><li>Deliver one introductory parcel.</li><li>Return for your invitation, join, then unlock the gang app with the code shown here.</li></ol>`}</section>`;
+    const heist = `<section class="uw-card uw-heist" aria-label="Plan Heist"><div class="uw-card-head"><h3>Plan Heist</h3><span class="uw-chip is-alert">WEEKLY · 50-50</span></div><p>Weekly gang raid on Community Aid surplus. Join a gang, download its app from Play Store with active recharge, unlock with the Underworld code, then answer the heist invitation in the gang app.</p><p class="uw-note">Quiet night: 2–3 police, gang wins easily. Hot night: all 20 police. Losing participants go to jail and pay a ₹1,000 fine into Community Aid.</p></section>`;
+    return `<div class="uw-terminal">
+<div class="uw-bar"><span class="uw-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="uw-bar-title">underworld://private-terminal</span><span class="uw-chip ${connected ? 'is-live' : 'is-alert'}">${connected ? 'ENCRYPTED' : 'OFFLINE'} · ${clock}</span></div>
+<div class="underworld-hero uw-hero"><span class="eyebrow">PRIVATE MARKET · 💀</span><h2>Below the city.</h2><p>Night work. Rival crews.<br>Real money, real consequences.</p><p class="uw-prompt" aria-hidden="true">&gt; whoami — ${esc(p.gang || 'independent')} · wanted ${wanted ? '★'.repeat(wanted) : 'clear'}<span class="uw-caret"></span></p></div>
+<div class="uw-tiles"><span><small>WANTED</small><strong>${wanted ? '★'.repeat(wanted) : 'Clear'}</strong></span><span><small>AFFILIATION</small><strong>${esc(p.gang || 'Independent')}</strong></span><span><small>SECRET GATE</small><strong>${selling ? 'At counter' : p.underworldAccess && p.zone === 'tailor' ? 'Inside' : nearGate ? 'Beside you' : 'Rang Tailors'}</strong></span></div>
+${radar}
+<div class="uw-duo">${invite}${heist}</div>
+${renderGangCareer(s, p, connected)}${renderGangRecruitment(s, p, connected, this.gangConsents)}
+<div class="underworld-rule uw-card"><strong>Night locks · 22:00–06:00</strong><p>Your home and authorised workplaces accept your key. Breaking another lock takes time and tools; police can investigate.</p></div>
+<div class="section-heading"><h3>Discreet supplies</h3><span>Physical delivery</span></div>${catalogue}
+<div class="section-heading"><h3>At the door</h3><span>Use carried tools</span></div>${attempt ? `<div class="underworld-rule uw-card" role="status"><strong>Opening ${esc(TOWN.buildings.find(b => b.id === attempt.buildingId)?.name || attempt.buildingId)}</strong><progress max="100" value="${Math.max(0, Math.min(100, (s.minutes - attempt.startedAt) / (attempt.completeAt - attempt.startedAt) * 100))}" aria-label="Break-in progress"></progress><p>Stay beside the door for ${Math.max(0, Math.ceil(attempt.completeAt - s.minutes))} more game minutes. Moving away cancels the attempt.</p>${button('Cancel attempt', 'cancel-break-in', 'btn btn-dark btn-full uw-btn')}</div>` : door ? `<p class="dark-note">${esc(door.name)} is locked. Choose a carried tool and stay by its door.</p><div class="crime-actions">${Object.entries(UNDERWORLD_ITEMS).map(([key, item]) => button(`Use ${esc(item.name)}`, 'break-in', 'btn btn-dark uw-btn', `data-tool="${esc(key)}" data-building-id="${esc(door.id)}" ${available && p.inventory[key] > 0 && !p.vehicle && !p.taskUntil ? '' : 'disabled'}`)).join('')}</div>` : '<p class="dark-note">Stand beside a locked entrance at night to use a tool. Open Inventory with I to see what you carry.</p>'}${p.zone !== 'town' && nightLockState(s, p.zone, p).broken ? button('Search nearby valuables cache', 'search-loot', 'btn btn-dark btn-full uw-btn') : ''}
+<div class="section-heading"><h3>💀 The quiet buyer</h3><span>Rang Tailors</span></div><div class="underworld-rule uw-card"><p>A normal clothing shop out front. Use the secret side-alley gate for the hidden counter, then sell stolen goods in person. Each place holds only a small amount of loot per night.</p><div class="uw-actions">${button('Mark secret side gate', 'underworld-waypoint', 'btn btn-dark uw-btn')}${p.underworldAccess && p.zone === 'tailor' ? button('Leave through secret gate', 'underworld-gate', 'btn btn-dark uw-btn', 'data-gate-action="leave"') : button('Enter secret gate', 'underworld-gate', 'btn btn-dark uw-btn', `data-gate-action="enter" ${available && nearGate ? '' : 'disabled'}`)}</div><small>${selling ? 'At the hidden counter · buyer ready' : p.underworldAccess && p.zone === 'tailor' ? 'Move beside the hidden counter.' : 'Selling is available only inside the secret room.'}</small></div>${lootRows || '<p class="dark-note">No stolen goods in your bag. Search nearby containers after a successful break-in.</p>'}
+<div class="section-heading"><h3>Street contacts</h3><span>${contacts.length}</span></div>${contacts.length ? networks : '<div class="dark-empty">Connections start face to face. Get to know the people behind the ordinary jobs.</div>'}
+<div class="section-heading"><h3>Your reputation</h3></div><div class="underworld-stats"><span>WANTED<strong>${wanted ? '★'.repeat(wanted) : 'Clear'}</strong></span><span>AFFILIATION<strong>${esc(p.gang || 'Independent')}</strong></span></div>${p.gang && !p.gangCareer ? '<p class="dark-note">Your existing affiliation is an association. Complete recruitment above to choose a full-time gang career.</p>' : ''}
+<div class="section-heading"><h3>Street actions</h3><span>At your location</span></div><div class="crime-actions">${button(`${icon('bank')} Rob nearby ATM`, 'crime', 'btn btn-dark uw-btn', 'data-kind="atm"')}${button(`${icon('truck')} Steal vehicle`, 'crime', 'btn btn-dark uw-btn', 'data-kind="vehicle"')}${this.selectedNpc ? button(`${icon('bolt')} Confront selected person`, 'crime', 'btn btn-dark uw-btn', 'data-kind="assault"') : ''}${armedAction}</div>${wanted ? button(`${icon('shield')} Surrender at police station`, 'surrender', 'btn btn-dark btn-full uw-btn') : ''}<p class="dark-note">Police sight, darkness and obstacles matter. Witnesses report crimes to police after a few minutes. Gang heat is separate from your personal wanted stars.</p>
+</div>`;
   }
   private renderMap(): string {
     return indoreMapsHtml(this.state!, this.player!, this.activeWaypoint);
   }
   private renderHouse(): string {
-    const p = this.player!, home = TOWN.buildings.find(b => b.id === p.home), furniture = this.state!.furniture[p.home] || [];
-    const pieces = Object.entries(FURNITURE_PRICES).map(([kind, price]) => ({ kind, price }));
-    const placed = furniture.length ? `<div class="section-heading"><h3>Placed furniture</h3></div>${furniture.filter(prop => prop.kind !== 'door').map(prop => `<div class="furniture-row"><span>${esc(prop.name || prop.kind)}</span><div>${button('Move', 'move-furniture', 'text-button', `data-id="${esc(prop.id)}"`)}${button('↻', 'rotate-furniture', 'text-button', `data-id="${esc(prop.id)}" aria-label="Rotate ${esc(prop.name)}"`)}${button('Sell', 'remove-furniture', 'text-button', `data-id="${esc(prop.id)}"`)}</div></div>`).join('')}` : '';
-    const forSale = TOWN.buildings.find(b => b.id === 'home_sale');
-    return `${renderHousehold(this.state!,p)}${renderSocialActivity(this.state!,p)}<div class="app-hero house-hero"><span class="eyebrow">PROPERTY & FURNITURE</span><h2>Home base.</h2><p>${esc(home?.name || 'A place to call your own')}</p>${button(`${icon('pin')} Take me home`, 'home-waypoint', 'btn btn-light')}</div>
-      <div class="section-heading"><h3>Your pockets</h3></div><div class="inventory-list">${Object.entries(p.inventory).filter(([, n]) => n > 0).map(([key, n]) => `<span>${esc(key.replaceAll('_', ' '))}<b>×${n}</b></span>`).join('') || '<p class="muted">Your pockets are empty. Visit the grocery or a food stall.</p>'}</div>
-      ${button(`${icon('food')} Open inventory`, 'app', 'btn btn-primary btn-full', 'data-app="inventory"')}${button(`${icon('shop')} Find food & supplies`, 'app', 'btn btn-quiet btn-full', 'data-app="shops"')}
-      <div class="section-heading"><h3>Make it yours</h3><span>Furniture shop</span></div><p class="muted small-text">Place furniture inside your own home. Doors and essential access must stay clear.</p>
-      <div class="furniture-grid">${pieces.map(piece => `<button type="button" data-action="furniture" data-kind="${piece.kind}"><span class="furniture-symbol furniture-${piece.kind}">${icon(['bed', 'sofa'].includes(piece.kind) ? 'home' : ['stove', 'fridge', 'table'].includes(piece.kind) ? 'food' : piece.kind === 'desk' ? 'code' : piece.kind === 'plant' ? 'sun' : 'drop')}</span><strong>${piece.kind[0].toUpperCase() + piece.kind.slice(1)}</strong><small>${money(piece.price)}</small></button>`).join('')}</div>${placed}
-      <div class="section-heading"><h3>Little companions</h3></div>${this.state!.animals.filter(a => a.owner === p.id).map(a => `<div class="pet-row"><span class="pet-emoji">${a.kind === 'dog' ? '🐕' : '🐈'}</span><span><strong>${esc(a.name)}</strong><small>${esc(a.activity)} · Hunger ${petHunger(a)}</small></span></div>`).join('') || '<p class="muted">Meet a dog or cat in town to adopt a companion.</p>'}
-      <div class="section-heading"><h3>Put down roots</h3></div><div class="property-card"><strong>Own your Aangan apartment</strong><p>Buy your rental unit and make it your permanent home.</p>${ownsHome(p,'playerhome') ? '<p class="muted" data-owned-home="playerhome">You own this apartment.</p>' : button('Buy unit · ₹25,000', 'property', 'btn btn-full', 'data-id="playerhome"')}</div>${forSale ? `<div class="property-card"><strong>${esc(forSale.name)}</strong><p>A furnished courtyard home for your next chapter.</p>${button('Find this home', 'waypoint', 'btn btn-quiet', 'data-id="home_sale"')}${ownsHome(p,'home_sale') ? '<p class="muted" data-owned-home="home_sale">You own this home.</p>' : button('Buy home · ₹25,000', 'property', 'btn btn-full', 'data-id="home_sale"')}</div>` : ''}${button('Request community aid', 'aid', 'btn btn-quiet btn-full')}`;
+    return homeAppHtml(this.state!, this.player!, renderSocialActivity(this.state!, this.player!));
   }
   private renderBank(): string {
     const p = this.player!;
     const bankBuilding=TOWN.buildings.find(b=>b.id==='bank');
     const accessible=p.zone==='bank'||p.zone==='town'&&((!!bankBuilding&&Math.hypot(p.x-bankBuilding.door.x,p.y-bankBuilding.door.y)<=4)||Math.hypot(p.x-120,p.y-22)<=4);
-    const limit=loanLimit(p),loanBlocked=loanBlockReason(p);
-    return `${renderJointBank(this.state!,p)}<div class="bank-card"><span>PAISA · LOCAL BANKING</span>${icon('bank')}<small>AVAILABLE IN BANK</small><h2>${money(p.bank)}</h2><p>${esc(p.name)}</p><div><span>Cash in hand</span><strong>${money(p.cash)}</strong></div></div><div class="bank-summary"><span>Debt<strong class="${p.debt ? 'negative' : ''}">${money(p.debt || 0)}</strong></span><span>Daily rate<strong>${money(p.salary || 0)}</strong></span></div><div class="section-heading"><h3>Credit score</h3></div><div class="bank-summary"><span>Score<strong>${creditScore(p)} · ${creditBand(creditScore(p))}</strong></span><span>Loan limit<strong>${money(loanLimit(p))}</strong></span><span>Interest<strong>${(creditDailyRate(creditScore(p))*100).toFixed(2)}%/day</strong></span></div><p class="muted small-text">Paying EMI on time raises your score (+5, +20 on the final EMI); a missed EMI drops it by 25. A better score means a bigger loan limit and lower interest.</p><div class="section-heading"><h3>Move your money</h3></div><p class="muted small-text">${accessible?'Bank or ATM nearby.':'Visit Nagar Bank or its street ATM to deposit and withdraw.'}</p><form data-form="bank" class="bank-form"><label>Amount<input type="number" name="amount" min="1" max="100000" value="100" required aria-label="Bank transfer amount"></label><div class="button-pair"><button type="submit" name="operation" value="deposit" class="btn" ${accessible?'':'disabled'}>Deposit</button><button type="submit" name="operation" value="withdraw" class="btn" ${accessible?'':'disabled'}>Withdraw</button></div></form>${p.debt ? `<form data-form="debt" class="debt-form"><label>Debt repayment<input type="number" name="amount" min="1" max="${Math.ceil(p.debt)}" value="${Math.min(100, Math.ceil(p.debt))}" required></label><button type="submit" class="btn btn-primary btn-full">Repay debt</button></form>` : ''}${p.loan?`<div class="section-heading"><h3>Your loan</h3></div><div class="bank-summary"><span>Balance left<strong>${money(p.loan.balance)}</strong></span><span>EMI<strong>${money(p.loan.emi)}/day</strong></span><span>Paid<strong>${p.loan.paidCount} EMI</strong></span><span>Missed<strong>${p.loan.missedCount}</strong></span></div><form data-form="loan-prepay" class="debt-form"><label>Prepay amount<input type="number" name="amount" min="1" max="${p.loan.balance}" value="${Math.min(p.loan.emi,p.loan.balance)}" required></label><button type="submit" class="btn btn-primary btn-full">Prepay loan</button></form>`:`<div class="section-heading"><h3>Bank loan</h3></div><p class="muted small-text">Apply right here in the Bank app — no need to visit Nagar Bank. You can borrow up to ${money(limit)} (20× daily salary, adjusted by your credit score). EMI auto-debits daily from bank, then cash.</p>${loanBlocked?`<p class="muted small-text" role="status">${esc(loanBlocked)}</p>`:''}<form data-form="loan" class="bank-form"><label>Loan amount (₹${LOAN_MIN}–${money(limit)})<input type="number" name="amount" min="${LOAN_MIN}" max="${limit}" value="${Math.min(5000,Math.max(LOAN_MIN,limit))}" required></label><label>Term<select name="termDays"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option></select></label><button type="submit" class="btn btn-primary btn-full" ${loanBlocked?'disabled':''}>${loanBlocked?'Loan not available yet':'Apply for loan'}</button></form>`}${this.shopPanel?.isOpen ? '' : '<button type="button" data-action="app" data-app="bills" class="btn btn-full">Open bills</button>'}<div class="section-heading"><h3>Community Aid</h3></div><div class="bank-summary"><span>Fund balance<strong>${money((this.state as any).communityAid?.balance??50000)}</strong></span><span>Debt<strong>${money((this.state as any).communityAid?.debt??0)}</strong></span><span>Salary tax<strong>${Math.round(((this.state as any).communityAid?.salaryTaxRate??.05)*100)}%</strong></span><span>Business tax<strong>${Math.round(((this.state as any).communityAid?.businessTaxRate??.3)*100)}%</strong></span></div><p class="muted small-text">Unemployed support ₹400/day from Community Aid. Mayor reviews tax rates every 2 days.</p><p class="muted small-text">Town today: weather and news update daily. Dealership City Hatch 60000, Family Sedan 120000, Road SUV 250000, Sports Coupe 600000, Luxury GT 1200000.</p><div class="section-heading"><h3>Recent transactions</h3></div>${this.state!.ledger.filter(l => l.actor === p.id).slice(-12).reverse().map(l => `<div class="ledger-row"><span><strong>${esc(l.reason)}</strong><small>Day ${Math.floor(l.at / 1440) + 1} · ${time(l.at)}</small></span><b class="${l.amount < 0 ? 'negative' : 'positive'}">${l.amount > 0 ? '+' : ''}${money(l.amount)}</b></div>`).join('') || '<p class="muted">Your first transaction is still ahead.</p>'}`;
+    return bankAppHtml(this.state!,p,{accessible,showBillsShortcut:!this.shopPanel?.isOpen,jointHtml:renderJointBank(this.state!,p)});
   }
   private renderBills(): string {
-    const p=this.player!,s=this.state!,bills=playerBills(s,p);
+    const p=this.player!,s=this.state!;
     const unavailable=this.api.getConnection()!=='connected'||p.online===false||s.speed<=0||(p.intoxication?.blackoutUntil||0)>s.minutes;
-    const row=(bill:BillView)=>{
-      const timing=bill.upcoming?`Due day ${Math.floor((bill.dueAt||0)/1440)+1} · ${time(bill.dueAt||0)}`
-        :bill.status==='recorded'?'Earlier save · payment status unavailable'
-        :bill.status==='paid'?bill.paidAt===undefined?'Settled before bill history':`Paid day ${Math.floor(bill.paidAt/1440)+1} · ${time(bill.paidAt)}`
-        :`Due now${bill.debtBacked?' · included in debt':''}`;
-      const balance=bill.status==='paid'?`${money(bill.paidAmount)} paid`:bill.status==='recorded'?`${money(bill.amount)} recorded`:`${money(bill.outstanding)} outstanding${bill.lateFee?` · includes ${money(bill.lateFee)} late fee`:''}`;
-      return `<article class="product-card bill-card" data-bill-id="${esc(bill.id)}"><span class="product-icon" aria-hidden="true">${bill.category==='rent'?'🏠':'🧾'}</span><div><strong>${esc(bill.title)}</strong><small>${timing}</small><small>${balance}</small></div>${bill.status==='unpaid'?`<div class="bill-actions">${button(`Pay with cash · ${money(bill.outstanding)}`,'pay-bill','btn',`data-bill-id="${esc(bill.id)}" data-source="cash" ${!unavailable&&p.cash>=bill.outstanding?'':'disabled'}`)}${button(`Pay with bank · ${money(bill.outstanding)}`,'pay-bill','btn',`data-bill-id="${esc(bill.id)}" data-source="bank" ${!unavailable&&p.bank>=bill.outstanding?'':'disabled'}`)}</div>`:`<span class="bill-paid" role="status">${bill.status==='paid'?'Paid':'Recorded'}</span>`}</article>`;
-    };
-    const due=bills.filter(bill=>bill.status==='unpaid'),history=bills.filter(bill=>bill.status==='paid'),earlier=bills.filter(bill=>bill.status==='recorded');
-    return `${p.powerCut?'<div class="tip-card" role="alert"><p><strong>Bijli kati hui hai.</strong> Overdue electricity bill bharte hi ghar ki power wapas aa jayegi.</p></div>':''}<div class="app-hero shop-hero"><span class="eyebrow">YOUR MONEY</span><h2>Every bill, in one place.</h2><p>Review rent, monthly electricity (bijli), workplace and traffic fines, and paid receipts. Choose cash or bank for each bill. Community Aid: unemployed support 400/day if no legitimate job (underworld counts as unemployed); ends on legitimate job.</p><button type=button data-action="aid">Apply for Community Aid support</button><div class="bill-balances"><span>Cash <strong>${money(p.cash)}</strong></span><span>Bank <strong>${money(p.bank)}</strong></span></div></div><div class="section-heading"><h3>To pay</h3><span>${due.length}</span></div>${due.map(row).join('')||'<div class="tip-card"><p>You have no bills due. Paid rent, workplace fines and traffic fines stay in your history.</p></div>'}<div class="section-heading"><h3>Payment history</h3><span>${history.length}</span></div>${history.map(row).join('')||'<p class="muted">Your paid bills will appear here.</p>'}${earlier.length?`<div class="section-heading"><h3>Earlier records</h3><span>${earlier.length}</span></div><p class="muted">These fines are already part of your saved record. Any outstanding balance stays in your existing debt.</p>${earlier.map(row).join('')}`:''}<button type="button" data-action="app" data-app="bank" class="btn btn-full">Open Paisa banking</button>`;
+    return billsAppHtml(s,p,{unavailable});
   }
   private gangInstalledIds(): string[] { return [...(((this.player as any)?.gangApp?.installed ?? []) as string[])]; }
-  /** About phone + Storage: model, OS, live storage that moves with downloads/deletes. */
-  private renderAboutPhone(): string {
+  /** Server-authoritative downloaded apps (player.phoneApps): rendered on
+   *  every browser, not just the one whose localStorage recorded them. */
+  private serverPhoneApps(): string[] { return [...(((this.player as any)?.phoneApps ?? []) as string[])]; }
+  private appInstalled(id: string): boolean { return isPhoneAppInstalled(this.playerId, id, localStorage, this.serverPhoneApps()); }
+  private renderSettings(): string {
+    const s = this.state!, host = s.hostId === this.playerId;
     const gang = this.gangInstalledIds();
-    const st = playerPhoneStorage(this.playerId, gang);
+    const st = playerPhoneStorage(this.playerId, gang, localStorage, this.serverPhoneApps());
     const day = Math.floor((this.state?.minutes ?? 0) / 1440);
     const rechargeUntil = (this.player as any)?.gangApp?.rechargeUntil ?? 0;
     const pct = (mb: number) => Math.max(0, Math.min(100, (mb / st.totalMB) * 100));
-    const seg = (mb: number, cls: string) => `<i class="${cls}" style="width:${pct(mb)}%"></i>`;
     const label = (id: string) => id.endsWith('_app') ? (id.startsWith('malwa') ? 'Malwa app' : 'Sarafa app') : (apps.find(a => a.id === id)?.label || id);
-    const rows = st.perApp.map(({ app, sizeMB }) => {
-      const core = (DEFAULT_PHONE_APPS as readonly string[]).includes(app);
-      const isGang = gang.includes(app);
-      const del = core ? '<small>System app</small>' : isGang
-        ? button('Delete', 'delete-gang-app', 'btn', `data-app="${esc(app)}" aria-label="Delete ${esc(label(app))} and free ${formatStorage(sizeMB)}"`)
-        : button('Delete', 'delete-app', 'btn', `data-app="${esc(app)}" aria-label="Delete ${esc(label(app))} and free ${formatStorage(sizeMB)}"`);
-      return `<div class="storage-app-row"><span class="storage-app-icon" style="--app-color:${apps.find(a => a.id === app)?.color || '#7c3aed'}" aria-hidden="true">${icon(isGang ? 'gangapp' : app)}</span><span><strong>${esc(label(app))}</strong><small>${formatStorage(sizeMB)}</small></span>${del}</div>`;
-    }).join('');
-    return `<div class="section-heading"><h3>About phone</h3></div><div class="settings-card about-phone">
-      <div class="about-phone-head"><span class="storage-app-icon" style="--app-color:#38bdf8" aria-hidden="true">${icon('phone')}</span><span><strong>${PHONE_MODEL}</strong><small>Indore Mobile</small></span></div>
-      <dl class="about-phone-grid">
-        <div><dt>Model</dt><dd>${PHONE_MODEL}</dd></div>
-        <div><dt>System</dt><dd>${PHONE_OS}</dd></div>
-        <div><dt>Memory</dt><dd>${PHONE_RAM}</dd></div>
-        <div><dt>Storage</dt><dd>${formatStorage(st.totalMB)}</dd></div>
-        <div><dt>Build</dt><dd>${PHONE_BUILD}</dd></div>
-        <div><dt>Mobile recharge</dt><dd>${rechargeUntil > day ? `Active until Day ${rechargeUntil + 1}` : 'Not active'}</dd></div>
-      </dl></div>
-    <div class="section-heading"><h3>Storage</h3><span>${formatStorage(st.freeMB)} free</span></div>
-    <div class="settings-card phone-storage">
-      <p class="storage-total"><strong>${formatStorage(st.usedMB)}</strong> used of ${formatStorage(st.totalMB)}</p>
-      <div class="storage-bar" role="img" aria-label="${formatStorage(st.usedMB)} used, ${formatStorage(st.freeMB)} free">${seg(st.appsMB, 'seg-apps')}${seg(st.mediaMB, 'seg-media')}${seg(st.systemMB, 'seg-system')}${seg(st.otherMB, 'seg-other')}</div>
-      <ul class="storage-legend">
-        <li><i class="seg-apps"></i>Apps<strong>${formatStorage(st.appsMB)}</strong></li>
-        <li><i class="seg-media"></i>Photos &amp; media<strong>${formatStorage(st.mediaMB)}</strong></li>
-        <li><i class="seg-system"></i>System<strong>${formatStorage(st.systemMB)}</strong></li>
-        <li><i class="seg-other"></i>Other<strong>${formatStorage(st.otherMB)}</strong></li>
-        <li><i class="seg-free"></i>Free<strong>${formatStorage(st.freeMB)}</strong></li>
-      </ul>
-      <p>Downloading an app uses storage. Deleting an app frees it.</p>
-      <div class="storage-apps">${rows}</div>
-    </div>`;
-  }
-  private renderSettings(): string {
-    const s = this.state!, host = s.hostId === this.playerId;
-    const sound=soundPreferences();
-    return `<div class="app-intro"><span class="eyebrow">SETTINGS</span><h2>Settings</h2><p>Your phone, storage, town speed and sound.</p></div>${this.renderAboutPhone()}<div class="section-heading"><h3>Invite friends</h3></div><div class="settings-card"><small>INVITE YOUR FRIENDS</small><div class="invite-large">${esc(s.roomId)}${button(icon('copy'), 'invite', 'icon-button', 'aria-label="Copy invite code"')}</div><p>Up to 4 residents. Share the server address and this code.</p></div><div class="section-heading"><h3>Activity labels</h3></div><div class="settings-card"><small>LOG KYA KAR RAHE HAIN — SIR KE UPAR WALA BOX</small><label>Show activity box<select data-activity-labels aria-label="Activity label mode">${(['change','always','hidden'] as const).map(mode=>`<option value="${mode}" ${readActivityLabelMode()===mode?'selected':''}>${mode==='change'?'Sirf change par, thodi der (recommended)':mode==='always'?'Hamesha dikhao':'Bilkul mat dikhao'}</option>`).join('')}</select></label><p>Change par box 4 second dikh kar gayab ho jata hai. Kisi ko click/select karne par uska box hamesha dikhega.</p></div><div class="section-heading"><h3>Music &amp; sounds</h3></div><div class="audio-controls"><label>Music volume<input type="range" min="0" max="100" value="${sound.music}" data-audio="music" aria-label="Music volume"></label><label>Vehicle sound volume<input type="range" min="0" max="100" value="${sound.effects}" data-audio="effects" aria-label="Vehicle sound volume"></label><label class="mute-audio"><input type="checkbox" data-audio="mute" ${sound.mute?'checked':''}> Mute all audio</label></div><div class="section-heading"><h3>Town clock</h3><span>${host ? 'You are the host' : 'Host controls'}</span></div><p class="muted small-text">Normal speed: 1 real minute = 1 game hour. Use the clock buttons to pick 1×, 3× or 5×. NPCs, travel and work follow the same speed. Pausing stops the town; conversations stay available.</p><div class="speed-controls">${[0, ...GAME_SPEEDS].map(speed => button(speed === 0 ? 'Pause' : `${speed}×`, 'speed', `btn ${normalizeGameSpeed(s.speed) === speed ? 'btn-primary' : ''}`, `data-speed="${speed}" ${host ? '' : 'disabled'}`)).join('')}</div><div class="section-heading"><h3>Residents</h3></div>${Object.values(s.players).map(a => `<div class="contact-row resident-row">${avatar(a)}<span><strong>${esc(a.name)}${a.id === s.hostId ? ' <em>HOST</em>' : ''}</strong><small>${a.online ? 'In town' : 'Safely suspended'}</small></span><i class="status-dot ${a.online ? 'online' : ''}"></i></div>`).join('')}<div class="settings-card ai-card"><span class="${this.aiStatus === 'connected' ? 'live-dot' : 'offline-dot'}"></span><strong>${esc(this.aiStatus === 'connected' ? 'AI service responded' : this.aiStatus === 'fallback' ? 'An AI route used offline dialogue' : this.aiEnabled ? 'AI routes configured · awaiting connection' : 'Offline conversation mode')}</strong><p>${esc(this.aiStatus === 'fallback' ? this.aiReason || 'The AI service could not reply. Authored dialogue keeps conversations available.' : this.aiEnabled ? 'Each route connects independently. In-person chat uses Gemini 3.5 Flash Lite first, then Gemini 3.1 Flash Lite, then Z AI. DilSe and phone messages use Cloudflare Llama 3.3 70B first, then Cloudflare Llama 3.1 8B, then Gemini 3.5 Flash Lite, Gemini 3.1 Flash Lite and Z AI. Manager mail tries Kilo Auto first, then Z AI, then Gemini. Background work (NPC-to-NPC talk, thinking, news and town decisions) uses Kilo Auto. Each reply shows whether it used AI or authored dialogue.' : 'The town simulation and authored dialogue remain available. Server configuration: GEMINI_API_KEY (or GOOGLE_API_KEY) for in-person chat first (Gemini 3.5 then 3.1 Flash Lite) and as DilSe/phone fallback; CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN for DilSe and phone messages first (Llama 3.3 70B, then Llama 3.1 8B); ZAI_API_KEY as the last chat fallback and manager-mail fallback; KILO_API_KEY for background work and manager mail first. Missing providers retain authored dialogue.')}</p></div>${aiSettingsHtml()}<p class="muted small-text">Empty towns save and pause. Your needs and bills suspend when you disconnect. Injuries, wanted status and jail are preserved.</p>${button('How to play', 'help', 'btn btn-full')}`;
+    // Pure renderer (settings-app.ts): same input -> same markup, so the
+    // 900ms phone rerender leaves the DOM alone unless a value really
+    // changed. Audio/activity values are re-read from localStorage here,
+    // town speed/residents/storage from live state.
+    return settingsAppHtml({
+      playerName: this.player?.name || '',
+      roomId: s.roomId,
+      host,
+      speed: normalizeGameSpeed(s.speed),
+      speeds: GAME_SPEEDS,
+      sound: soundPreferences(),
+      activityMode: readActivityLabelMode(),
+      residents: Object.values(s.players).map(a => ({
+        id: a.id, name: a.name, online: !!a.online, isHost: a.id === s.hostId, avatarHtml: avatar(a),
+      })),
+      aiStatus: this.aiStatus,
+      aiEnabled: this.aiEnabled,
+      aiReason: this.aiReason,
+      phone: {
+        model: PHONE_MODEL, os: PHONE_OS, ram: PHONE_RAM, build: PHONE_BUILD,
+        storageTotalLabel: formatStorage(st.totalMB),
+        rechargeLabel: rechargeUntil > day ? `Active until Day ${rechargeUntil + 1}` : 'Not active',
+      },
+      storage: {
+        usedLabel: formatStorage(st.usedMB),
+        freeLabel: formatStorage(st.freeMB),
+        totalLabel: formatStorage(st.totalMB),
+        segments: [
+          { cls: 'seg-apps', pct: pct(st.appsMB) },
+          { cls: 'seg-media', pct: pct(st.mediaMB) },
+          { cls: 'seg-system', pct: pct(st.systemMB) },
+          { cls: 'seg-other', pct: pct(st.otherMB) },
+        ],
+        legend: [
+          { cls: 'seg-apps', label: 'Apps', valueLabel: formatStorage(st.appsMB) },
+          { cls: 'seg-media', label: 'Photos & media', valueLabel: formatStorage(st.mediaMB) },
+          { cls: 'seg-system', label: 'System', valueLabel: formatStorage(st.systemMB) },
+          { cls: 'seg-other', label: 'Other', valueLabel: formatStorage(st.otherMB) },
+          { cls: 'seg-free', label: 'Free', valueLabel: formatStorage(st.freeMB) },
+        ],
+        apps: st.perApp.map(({ app, sizeMB }) => ({
+          id: app,
+          label: label(app),
+          sizeLabel: formatStorage(sizeMB),
+          color: apps.find(a => a.id === app)?.color || '#7c3aed',
+          iconHtml: icon(gang.includes(app) ? 'gangapp' : app),
+          core: (DEFAULT_PHONE_APPS as readonly string[]).includes(app),
+          isGang: gang.includes(app),
+        })),
+      },
+    });
   }
 
   private giftPicker(targetId:string,via:string){
@@ -1434,7 +1546,7 @@ export class GameUI {
 
   private onClick = (event: Event) => {
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-action]'); if (!target) return;
-      if ((target as HTMLButtonElement).disabled) return; const action = target.dataset.action!; if(!['app','phone-home','phone','inventory','town-view','help'].includes(action)&&!action.startsWith('gram-')&&!action.startsWith('dating-')&&!action.startsWith('store-')){this.pendingBtn=target as HTMLButtonElement; this.pendingBtn.disabled=true; setTimeout(()=>this.pendingBtn?.removeAttribute('disabled'),4000);} 
+      if ((target as HTMLButtonElement).disabled) return; const action = target.dataset.action!; if(!['app','phone-home','phone','inventory','town-view','help'].includes(action)&&!action.startsWith('gram-')&&!action.startsWith('dating-')&&!action.startsWith('store-')&&!action.startsWith('gmail-')&&!action.startsWith('aid-')){this.pendingBtn=target as HTMLButtonElement; this.pendingBtn.disabled=true; setTimeout(()=>this.pendingBtn?.removeAttribute('disabled'),4000);} 
     const p = this.player, s = this.state;
     if (action.startsWith('gram-') && s && p) {
       handleGramAction(action, target.dataset, {
@@ -1476,7 +1588,7 @@ export class GameUI {
       case 'dialer-fire': this.waypoint('firestation'); this.toast('🚒 101 · Nagar Fire Station marked — crew wahi se niklegi. Aag dikhe to turant batao.'); break;
       case 'dialer-call': {
         const emergency=emergencyForNumber(dialerUiState.number);
-        if(emergency==='police'||emergency==='ambulance'){void this.socialCommand({type:'emergencyCall',service:emergency,targetId:this.emergencyTarget()?.id});break;}
+        if(emergency==='police'||emergency==='ambulance'){void this.socialCommand({type:'emergencyCall',service:emergency,targetId:this.emergencyTarget(emergency)?.id});break;}
         if(emergency==='fire'){this.waypoint('firestation');this.toast('🚒 101 · Nagar Fire Station marked.');break;}
         const match=p?t9Matches(dialerUiState.number,this.actors.filter(a=>p.contacts.includes(a.id)))[0]:undefined;
         if(match){dialerUiState.number='';this.navigate('chats',match.id);}
@@ -1485,20 +1597,38 @@ export class GameUI {
       }
       case 'emergency-call': {
         const service=target.dataset.service;
-        if(service==='police'||service==='ambulance')void this.socialCommand({type:'emergencyCall',service,targetId:this.emergencyTarget()?.id});
+        if(service==='police'||service==='ambulance')void this.socialCommand({type:'emergencyCall',service,targetId:this.emergencyTarget(service)?.id});
         break;
       }
       case 'phone': this.togglePhone(); break;
       case 'inventory': this.toggleBag(); break;
+      case 'bag-filter': this.bagFilter=(target.dataset.filter as typeof this.bagFilter)||'all'; this.renderBag(true); break;
       case 'buy-drink': this.api.send({type:'buyDrink',item:target.dataset.item,quantity:1,consume:target.dataset.consume==='1'}); break;
       case 'nightlife-stand': this.api.send({type:'nightlifeStand'}); this.shopPanel.close(); break;
       case 'drink': this.api.send({type:'drink',item:target.dataset.item}); break;
       case 'dance': this.api.send({type:'dance'}); this.shopPanel.close(); this.togglePhone(false); break;
       case 'leave-venue': this.api.send({type:'leaveVenue'}); this.shopPanel.close(); this.togglePhone(false); break;
-      case 'book-taxi-home': if(p){this.api.send({type:'bookTaxi',destinationId:p.home});this.shopPanel.close();this.handleTaxiBooked(building(p.home)?.name || 'Home');} break;
-      case 'book-taxi': this.api.send({type:'bookTaxi',destinationId:target.dataset.destinationId}); this.handleTaxiBooked(building(target.dataset.destinationId || '')?.name || 'your destination'); break;
+      case 'book-taxi-home': if(p){this.api.send({type:'bookTaxi',destinationId:p.home,tier:taxiUiState.tier});this.shopPanel.close();this.handleTaxiBooked(building(p.home)?.name || 'Home');} break;
+      case 'taxi-dest': taxiUiState.destinationId=target.dataset.destinationId||''; this.renderPhone(true); break;
+      case 'taxi-tier': taxiUiState.tier=(target.dataset.tier||'mini') as typeof taxiUiState.tier; this.renderPhone(true); break;
+      case 'taxi-clear-search': taxiUiState.searchQuery=''; this.renderPhone(true); break;
+      case 'taxi-map-zoom-in': zoomTaxiMap(1.4); this.renderPhone(true); break;
+      case 'taxi-map-zoom-out': zoomTaxiMap(1/1.4); this.renderPhone(true); break;
+      case 'taxi-map-recenter': recenterTaxiMap(); this.renderPhone(true); break;
+      case 'taxi-nudge': { const ride=s?.taxiRides?.find(r=>r.passengerId===p?.id&&activeTaxiRide(r)); if(ride)taxiUiState.nudgedRideId=ride.id; this.api.send({type:'taxiNudge'}); this.toast('📣 Driver ko nudge bhej diya — jaldi aao bhaiya!'); this.renderPhone(true); break; }
+      case 'book-taxi': this.api.send({type:'bookTaxi',destinationId:target.dataset.destinationId,tier:target.dataset.tier||taxiUiState.tier}); this.handleTaxiBooked(building(target.dataset.destinationId || '')?.name || 'your destination'); break;
       case 'taxi-board': this.api.send({type:'taxiBoard'}); break;
+      case 'taxi-otp': { const ride=s?.taxiRides?.find(r=>r.passengerId===p?.id&&activeTaxiRide(r));
+        if(ride&&target.dataset.otp!==ride.otp)taxiUiState.otpWrong=`${ride.id}:${target.dataset.otp}`;
+        else taxiUiState.otpWrong='';
+        this.api.send({type:'taxiBoard',otp:target.dataset.otp}); this.renderPhone(true); break; }
       case 'taxi-cancel': this.api.send({type:'taxiCancel'}); break;
+      case 'gig-online': this.api.send({type:'gigOnline',mode:target.dataset.mode}); break;
+      case 'gig-offline': this.api.send({type:'gigOffline'}); break;
+      case 'gig-accept': this.api.send({type:'gigAccept',offerId:target.dataset.id}); break;
+      case 'gig-skip': this.api.send({type:'gigSkip',offerId:target.dataset.id}); break;
+      case 'gig-verify-otp': this.api.send({type:'gigVerifyOtp',otp:gigUiState.otp}); break;
+      case 'gig-buy-vehicle': dispatch('waypoint',{...(building('garage')?.door||{x:0,y:0}),zone:'town',kind:'pin',label:'Patel Motors'}); this.togglePhone(false); break;
       case 'taxi-stop': this.api.send({type:'taxiStop'}); break;
       case 'taxi-pickup-waypoint': {
         const ride=s?.taxiRides?.find(ride=>ride.id===p?.taxiRideId);
@@ -1546,12 +1676,21 @@ export class GameUI {
       case 'search-loot': this.api.send({ type:'searchLoot' }); break;
       case 'use-item': this.api.send({ type:'useItem', item:target.dataset.item }); break;
       case 'town-view': if (this.bagOpen) this.toggleBag(false); if (this.phoneOpen) this.togglePhone(false); dispatch('toggle-town-view'); break;
-      case 'phone-home': this.chatId = ''; this.navigate('home'); break;
+      case 'phone-home': this.chatId = ''; gmailUiState.selectedId = ''; this.navigate('home'); break;
+      case 'counter-service': if (target.dataset.service === 'bank') this.openShopPanel('bank'); else this.openShopPanel('shop'); break;
+      case 'gmail-open': gmailUiState.selectedId = target.dataset.id || ''; if (gmailUiState.selectedId) this.markEmailRead(gmailUiState.selectedId); this.renderPhone(); break;
+      case 'gmail-back': gmailUiState.selectedId = ''; this.renderPhone(); break;
+      case 'gmail-filter': gmailUiState.filter = (target.dataset.filter || 'all') as GmailFilter; this.renderPhone(true); break;
+      case 'gmail-clear-search': gmailUiState.query = ''; this.renderPhone(true); break;
+      case 'gmail-star': { const id = target.dataset.id || ''; if (gmailUiState.starred.has(id)) gmailUiState.starred.delete(id); else gmailUiState.starred.add(id); this.renderPhone(true); break; }
+      case 'gmail-archive': gmailUiState.archived.add(target.dataset.id || ''); gmailUiState.selectedId = ''; this.toast('Email archived.'); this.renderPhone(); break;
+      case 'gmail-toggle-unread': { const id = target.dataset.id || ''; if (this.readEmailIds.has(id)) { this.readEmailIds.delete(id); try { localStorage.setItem(`indore-read-email:${encodeURIComponent(this.playerId)}`, JSON.stringify([...this.readEmailIds])); } catch {} this.updateUnreadEmails(); } else this.markEmailRead(id); this.renderPhone(true); break; }
+      case 'gmail-quick': { const id = target.dataset.id || ''; const text = target.dataset.text || ''; this.drafts.set(`work-email:${id}`, text); const box = target.closest('.gmail-thread')?.querySelector<HTMLTextAreaElement>('textarea[name=text]'); if (box) { box.value = text; box.focus(); } this.renderPhone(true); break; }
       case 'read-work-email': target.closest('details')?.setAttribute('open',''); break;
       case 'overtime-respond': this.api.send({type:'overtimeRespond',emailId:target.dataset.emailId,accept:target.dataset.accept==='1'}); break;
-      case 'recharge-buy': this.api.send({type:'rechargeBuy'}); break;
-case 'gang-download': { const gang=(this.player as any)?.gangCareer?.gang; const check=canDownloadApp(this.playerId,(gang||'')+'_app',this.gangInstalledIds()); if(!check.ok){this.toast(`Not enough storage — free ${formatStorage(check.shortMB)} first. Delete an app in Settings > Storage.`);break;} this.api.send({type:'appDownload',gang}); break; }
-case 'delete-app': { const id=target.dataset.app||''; const label=apps.find(a=>a.id===id)?.label||id; uninstallPhoneApp(this.playerId,id); this.toast(`${label} deleted. ${formatStorage(phoneAppSizeMB(id))} freed.`); if(this.phoneOpen)this.renderPhone(true); break; }
+      case 'recharge-buy': this.toast('Recharge ho raha hai…'); this.api.send({type:'rechargeBuy',...(target.dataset.pack!==undefined?{pack:Number(target.dataset.pack)}:{})}); break;
+case 'gang-download': { const gang=(this.player as any)?.gangCareer?.gang; const check=canDownloadApp(this.playerId,(gang||'')+'_app',this.gangInstalledIds(),localStorage,this.serverPhoneApps()); if(!check.ok){this.toast(`Not enough storage — free ${formatStorage(check.shortMB)} first. Delete an app in Settings > Storage.`);break;} this.api.send({type:'appDownload',gang}); break; }
+case 'delete-app': { const id=target.dataset.app||''; const label=apps.find(a=>a.id===id)?.label||id; uninstallPhoneApp(this.playerId,id); this.api.send({type:'phoneAppUninstall',app:id}); this.toast(`${label} deleted. ${formatStorage(phoneAppSizeMB(id))} freed.`); if(this.phoneOpen)this.renderPhone(true); break; }
 case 'delete-gang-app': { const id=target.dataset.app||''; this.api.send({type:'gangAppUninstall',gang:id.replace(/_app$/,'')}); this.toast(`Gang app deleting. ${formatStorage(phoneAppSizeMB(id))} will be freed.`); break; }
 case 'gang-unlock': {const el=document.querySelector('#gang-code') as HTMLInputElement|null; this.api.send({type:'gangAppUnlock',gang:(this.player as any)?.gangCareer?.gang,code:el?.value||sessionStorage.getItem('gang-code')||''}); break;}
 case 'gang-role-produce': this.api.send({type:'gangRole',role:'produce'}); break;
@@ -1576,11 +1715,11 @@ case 'cancel-download': this.cancelAppDownload(target.dataset.app||''); break;
 case 'store-open': this.storeDetailId=target.dataset.app||''; this.renderPhone(); break;
 case 'store-back': this.storeDetailId=''; this.renderPhone(); break;
 case 'store-category': this.storeCategory=target.dataset.category||'All'; this.renderPhone(true); break;
-case 'store-uninstall': {const id=target.dataset.app||'';uninstallPhoneApp(this.playerId,id);this.toast(`${playStoreApp(id)?.name||id} uninstalled. ${formatSize(playStoreApp(id)?.sizeMb||0)} freed.`);this.renderPhone(true);break;}
+case 'store-uninstall': {const id=target.dataset.app||'';uninstallPhoneApp(this.playerId,id);this.api.send({type:'phoneAppUninstall',app:id});this.toast(`${playStoreApp(id)?.name||id} uninstalled. ${formatSize(playStoreApp(id)?.sizeMb||0)} freed.`);this.renderPhone(true);break;}
       case 'app': {
         const app = target.dataset.app as App;
         // In-person counter service opens the world panel, never the phone.
-        if (target.dataset.inPerson === 'true' && (app === 'shops' || app === 'bank')) { this.openShopPanel(app === 'bank' ? 'bank' : shopPanelKindForZone(p?.zone) || 'shop'); break; }
+        if (target.dataset.inPerson === 'true' && app === 'bank') { this.openShopPanel('bank'); break; }
         if (this.shopPanel.isOpen && app === 'travel') { this.toast('Your taxi is on its way. Wait outside the venue.'); break; }
         this.navigate(app, target.dataset.id, target.dataset.inPerson === 'true'); break;
       }
@@ -1600,7 +1739,7 @@ case 'store-uninstall': {const id=target.dataset.app||'';uninstallPhoneApp(this.
         if (s && p) { const status = vehiclePurchaseStatus(s,p,modelId); if (status.ready) this.api.send({ type:'vehiclePurchase',modelId }); else this.toast(status.reason); }
         break;
       }
-      case 'pet': this.api.send({ type: 'pet', animalId: target.dataset.id }); break;
+      case 'pet': this.api.send({ type: 'pet', animalId: target.dataset.id, mode: target.dataset.mode || undefined }); break;
       case 'clothing-buy': {
         if (s && p) {
           const problem = this.api.getConnection() === 'connected' ? tailorPurchaseProblem(s, p) : 'Reconnect to buy clothing.';
@@ -1619,6 +1758,8 @@ case 'store-uninstall': {const id=target.dataset.app||'';uninstallPhoneApp(this.
       }
       case 'remove-food': case 'food-dec': { if(this.foodSubmitting)break;const item=target.dataset.item||'',quantity=this.foodCart.get(item)||0;if(quantity>1)this.foodCart.set(item,quantity-1);else this.foodCart.delete(item);this.renderPhone(true);break; }
       case 'food-category': foodUiState.category=target.dataset.category||'All'; this.renderPhone(true); break;
+      case 'food-venue': if(!this.foodSubmitting){foodUiState.kitchenId=target.dataset.id||'cafe';foodUiState.category='All';this.foodCart.clear();foodUiState.cartOpen=false;this.renderPhone(true);} break;
+      case 'food-pureveg': foodUiState.pureVegOnly=!foodUiState.pureVegOnly; this.renderPhone(true); break;
       case 'food-clear-search': foodUiState.searchQuery=''; this.renderPhone(true); break;
       case 'food-cart-open': foodUiState.cartOpen=!foodUiState.cartOpen; this.renderPhone(true); break;
       case 'food-tip-toggle': foodUiState.tip=Number(target.dataset.tip||0); this.renderPhone(true); break;
@@ -1636,7 +1777,7 @@ case 'store-uninstall': {const id=target.dataset.app||'';uninstallPhoneApp(this.
       case 'locate-vehicle': { const vehicle = s?.vehicles.find(v => v.id === target.dataset.id); if (vehicle) this.locate(vehicle, vehicle.name, 'vehicle', vehicle.id); break; }
       case 'close-person': this.selectPerson(''); break;
       case 'select-person': this.selectPerson(target.dataset.id!); this.togglePhone(false); break;
-      case 'open-chat': this.navigate('chats', target.dataset.id); break;
+      case 'open-chat': if(target.dataset.id)this.readChats.set(target.dataset.id,this.latestMessage(target.dataset.id)?.at??0); this.navigate('chats', target.dataset.id); break;
       case 'call-contact': {
         const match = this.state?.dating?.matches.find(m => !m.blockedBy && m.participantIds.includes(this.playerId) && m.participantIds.includes(target.dataset.id || ''));
         if (match) { datingUiState.matchId = match.id; datingUiState.callOpen = true; datingUiState.tab = 'matches'; this.navigate('dating'); }
@@ -1645,6 +1786,8 @@ case 'store-uninstall': {const id=target.dataset.app||'';uninstallPhoneApp(this.
         break;
       }
       case 'chat-list': this.chatId = ''; this.renderPhone(); break;
+      case 'messages-filter': messagesUiState.filter=(target.dataset.filter as MessageFilter)||'all'; this.renderPhone(true); break;
+      case 'smart-reply': if(target.dataset.text && !this.pendingChat.has(this.chatId)) void this.sendChat(this.chatId, target.dataset.text, 'phone'); break;
       case 'person-phone': this.navigate('chats', this.selectedNpc); break;
       case 'person-chat': {
         const resident = this.actor(this.selectedNpc);
@@ -1668,8 +1811,19 @@ case 'store-uninstall': {const id=target.dataset.app||'';uninstallPhoneApp(this.
       case 'give-gift': {const qty=Number(target.closest('.gift-row')?.querySelector<HTMLSelectElement>('[data-gift-qty]')?.value||1);this.api.send({type:'giveGift',targetId:target.dataset.id||this.selectedNpc,item:target.dataset.item,quantity:qty,via:target.dataset.via||'person'});break;}
       case 'propose-marriage': void this.socialCommand({type:'proposeMarriage',targetId:target.dataset.id||this.selectedNpc,venueId:'rajwada'}); break;
       case 'household-upgrade': void this.socialCommand({type:'householdUpgrade',homeId:target.dataset.id||'home_sale'}); break;
-      case 'job': this.api.send({ type: 'job', role: target.dataset.role }); break;
+      case 'have-child': this.api.send({type:'haveChild'}); break;
+      case 'adopt-child': this.api.send({type:'haveChild',adopt:true}); break;
+      case 'continue-legacy': this.api.send({type:'continueLegacy',childId:target.dataset.id}); break;
+      case 'job': this.toast('Application bhej di — manager confirm karega…'); this.api.send({ type: 'job', role: target.dataset.role }); break;
+      case 'tech-job': this.toast('Application bhej di — manager confirm karega…'); this.api.send({ type: 'job', role: 'coder', venueId: target.dataset.venue, shiftIndex: Number(target.dataset.shift || 0), jobTitle: target.dataset.title }); break;
       case 'apply-opening': this.api.send({ type: 'applyJobOpening', openingId: target.dataset.id }); break;
+      case 'mail-filter': mailUiState.filter=(target.dataset.filter||'all') as MailFilter; this.renderPhone(true); break;
+      case 'mail-clear-search': mailUiState.query=''; this.renderPhone(true); break;
+      case 'mail-quick-reply': if(target.dataset.emailId){const text=target.dataset.text||'';this.drafts.set('work-email:'+target.dataset.emailId,text);const box=target.closest('article,details,section')?.querySelector<HTMLTextAreaElement>('textarea[name=text]');if(box){box.value=text;box.focus();}this.renderPhone(true);} break;
+      case 'wp-filter': workplaceUiState.jobFilterTab=(target.dataset.filter||'all') as JobFilterTab; this.renderPhone(true); break;
+      case 'wp-clear-search': workplaceUiState.jobSearchQuery=''; this.renderPhone(true); break;
+      case 'wp-expand': workplaceUiState.expandedRoleId=workplaceUiState.expandedRoleId===target.dataset.role?'':(target.dataset.role||''); this.renderPhone(true); break;
+      case 'wp-pf-toggle': workplaceUiState.pfDetailsOpen=!workplaceUiState.pfDetailsOpen; this.renderPhone(true); break;
       case 'work': this.api.send({ type: 'work' }); break;
       case 'work-waypoint': if (p && s) this.waypoint(workplaceStatus(p,s).destination || p.delivery || p.workplace, true); break;
       case 'remote-work-waypoint': if (p) { const destination = buildingWaypoint(p.home,'work'); if(destination) { dispatch('waypoint',destination); this.togglePhone(false); this.toast('Home laptop marked. Start a task there during your shift.'); } } break;
@@ -1693,9 +1847,12 @@ case 'store-uninstall': {const id=target.dataset.app||'';uninstallPhoneApp(this.
       case 'crime': this.api.send({ type: 'crime', kind: target.dataset.kind, targetId: ['assault', 'shoot'].includes(target.dataset.kind || '') ? this.selectedNpc || undefined : undefined }); break;
       case 'gang': this.api.send({ type: 'gang', action: target.dataset.gangAction, npcId: target.dataset.id }); break;
       case 'surrender': this.api.send({ type: 'surrender' }); break;
+      case 'court': this.api.send({ type: 'courtChoice', choice: target.dataset.choice }); break;
+      case 'court-expunge': this.api.send({ type: 'courtExpunge' }); break;
       case 'property': this.api.send({ type: 'property', buildingId: target.dataset.id }); break;
       case 'pay-bill': this.api.send({type:'payBill',billId:target.dataset.billId,source:target.dataset.source}); break;
       case 'aid': this.api.send({ type: 'aid' }); break;
+      case 'aid-tab': case 'aid-ledger-filter': if(handleAidAction(action,target.dataset))this.renderPhone(true); break;
       case 'aid-bed': this.api.send({ type: 'aidBed' }); break;
       case 'aid-job-help': this.api.send({ type: 'aidJobHelp' }); break;
       case 'vote':
@@ -1706,7 +1863,8 @@ case 'store-uninstall': {const id=target.dataset.app||'';uninstallPhoneApp(this.
         this.castVote(party);
         break;
       }
-      case 'furniture': this.startFurniture(target.dataset.kind!); break;
+      case 'home-furniture-filter': homeUiState.homeFurnitureFilter=(target.dataset.filter||'all') as HomeFurnitureFilter; this.renderPhone(true); break;
+      case 'furniture': homeUiState.selectedFurnitureId=target.dataset.kind||''; this.startFurniture(target.dataset.kind!); break;
       case 'move-furniture': { const prop = this.state?.furniture[p?.home || '']?.find(x => x.id === target.dataset.id); if (prop) this.startFurniture(prop.kind, prop.id, prop.rotation); break; }
       case 'rotate-furniture': { const prop = this.state?.furniture[p?.home || '']?.find(x => x.id === target.dataset.id); if (prop) this.api.send({ type: 'furniture', action: 'move', propId: prop.id, x: prop.x, y: prop.y, rotation: ((prop.rotation || 0) + 90) % 360 }); break; }
       case 'remove-furniture': this.api.send({ type: 'furniture', action: 'remove', propId: target.dataset.id }); break;
@@ -1746,7 +1904,7 @@ case 'store-uninstall': {const id=target.dataset.app||'';uninstallPhoneApp(this.
     switch (form.dataset.form) {
       case 'joint-transfer': void this.socialCommand({type:'jointTransfer',accountId:form.dataset.accountId,action:(event.submitter as HTMLButtonElement)?.value||'deposit',amount:Number(data.get('amount'))}); break;
       case 'work-email': if(text)void this.sendWorkEmail(String(data.get('emailId')),text);break;
-      case 'chat': if (text && !this.pendingChat.has(this.chatId)) { form.reset(); void this.sendChat(this.chatId, text, 'phone'); } break;
+      case 'chat': if (text && !this.pendingChat.has(this.chatId)) { this.drafts.delete('chat:'+this.chatId); form.reset(); void this.sendChat(this.chatId, text, 'phone'); } break;
       case 'nearby': if (text && !this.pendingChat.has(this.selectedNpc)) { form.reset(); void this.sendChat(this.selectedNpc, text, 'nearby'); } break;
       case 'meeting': {
         if (!this.state) return;
@@ -1800,7 +1958,7 @@ case 'store-uninstall': {const id=target.dataset.app||'';uninstallPhoneApp(this.
     if(this.destroyed||this.foodSubmitting)return;
     this.foodSubmitting=true;this.renderPhone(true);
     try {
-      const result=await this.confirmed({type:'foodOrder',items,tip:foodUiState.tip});
+      const result=await this.confirmed({type:'foodOrder',items,tip:foodUiState.tip,kitchenId:foodUiState.kitchenId});
       if(this.destroyed)return;
       if(result.ok){this.foodCart.clear();foodUiState.cartOpen=false;foodUiState.tip=0;}
       else this.toast(result.text||'The order was not accepted. Your selections are saved.');

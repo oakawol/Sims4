@@ -1,0 +1,299 @@
+/* INDORE TAXI — Rapido/Ola/Uber-style ride app (dark premium phone) */
+.taxi-app {
+  --taxi-yellow: #f7b500;
+  --taxi-yellow-2: #ffd23e;
+  --taxi-ink: #141414;
+  --taxi-card: rgba(255, 255, 255, .06);
+  --taxi-line: rgba(255, 255, 255, .11);
+  --taxi-muted: rgba(244, 246, 251, .68);
+  display: grid;
+  gap: 12px;
+  padding-bottom: 10px;
+}
+.taxi-app button { font: inherit; cursor: pointer; color: inherit; }
+.taxi-app button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---- vector map ---- */
+.taxi-map-wrap {
+  position: relative;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid rgba(247, 181, 0, .35);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, .38);
+  background: #e8f0e0;
+}
+.taxi-map { width: 100%; height: auto; display: block; touch-action: none; cursor: grab; }
+.taxi-map-wrap[data-taxi-map-viewport] { touch-action: none; }
+.taxi-map-controls { position:absolute; right:10px; bottom:44px; display:grid; gap:6px; z-index:3; }
+.taxi-map-controls button { width:34px; height:34px; border-radius:50%; border:1px solid rgba(0,0,0,.14);
+  background:rgba(255,255,255,.95); color:#263238; font-size:18px; font-weight:800; line-height:1;
+  box-shadow:0 4px 12px rgba(0,0,0,.22); display:grid; place-items:center; }
+.taxi-map-controls .taxi-map-recenter.following { background:var(--taxi-yellow); }
+.taxi-map-brand {
+  position: absolute; top: 10px; left: 10px;
+  display: inline-flex; align-items: center; gap: 7px;
+  background: rgba(16, 16, 16, .92); color: #fff;
+  font-size: 11px; font-weight: 800; letter-spacing: .09em;
+  padding: 7px 12px; border-radius: 999px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .3);
+}
+.taxi-map-brand b { color: var(--taxi-yellow-2); }
+.taxi-live-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: #2ecc71;
+  box-shadow: 0 0 0 0 rgba(46, 204, 113, .6); animation: taxi-ping 1.6s infinite;
+}
+@keyframes taxi-ping { 70% { box-shadow: 0 0 0 8px rgba(46, 204, 113, 0); } 100% { box-shadow: 0 0 0 0 rgba(46, 204, 113, 0); } }
+.taxi-map-cabs {
+  position: absolute; top: 10px; right: 10px;
+  background: rgba(255, 255, 255, .92); color: #263238;
+  font-size: 10.5px; font-weight: 700;
+  padding: 6px 10px; border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .18);
+}
+.taxi-eta-pill {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+  white-space: nowrap; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis;
+  background: var(--taxi-ink); color: var(--taxi-yellow-2);
+  font-size: 12px; font-weight: 800; letter-spacing: .01em;
+  padding: 8px 14px; border-radius: 999px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .35);
+}
+.taxi-eta-pill.wait { background: #5b4a12; color: #ffe9a8; }
+.taxi-pickup-pulse { transform-origin: center; transform-box: fill-box; animation: taxi-halo 1.8s ease-out infinite; }
+@keyframes taxi-halo { 0% { transform: scale(.55); opacity: .5; } 100% { transform: scale(1.8); opacity: 0; } }
+.taxi-cab-mine { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .35)); }
+
+/* ---- sheet ---- */
+.taxi-sheet {
+  background: linear-gradient(165deg, rgba(255, 255, 255, .085), rgba(255, 255, 255, .04));
+  border: 1px solid var(--taxi-line);
+  border-radius: 22px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, .28);
+}
+.taxi-sheet-title { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
+.taxi-muted { margin: 0; color: var(--taxi-muted); font-size: 12px; line-height: 1.5; }
+.taxi-outcome, .taxi-problem {
+  margin: 0; font-size: 12.5px; line-height: 1.45;
+  background: rgba(247, 181, 0, .13); border: 1px solid rgba(247, 181, 0, .4);
+  padding: 10px 12px; border-radius: 13px;
+}
+.taxi-dot { width: 11px; height: 11px; border-radius: 50%; flex: 0 0 11px; margin-top: 4px; }
+.taxi-dot.pickup { background: #1ba672; box-shadow: 0 0 0 3px rgba(27, 166, 114, .25); }
+.taxi-dot.drop { background: #e23744; border-radius: 3px; box-shadow: 0 0 0 3px rgba(226, 55, 68, .22); }
+
+/* pickup → Where to? */
+.taxi-where {
+  display: grid; grid-template-columns: 11px 1fr; column-gap: 11px; row-gap: 7px;
+  background: rgba(0, 0, 0, .28); border: 1px solid var(--taxi-line);
+  border-radius: 17px; padding: 13px 14px; align-items: start;
+}
+.taxi-from { margin: 0; display: grid; min-width: 0; }
+.taxi-from small, .taxi-route-line small {
+  font-size: 10px; text-transform: uppercase; letter-spacing: .09em; color: var(--taxi-muted);
+}
+.taxi-from strong { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.taxi-where-line { width: 2px; height: 14px; margin-left: 4.5px; background: repeating-linear-gradient(rgba(255,255,255,.45) 0 3px, transparent 3px 6px); }
+.taxi-search {
+  display: flex; align-items: center; gap: 6px;
+  background: rgba(255, 255, 255, .09); border: 1.5px solid rgba(247, 181, 0, .45);
+  border-radius: 13px; padding: 2px 6px 2px 12px; min-width: 0;
+}
+.taxi-search:focus-within { border-color: var(--taxi-yellow); box-shadow: 0 0 0 3px rgba(247, 181, 0, .22); }
+.game-ui #phone-wrap .taxi-search input {
+  flex: 1; min-width: 0; min-height: 0; background: transparent; border: 0; outline: 0;
+  color: inherit; font-size: 14.5px; font-weight: 600; padding: 10px 0; border-radius: 0;
+}
+.taxi-search input::placeholder { color: rgba(244, 246, 251, .45); font-weight: 500; }
+.taxi-search button { border: 0; background: transparent; width: 30px; height: 30px; flex: 0 0 30px; }
+
+/* quick chips */
+.taxi-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; }
+.taxi-chips::-webkit-scrollbar { display: none; }
+.taxi-chips button {
+  flex: 0 0 auto; border: 1px solid var(--taxi-line); background: var(--taxi-card);
+  border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: 12.5px;
+  transition: background .15s, border-color .15s, transform .12s;
+}
+.taxi-chips button:active { transform: scale(.96); }
+.taxi-chips button.active { background: var(--taxi-yellow); border-color: var(--taxi-yellow); color: var(--taxi-ink); }
+
+/* smart / recent destinations (top 4-5 only) */
+.taxi-suggestions { display: grid; gap: 8px; }
+.taxi-suggestion {
+  display: flex; align-items: center; gap: 12px; text-align: left; width: 100%;
+  background: var(--taxi-card); border: 1.5px solid transparent;
+  border-radius: 16px; padding: 11px 13px;
+  transition: border-color .15s, background .15s;
+}
+.taxi-suggestion.active { border-color: var(--taxi-yellow); background: rgba(247, 181, 0, .1); }
+.taxi-suggestion-icon {
+  width: 42px; height: 42px; flex: 0 0 42px; display: grid; place-items: center;
+  font-size: 20px; border-radius: 13px;
+  background: linear-gradient(145deg, rgba(247, 181, 0, .3), rgba(247, 181, 0, .1));
+}
+.taxi-suggestion-main { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.taxi-suggestion-main strong { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.taxi-suggestion-main small { color: var(--taxi-muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.taxi-suggestion-fare { font-weight: 800; font-size: 14px; color: var(--taxi-yellow-2); }
+
+/* ride tiers */
+.taxi-tiers { display: grid; gap: 8px; }
+.taxi-tier {
+  display: flex; align-items: center; gap: 12px; text-align: left; width: 100%;
+  background: var(--taxi-card); border: 1.5px solid var(--taxi-line);
+  border-radius: 17px; padding: 12px 14px;
+  transition: border-color .15s, background .15s, transform .12s;
+}
+.taxi-tier:active { transform: scale(.99); }
+.taxi-tier.active {
+  border-color: var(--taxi-yellow); background: rgba(247, 181, 0, .12);
+  box-shadow: 0 8px 20px rgba(247, 181, 0, .14);
+}
+.taxi-tier-icon { font-size: 27px; width: 40px; flex: 0 0 40px; text-align: center; }
+.taxi-tier-main { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.taxi-tier-main strong { font-size: 15px; }
+.taxi-tier-main small { color: var(--taxi-muted); font-size: 11.5px; }
+.taxi-tier-meta { display: grid; justify-items: end; gap: 1px; }
+.taxi-tier-meta b { font-size: 15.5px; }
+.taxi-tier.active .taxi-tier-meta b { color: var(--taxi-yellow-2); }
+.taxi-tier-meta small { color: var(--taxi-muted); font-size: 11px; font-weight: 700; }
+
+/* Book CTA + actions */
+.taxi-book-cta {
+  width: 100%; border: 0; border-radius: 16px; padding: 15px 16px;
+  background: linear-gradient(120deg, var(--taxi-yellow-2), var(--taxi-yellow));
+  color: var(--taxi-ink); font-size: 15.5px; font-weight: 850; letter-spacing: .01em;
+  box-shadow: 0 12px 26px rgba(247, 181, 0, .32);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: transform .12s, filter .15s;
+}
+.taxi-book-cta:active:not(:disabled) { transform: scale(.985); filter: brightness(1.05); }
+.taxi-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.taxi-btn {
+  border-radius: 14px; padding: 12px 10px; font-weight: 750; font-size: 13px;
+  border: 1px solid var(--taxi-line); background: var(--taxi-card);
+}
+.taxi-btn.danger {
+  width: 100%; color: #ffb3ab; border-color: rgba(226, 55, 68, .5);
+  background: rgba(226, 55, 68, .12);
+}
+
+/* ---- live tracking ---- */
+.taxi-track-head { display: flex; align-items: flex-start; gap: 12px; }
+.taxi-track-head > div { flex: 1; min-width: 0; }
+.taxi-track-head h3 { margin: 0; font-size: 18px; font-weight: 800; }
+.taxi-track-head p { margin: 3px 0 0; color: var(--taxi-muted); font-size: 12.5px; line-height: 1.45; }
+.taxi-otp {
+  flex: 0 0 auto; display: grid; justify-items: center; gap: 0;
+  background: var(--taxi-yellow); color: var(--taxi-ink);
+  border-radius: 14px; padding: 7px 14px 8px;
+  box-shadow: 0 10px 22px rgba(247, 181, 0, .3);
+}
+.taxi-otp small { font-size: 9px; font-weight: 850; letter-spacing: .22em; }
+.taxi-otp b { font-size: 21px; font-weight: 900; letter-spacing: .14em; line-height: 1.1; }
+.taxi-steps {
+  display: grid; grid-template-columns: repeat(4, 1fr); list-style: none;
+  margin: 0; padding: 0; position: relative;
+}
+.taxi-steps::before {
+  content: ''; position: absolute; top: 7px; left: 12.5%; right: 12.5%;
+  height: 3px; border-radius: 9px; background: rgba(255, 255, 255, .16);
+}
+.taxi-steps li { display: grid; justify-items: center; gap: 5px; position: relative; font-size: 10.5px; color: var(--taxi-muted); text-align: center; }
+.taxi-steps li i { width: 15px; height: 15px; border-radius: 50%; background: #3a4356; border: 2.5px solid #141a28; }
+.taxi-steps li.done { color: inherit; font-weight: 750; }
+.taxi-steps li.done i { background: var(--taxi-yellow); }
+.taxi-route-line {
+  display: grid; grid-template-columns: 11px minmax(0,1fr); column-gap: 11px; row-gap: 8px;
+  align-items: start; background: rgba(0, 0, 0, .28);
+  border: 1px solid var(--taxi-line); border-radius: 16px; padding: 13px 14px;
+}
+.taxi-route-line p { margin: 0; display: grid; min-width: 0; }
+.taxi-route-line strong { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.taxi-fare-chip {
+  grid-column: 1 / -1; justify-self: start; white-space: normal; overflow-wrap:anywhere;
+  background: rgba(247, 181, 0, .15); color: var(--taxi-yellow-2);
+  border: 1px solid rgba(247, 181, 0, .45);
+  font-size: 11.5px; font-weight: 800; padding: 7px 10px; border-radius: 999px;
+}
+.taxi-driver-row { display: flex; align-items: center; gap: 12px; }
+.taxi-driver-portrait {
+  position: relative; width: 52px; height: 52px; flex: 0 0 52px;
+  border-radius: 50%; display: grid; place-items: center; overflow: hidden;
+  background: linear-gradient(145deg, rgba(247, 181, 0, .45), rgba(247, 181, 0, .15));
+  border: 2px solid rgba(247, 181, 0, .55);
+  font-size: 21px; font-weight: 850; color: var(--taxi-yellow-2);
+}
+.taxi-driver-portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.taxi-driver-main { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.taxi-driver-main strong { font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.taxi-driver-main small { color: var(--taxi-muted); font-size: 12px; }
+.taxi-plate {
+  flex: 0 0 auto; display: grid; justify-items: center; gap: 0;
+  background: #f5f5f0; color: #141414; border: 1.5px solid #141414;
+  border-radius: 9px; padding: 5px 10px 6px;
+  font-weight: 900; font-size: 13.5px; letter-spacing: .06em; line-height: 1.15;
+  box-shadow: inset 0 0 0 2px #f5f5f0, inset 0 0 0 3.5px rgba(20, 20, 20, .25);
+}
+.taxi-plate small { font-size: 9px; font-weight: 700; letter-spacing: .04em; opacity: .65; }
+
+/* ---- Aaj ki taxi report ---- */
+.taxi-app .taxi-stats {
+  background: var(--taxi-card); border: 1px solid var(--taxi-line);
+  border-radius: 22px; padding: 16px; display: grid; gap: 4px;
+}
+.taxi-stats-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.taxi-stats-head h3 { margin: 0; font-size: 15.5px; font-weight: 800; }
+.taxi-stats-head span {
+  font-size: 10.5px; font-weight: 800; letter-spacing: .06em;
+  background: rgba(247, 181, 0, .15); color: var(--taxi-yellow-2);
+  border: 1px solid rgba(247, 181, 0, .4); padding: 4px 9px; border-radius: 999px;
+}
+.taxi-app .taxi-stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 4px; }
+.taxi-app .taxi-stat-grid > div {
+  background: rgba(0, 0, 0, .3); border: 1px solid var(--taxi-line);
+  border-radius: 14px; padding: 10px 6px; text-align: center;
+}
+.taxi-app .taxi-stat-grid strong { display: block; font-size: 16.5px; font-weight: 850; color: var(--taxi-yellow-2); }
+.taxi-app .taxi-stat-grid small { font-size: 9.5px; color: var(--taxi-muted); }
+.taxi-app .taxi-stats h4 { margin: 13px 0 6px; font-size: 12.5px; font-weight: 800; }
+.taxi-app .taxi-row { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0; font-size: 12.5px; }
+.taxi-app .taxi-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taxi-app .taxi-row b { white-space: nowrap; }
+.taxi-live-sub { margin: 0 0 6px; padding-left: 22px; }
+.taxi-app .taxi-chart { display: flex; align-items: flex-end; gap: 7px; height: 82px; }
+.taxi-app .taxi-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 2px; }
+.taxi-app .taxi-bar i {
+  display: block; width: 100%; min-height: 4px; border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(180deg, var(--taxi-yellow-2), var(--taxi-yellow));
+}
+.taxi-app .taxi-bar b { font-size: 10.5px; }
+.taxi-app .taxi-bar small { font-size: 9px; color: var(--taxi-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .taxi-live-dot, .taxi-pickup-pulse { animation: none; }
+}
+
+/* Driver asks OTP at pickup: 4 big tap targets, wrong pick stays red. */
+.taxi-otp-ask { display: grid; gap: 10px; padding: 14px; border-radius: 16px;
+  border: 1px solid rgba(247, 181, 0, .45); background: rgba(247, 181, 0, .08); }
+.taxi-otp-ask p { margin: 0; font-size: 13.5px; line-height: 1.45; }
+.taxi-otp-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.taxi-otp-option { border-radius: 14px; padding: 15px 10px; font-size: 20px; font-weight: 900;
+  letter-spacing: .18em; font-variant-numeric: tabular-nums;
+  border: 1.5px solid var(--taxi-line); background: var(--taxi-card);
+  transition: transform .12s, border-color .15s, background .15s; }
+.taxi-otp-option:hover:not(:disabled) { border-color: var(--taxi-yellow); }
+.taxi-otp-option:active:not(:disabled) { transform: scale(.97); }
+.taxi-otp-option.wrong { border-color: rgba(226, 55, 68, .8); background: rgba(226, 55, 68, .16);
+  color: #ffb3ab; text-decoration: line-through; }
+.taxi-otp-retry { color: #ffb3ab; font-weight: 700; }
+.gig-panel{margin:12px;padding:14px;border-radius:16px;background:rgba(30,41,59,.72);border:1px solid rgba(255,255,255,.1);color:#e2e8f0;display:grid;gap:8px}
+.gig-panel header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.gig-panel button{background:#10b981;color:#052e22;border:0;border-radius:999px;padding:9px 14px;font-weight:700;cursor:pointer}
+.gig-panel button:disabled{opacity:.45;cursor:not-allowed}
+.gig-offer,.gig-active{display:grid;gap:6px;padding:10px;border-radius:12px;background:rgba(16,185,129,.12)}
+.gig-panel input{width:90px;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:#0f172a;color:#fff}

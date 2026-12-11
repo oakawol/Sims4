@@ -12,6 +12,7 @@ import {
 } from './npc-persona';
 export { phoneNumberFor, instagramHandleFor };
 import { fixProfileGender, fixSelfGender, genderedTemplate, gf } from './gender-grammar';
+import { ADULT_AGE } from './lifecycle';
 
 /**
  * DilSe — Tinder-style dating for Indore Life.
@@ -119,11 +120,20 @@ export const datingActor = (state: WorldState, id: string) => state.players[id] 
 const isPlayer = (state: WorldState, id: string) => !!state.players[id];
 const dayOf = (at: number) => Math.floor(at / 1440);
 
+const datingBackfilled = new WeakMap<WorldState, number>();
 export function ensureDating(state: WorldState): DatingState {
   const dating = state.dating ??= { profiles: {}, swipes: [], matches: [], lastTickAt: state.minutes, sequence: 0 };
   dating.profiles ??= {}; dating.swipes ??= []; dating.matches ??= [];
   dating.sequence ??= 0; dating.lastTickAt ??= state.minutes;
-  for (const npc of Object.values(state.npcs)) ensureProfile(state, npc);
+  // Backfill authored NPC profiles only when the roster grew. This runs
+  // on every eligibility/candidate check; rescanning 450 residents (and
+  // re-fixing every profile's gendered text) per call was O(n^2) in the
+  // autonomous DilSe sweep.
+  const npcCount = Object.keys(state.npcs).length;
+  if (datingBackfilled.get(state) !== npcCount) {
+    datingBackfilled.set(state, npcCount);
+    for (const npc of Object.values(state.npcs)) ensureProfile(state, npc);
+  }
   return dating;
 }
 
@@ -238,7 +248,7 @@ export function isCommitted(actor: Actor, otherId?: string): boolean {
 }
 
 /** Why `viewer` may not see/swipe `candidate`; '' when eligible. */
-export function datingIneligibility(state: WorldState, viewer: Actor, candidate: Actor): string {
+export function datingIneligibility(state: WorldState, viewer: Actor, candidate: Actor, matchedWith?: Set<string>): string {
   if (viewer.id === candidate.id) return 'self';
   const dating = ensureDating(state);
   const mine = ensureProfile(state, viewer), theirs = ensureProfile(state, candidate);
@@ -252,7 +262,7 @@ export function datingIneligibility(state: WorldState, viewer: Actor, candidate:
   if (isPlayer(state, candidate.id) && !theirs.optIn) return 'not-opted-in';
   const availability = datingAvailability(state, candidate);
   if (availability === 'jail' || availability === 'hospital') return availability;
-  if (dating.matches.some(m => !m.blockedBy && m.participantIds.includes(viewer.id) && m.participantIds.includes(candidate.id))) return 'already-matched';
+  if (matchedWith ? matchedWith.has(candidate.id) : dating.matches.some(m => !m.blockedBy && m.participantIds.includes(viewer.id) && m.participantIds.includes(candidate.id))) return 'already-matched';
   return '';
 }
 
@@ -292,12 +302,24 @@ export function datingCandidates(state: WorldState, viewer: Actor, opts: { query
   const query = (opts.query || '').trim().toLowerCase();
   const filter = opts.filter || 'all';
   const out: DatingCandidate[] = [];
+  // Index matches/cooldowns once: per-candidate scans made Discover
+  // O(n * (matches + swipes)) at 450 residents.
+  const matchedWith = new Set<string>();
+  for (const m of dating.matches) if (!m.blockedBy && m.participantIds.includes(viewer.id)) for (const id of m.participantIds) matchedWith.add(id);
+  const cooldowns = new Map<string, number>();
+  for (const swipe of dating.swipes) {
+    if (swipe.fromId !== viewer.id) continue;
+    const until = swipe.status === 'passed' ? swipe.at + PASS_COOLDOWN_MINUTES
+      : swipe.status === 'declined' ? swipe.at + DECLINE_COOLDOWN_MINUTES
+      : swipe.status === 'pending' ? Number.POSITIVE_INFINITY : 0;
+    if (until > (cooldowns.get(swipe.toId) || 0)) cooldowns.set(swipe.toId, until);
+  }
   for (const candidate of [...Object.values(state.players), ...Object.values(state.npcs)]) {
-    if (datingIneligibility(state, viewer, candidate)) continue;
+    if (datingIneligibility(state, viewer, candidate, matchedWith)) continue;
     const profile = ensureProfile(state, candidate);
     if (!preferenceAllows(mine.preference, candidate.gender)) continue;
     if (!preferenceAllows(profile.preference, viewer.gender)) continue;
-    if (cooldownUntil(state, viewer.id, candidate.id) > state.minutes) continue;
+    if ((cooldowns.get(candidate.id) || 0) > state.minutes) continue;
     const area = datingArea(state, candidate);
     const availability = datingAvailability(state, candidate);
     const player = isPlayer(state, candidate.id);
@@ -1381,22 +1403,22 @@ export function npcDilSeEligible(state: WorldState, a: Actor): boolean {
   if (anyA.lifeStage && anyA.lifeStage !== 'adult') return false;
   if (anyA.retired) return false;
   const age = a.age ?? 0;
-  if (age < 22 || age > 59) return false; // kid/teen/elder never date on DilSe
+  if (age < ADULT_AGE || age > 59) return false; // kid/teen/elder never date on DilSe
   if (a.gangResident || a.nightVisitor || a.id === 'civic_pujari') return false;
   if (a.marriedTo || a.householdId || isCommitted(a)) return false;
   if (a.jailUntil > state.minutes || a.hospitalUntil > state.minutes) return false;
   return true;
 }
 
-const npcMatchBusy = (state: WorldState, id: string) =>
-  ensureDating(state).matches.some(m => !m.blockedBy && m.participantIds.includes(id));
-
 function npcDilSeSwipe(state: WorldState) {
   const dating = ensureDating(state);
   const active = dating.matches.filter(m => m.autonomous && !m.blockedBy).length;
   if (active >= NPC_DILSE_MAX_ACTIVE) return;
+  // One busy-set for the whole sweep instead of a matches scan per single.
+  const busy = new Set<string>();
+  for (const m of dating.matches) if (!m.blockedBy) for (const id of m.participantIds) busy.add(id);
   const singles = Object.values(state.npcs)
-    .filter(a => npcDilSeEligible(state, a) && !npcMatchBusy(state, a.id))
+    .filter(a => npcDilSeEligible(state, a) && !busy.has(a.id))
     .sort((x, y) => x.id.localeCompare(y.id));
   if (singles.length < 2) return;
   // Rotating cursor: one swiper per tick, everyone gets turns over days.
@@ -1405,7 +1427,7 @@ function npcDilSeSwipe(state: WorldState) {
     const swiper = singles[cursor];
     if (!isNpcPhoneFree(swiper, state)) continue;
     const candidates = datingCandidates(state, swiper)
-      .filter(c => !c.isPlayer && npcDilSeEligible(state, c.actor) && !npcMatchBusy(state, c.actor.id))
+      .filter(c => !c.isPlayer && npcDilSeEligible(state, c.actor) && !busy.has(c.actor.id))
       .map(c => ({ c, score: Math.min(npcSwipeScore(state, swiper, c.actor, 'like'), npcSwipeScore(state, c.actor, swiper, 'like')) }))
       .filter(v => v.score >= 0.5)
       .sort((x, y) => y.score - x.score);
@@ -1426,7 +1448,7 @@ function npcDilSeCoupleStep(state: WorldState, match: DatingMatch) {
   // stop their own progression; only hard exclusions do.
   for (const p of [a, b]) {
     const anyP = p as Actor & { ageGroup?: string; lifeStage?: string; retired?: boolean };
-    if ((p.age ?? 0) < 22 || (p.age ?? 0) > 59 || anyP.retired || p.gangResident || p.nightVisitor) return;
+    if ((p.age ?? 0) < ADULT_AGE || (p.age ?? 0) > 59 || anyP.retired || p.gangResident || p.nightVisitor) return;
     if (anyP.ageGroup && anyP.ageGroup !== 'adult') return;
     if (anyP.lifeStage && anyP.lifeStage !== 'adult') return;
     if (p.marriedTo && p.marriedTo !== (p.id === a.id ? b.id : a.id)) return;

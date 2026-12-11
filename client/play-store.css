@@ -1,5 +1,15 @@
 /* In-game Play Store — real-store layout, game dark premium theme. */
-.ps-store,.ps-detail{color:#f1f5f9}
+.ps-store,.ps-detail{color:#f1f5f9;width:100%;max-width:100%;min-width:0;overflow-x:clip}
+.ps-store *,.ps-detail *{min-width:0}
+.ps-detail-head>div{flex:1;min-width:0}
+.ps-detail-head h2,.ps-dev,.ps-tagline{overflow-wrap:anywhere}
+.ps-stats>span{flex:1;min-width:0;text-align:center}
+.ps-detail-actions{max-width:100%}
+.ps-detail .app-download{flex:1 1 auto;min-width:0;max-width:100%}
+.ps-detail .app-download-main{min-width:0}
+.ps-detail .app-download-meta{flex-wrap:wrap;white-space:normal}
+.ps-gate{max-width:100%}
+.ps-shots{max-width:100%}
 .ps-search{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:10px 15px;margin:4px 0 12px}
 .ps-search svg{width:18px;height:18px;flex:none;opacity:.75}
 .ps-search input{flex:1;min-width:0;background:none;border:0;outline:0;color:#fff;font:inherit;font-size:14px}
@@ -81,3 +91,26 @@
 .ps-review p{font-size:13px;line-height:1.5;margin:5px 0 4px;color:rgba(241,245,249,.92)}
 .ps-review small{font-size:11px;opacity:.55}
 .ps-detail .app-download{flex:1}
+
+/* Storage / mobile-data gates + ranked charts + review summary. */
+.ps-gates{display:flex;flex-direction:column;gap:8px;margin:4px 0 12px}
+.ps-detail .ps-gates{margin-top:12px}
+.ps-gate{display:flex;align-items:center;gap:11px;border-radius:14px;padding:11px 13px;border:1px solid rgba(74,222,128,.35);background:rgba(15,157,88,.1)}
+.ps-gate.is-blocked{border-color:rgba(251,191,36,.5);background:rgba(251,191,36,.09)}
+.ps-gate-icon{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:13px;background:rgba(74,222,128,.2);color:#4ade80}
+.ps-gate.is-blocked .ps-gate-icon{background:rgba(251,191,36,.2);color:#fbbf24}
+.ps-gate-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ps-gate-text strong{font-size:13px;color:#fff}
+.ps-gate-text small{font-size:11.5px;line-height:1.45;color:rgba(241,245,249,.72)}
+.ps-storage-meter{display:block;height:6px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;margin-top:6px}
+.ps-storage-meter i{display:block;height:100%;border-radius:99px;background:#0f9d58}
+.ps-gate.is-blocked .ps-storage-meter i{background:#f59e0b}
+.ps-featured-card{position:relative;width:116px}
+.ps-rank{position:absolute;top:9px;right:11px;font:900 15px/1 Arial,sans-serif;color:rgba(255,255,255,.45)}
+.ps-featured-card[data-chart-rank="1"]{border-color:rgba(251,191,36,.65);background:rgba(251,191,36,.09)}
+.ps-featured-card[data-chart-rank="1"] .ps-rank{color:#fbbf24}
+.ps-chart-bar{display:block;width:100%;height:5px;border-radius:99px;background:rgba(255,255,255,.13);overflow:hidden;margin-top:3px}
+.ps-chart-bar i{display:block;height:100%;border-radius:99px;background:#0f9d58}
+.ps-review-summary{font-size:11.5px!important;color:rgba(241,245,249,.62)!important;margin:-4px 0 4px!important}
+.ps-helpful-badge{font-style:normal;font-size:9px;font-weight:800;letter-spacing:.4px;color:#4ade80;border:1px solid rgba(74,222,128,.5);border-radius:999px;padding:2px 7px;vertical-align:2px;white-space:nowrap}
+.ps-review-head strong{min-width:0;overflow-wrap:anywhere}

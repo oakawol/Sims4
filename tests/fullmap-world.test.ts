@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { grassBlockDecor, grassBlocks } from '../shared/grass-blocks';
 import { BUILDING_LABEL_ANCHORS, ROAD_NAME_LABELS, TOWN, TOWN_DISTRICTS } from '../shared/world';
 
-const REQUIRED_ROADS = ['MG Road', 'AB Road', 'Rajwada Marg', 'Sarafa Lane',
+const REQUIRED_ROADS = ['Indore Expressway', 'AB Road', 'Rajwada Marg', 'Sarafa Lane',
   'Bhawarkuan Main Rd', 'Palasia Link Rd', 'Residency Road', 'Station Road'];
-const REQUIRED_DISTRICTS = ['NORTH CIVIC ENCLAVE', 'RAJWADA HERITAGE CORE', 'EAST COMMERCIAL STRIP',
-  'EDUCATION & MULTIPLEX CAMPUS', 'WEST RESIDENTIAL COLONY', 'SOUTH GARDEN SUBURB'];
+const REQUIRED_DISTRICTS = ['WEST RESIDENTIAL', 'CENTER COMMERCIAL', 'EAST TECH'];
 
 const overlaps = (a: { x: number; y: number; w: number; h: number },
   b: { x: number; y: number; w: number; h: number }) =>
@@ -17,7 +16,7 @@ describe('full-map named roads', () => {
     for (const road of TOWN.roads) {
       expect(road.id, JSON.stringify(road.points)).toBeTruthy();
       expect(road.name).toBeTruthy();
-      expect(road.width).toBe(4);
+      expect(road.width).toBe(road.id === 'indore-expressway' ? 8 : 4);
     }
     expect(new Set(TOWN.roads.map(r => r.id)).size).toBe(TOWN.roads.length);
     expect(new Set(TOWN.roads.map(r => r.name)).size).toBe(TOWN.roads.length);
@@ -54,10 +53,10 @@ describe('full-map named roads', () => {
 });
 
 describe('full-map district watermarks', () => {
-  it('exports all six districts on TOWN and TOWN_DISTRICTS, inside the map', () => {
+  it('exports all three zone districts on TOWN and TOWN_DISTRICTS, inside the map', () => {
     expect(TOWN.districts).toBe(TOWN_DISTRICTS);
     expect(TOWN_DISTRICTS.map(d => d.name)).toEqual(REQUIRED_DISTRICTS);
-    expect(new Set(TOWN_DISTRICTS.map(d => d.id)).size).toBe(6);
+    expect(new Set(TOWN_DISTRICTS.map(d => d.id)).size).toBe(3);
     for (const district of TOWN_DISTRICTS) {
       expect(district.x).toBeGreaterThanOrEqual(0);
       expect(district.y).toBeGreaterThanOrEqual(0);
@@ -81,16 +80,16 @@ describe('full-map district watermarks', () => {
       expect(b.y + b.h / 2).toBeGreaterThanOrEqual(d.y);
       expect(b.y + b.h / 2).toBeLessThanOrEqual(d.y + d.h);
     };
-    contains('NORTH CIVIC ENCLAVE', 'hospital');
-    contains('NORTH CIVIC ENCLAVE', 'police');
-    contains('RAJWADA HERITAGE CORE', 'rajwada');
-    contains('RAJWADA HERITAGE CORE', 'mandir');
-    contains('EAST COMMERCIAL STRIP', 'office');
-    contains('EAST COMMERCIAL STRIP', 'garage');
-    contains('EDUCATION & MULTIPLEX CAMPUS', 'school');
-    contains('EDUCATION & MULTIPLEX CAMPUS', 'multiplex');
-    contains('WEST RESIDENTIAL COLONY', 'playerhome');
-    contains('SOUTH GARDEN SUBURB', 'home_shop');
+    contains('CENTER COMMERCIAL', 'hospital');
+    contains('CENTER COMMERCIAL', 'police');
+    contains('WEST RESIDENTIAL', 'rajwada');
+    contains('WEST RESIDENTIAL', 'mandir');
+    contains('EAST TECH', 'office');
+    contains('CENTER COMMERCIAL', 'garage');
+    contains('WEST RESIDENTIAL', 'school');
+    contains('EAST TECH', 'multiplex');
+    contains('WEST RESIDENTIAL', 'playerhome');
+    contains('WEST RESIDENTIAL', 'home_shop');
   });
 });
 
@@ -114,7 +113,7 @@ describe('grass-block enrichment', () => {
     const decor = grassBlockDecor();
     expect(grassBlockDecor()).toBe(decor);
     expect(grassBlocks().length).toBeGreaterThan(40);
-    for (const kind of ['pocket-park', 'footpath', 'bench', 'flowerbed', 'lamp', 'tree', 'parking-bay'])
+    for (const kind of ['pocket-park', 'footpath', 'bench', 'flowerbed', 'lamp', 'tree'])
       expect(decor.filter(d => d.kind === kind).length, kind).toBeGreaterThanOrEqual(10);
   });
 

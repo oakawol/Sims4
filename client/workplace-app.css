@@ -1,0 +1,108 @@
+/* WorkPlace — LinkedIn / Naukri / EPFO portal. Dark-slate glass, SF/Inter. */
+.game-ui #phone-wrap .wp-status,.game-ui #phone-wrap .wp-epfo,.game-ui #phone-wrap .wp-vacancies,.game-ui #phone-wrap .wp-careers{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Segoe UI",sans-serif;
+  font-variant-numeric:tabular-nums;color:#f1f5f9;
+}
+.game-ui #phone-wrap .wp-status,.game-ui #phone-wrap .wp-epfo{
+  background:rgba(15,22,34,.90);border:1px solid rgba(255,255,255,.10);border-radius:18px;
+  padding:14px;margin:0 0 12px;backdrop-filter:blur(14px);box-shadow:0 12px 28px rgba(0,0,0,.28);
+}
+.game-ui #phone-wrap .wp-eyebrow{font-size:7px;letter-spacing:1.8px;color:#7dd3fc;font-weight:700}
+.game-ui #phone-wrap .wp-status strong{display:block;font-size:16px;margin:5px 0 3px}
+.game-ui #phone-wrap .wp-status p{font-size:10px;color:#cbd5e1;margin:0 0 8px;line-height:1.5}
+.game-ui #phone-wrap .wp-status-head{display:flex;align-items:center;gap:10px;margin:6px 0 9px}
+.game-ui #phone-wrap .wp-status-head>div{flex:1;min-width:0}
+.game-ui #phone-wrap .wp-status-head strong{margin:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.game-ui #phone-wrap .wp-status-head small{color:#94a3b8;font-size:10px}
+.game-ui #phone-wrap .wp-status-emoji{font-size:24px;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.30);border-radius:12px;padding:7px;line-height:1}
+.game-ui #phone-wrap .wp-pin-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#e2e8f0;
+  border-radius:999px;padding:6px 10px;font-size:10px;font-weight:600;cursor:pointer;white-space:nowrap}
+.game-ui #phone-wrap .wp-pin-btn:hover{background:rgba(56,189,248,.22)}
+.game-ui #phone-wrap .wp-shift-pill{display:inline-block;background:rgba(148,163,184,.16);border:1px solid rgba(148,163,184,.35);
+  color:#e2e8f0;border-radius:999px;padding:5px 10px;font-size:10px;font-weight:600}
+.game-ui #phone-wrap .wp-shift-live{background:rgba(16,185,129,.16);border-color:rgba(16,185,129,.45);color:#6ee7b7;animation:wp-pulse 1.6s ease-in-out infinite}
+@keyframes wp-pulse{0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,.35)}50%{box-shadow:0 0 0 5px rgba(16,185,129,0)}}
+.game-ui #phone-wrap .wp-promo{margin-top:10px}
+.game-ui #phone-wrap .wp-promo-row{display:flex;justify-content:space-between;font-size:10px;color:#cbd5e1;margin-bottom:5px}
+.game-ui #phone-wrap .wp-promo-track{height:6px;background:rgba(255,255,255,.10);border-radius:99px;overflow:hidden}
+.game-ui #phone-wrap .wp-promo-track>i{display:block;height:100%;background:linear-gradient(90deg,#0ea5e9,#34d399);border-radius:99px;transition:width .4s ease}
+.game-ui #phone-wrap .wp-degree-badge{display:inline-block;margin-top:8px;background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.40);
+  color:#fcd34d;border-radius:999px;padding:4px 9px;font-size:9px;font-weight:600}
+.game-ui #phone-wrap .wp-promo-hint{display:block;margin-top:7px;color:#94a3b8;font-size:9px}
+/* EPFO passbook */
+.game-ui #phone-wrap .wp-epfo-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.game-ui #phone-wrap .wp-epfo-head strong{font-size:13px;flex:1}
+.game-ui #phone-wrap .wp-epfo-pill{background:rgba(52,211,153,.15);border:1px solid rgba(52,211,153,.40);color:#6ee7b7;
+  border-radius:999px;padding:3px 8px;font-size:9px;font-weight:700}
+.game-ui #phone-wrap .wp-info-btn{background:none;border:0;color:#7dd3fc;font-size:10px;font-weight:600;cursor:pointer;padding:4px 2px}
+.game-ui #phone-wrap .wp-epfo-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:11px 0 9px}
+.game-ui #phone-wrap .wp-epfo-grid>span{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:12px;
+  padding:9px 10px;font-size:9px;color:#94a3b8;display:flex;flex-direction:column;gap:3px}
+.game-ui #phone-wrap .wp-epfo-grid strong{font-size:14px;color:#f8fafc}
+.game-ui #phone-wrap .wp-epfo-grid .wp-gold{color:#fcd34d}
+.game-ui #phone-wrap .wp-age-track{margin:2px 0 9px}
+.game-ui #phone-wrap .wp-backstop-badge{display:inline-block;background:rgba(16,185,129,.13);border:1px solid rgba(16,185,129,.38);
+  color:#6ee7b7;border-radius:999px;padding:4px 9px;font-size:9px;font-weight:600}
+.game-ui #phone-wrap .wp-epfo-note{font-size:10px;color:#cbd5e1;line-height:1.6;margin:10px 0 0}
+/* Vacancies */
+.game-ui #phone-wrap .wp-section-head{display:flex;justify-content:space-between;align-items:baseline;margin:14px 2px 8px}
+.game-ui #phone-wrap .wp-section-head h3{margin:0;font-size:13px;color:#f1f5f9}
+.game-ui #phone-wrap .wp-section-head span{font-size:10px;color:#94a3b8}
+.game-ui #phone-wrap .wp-vacancy-empty{background:rgba(15,22,34,.75);border:1px solid rgba(255,255,255,.09);border-radius:12px;
+  padding:10px 12px;font-size:10px;color:#cbd5e1;margin:0}
+.game-ui #phone-wrap .wp-vacancy-card{position:relative;background:rgba(6,40,28,.55);border:1px solid rgba(52,211,153,.45);
+  border-radius:16px;padding:12px;margin-bottom:9px;box-shadow:0 0 18px rgba(16,185,129,.18)}
+.game-ui #phone-wrap .wp-hiring-badge{position:absolute;top:-8px;right:12px;background:#059669;color:#fff;font-size:8px;
+  font-weight:800;letter-spacing:.6px;border-radius:999px;padding:3px 8px}
+.game-ui #phone-wrap .wp-vacancy-main{display:flex;flex-direction:column;gap:4px;margin-bottom:9px}
+.game-ui #phone-wrap .wp-vacancy-main strong{font-size:13px}
+.game-ui #phone-wrap .wp-vacancy-main small{font-size:10px;color:#cbd5e1;line-height:1.45}
+.game-ui #phone-wrap .wp-vacancy-meta{color:#94a3b8}
+.game-ui #phone-wrap .wp-pay{color:#6ee7b7}
+.game-ui #phone-wrap .wp-applied-badge{display:inline-block;background:rgba(52,211,153,.18);border:1px solid rgba(52,211,153,.45);
+  color:#6ee7b7;border-radius:999px;padding:6px 12px;font-size:11px;font-weight:700}
+/* Careers */
+.game-ui #phone-wrap .wp-search{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.13);border-radius:999px;padding:8px 13px}
+.game-ui #phone-wrap .wp-search input{flex:1;min-width:0;background:none;border:0;outline:none;color:#f8fafc;font-size:12px;font-family:inherit}
+.game-ui #phone-wrap .wp-search input::placeholder{color:#94a3b8}
+.game-ui #phone-wrap .wp-search-clear{background:rgba(255,255,255,.12);border:0;color:#e2e8f0;width:20px;height:20px;border-radius:50%;cursor:pointer;font-size:10px;line-height:1}
+.game-ui #phone-wrap .wp-chips{display:flex;gap:7px;overflow-x:auto;padding:10px 1px 4px;scrollbar-width:none}
+.game-ui #phone-wrap .wp-chips::-webkit-scrollbar{display:none}
+.game-ui #phone-wrap .wp-chip{flex-shrink:0;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);color:#cbd5e1;
+  border-radius:999px;padding:6px 11px;font-size:10px;font-weight:600;cursor:pointer}
+.game-ui #phone-wrap .wp-chip-active{background:#0a66c2;border-color:#0a66c2;color:#fff}
+.game-ui #phone-wrap .wp-career-card{background:rgba(15,22,34,.88);border:1px solid rgba(255,255,255,.10);border-radius:16px;
+  padding:11px;margin-bottom:9px;backdrop-filter:blur(12px)}
+.game-ui #phone-wrap .wp-career-current{border-color:rgba(52,211,153,.50)}
+.game-ui #phone-wrap .wp-career-main{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:0;
+  text-align:left;cursor:pointer;color:inherit;font-family:inherit}
+.game-ui #phone-wrap .wp-career-icon{font-size:20px;background:color-mix(in srgb,var(--job-color) 26%,transparent);
+  border:1px solid color-mix(in srgb,var(--job-color) 55%,transparent);border-radius:12px;padding:8px;line-height:1;flex-shrink:0}
+.game-ui #phone-wrap .wp-career-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.game-ui #phone-wrap .wp-career-text strong{font-size:13px;color:#f8fafc}
+.game-ui #phone-wrap .wp-career-text small{font-size:10px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.game-ui #phone-wrap .wp-career-tags{display:flex;gap:5px;flex-wrap:wrap}
+.game-ui #phone-wrap .wp-career-tags span{background:rgba(255,255,255,.07);border-radius:999px;padding:2px 7px;font-size:9px;color:#cbd5e1}
+.game-ui #phone-wrap .wp-career-pay{display:flex;flex-direction:column;align-items:flex-end;flex-shrink:0}
+.game-ui #phone-wrap .wp-career-pay b{color:#6ee7b7;font-size:13px}
+.game-ui #phone-wrap .wp-career-pay small{color:#94a3b8;font-size:9px}
+.game-ui #phone-wrap .wp-career-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:9px}
+.game-ui #phone-wrap .wp-apply-btn{background:linear-gradient(135deg,#0a66c2,#2563eb);border:0;color:#fff;border-radius:999px;
+  padding:8px 20px;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(37,99,235,.40)}
+.game-ui #phone-wrap .wp-apply-btn:hover{filter:brightness(1.12)}
+.game-ui #phone-wrap .wp-apply-btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.game-ui #phone-wrap .wp-current-badge{background:rgba(52,211,153,.18);border:1px solid rgba(52,211,153,.45);color:#6ee7b7;
+  border-radius:999px;padding:7px 14px;font-size:11px;font-weight:700}
+.game-ui #phone-wrap .wp-career-drawer{margin-top:10px;border-top:1px solid rgba(255,255,255,.09);padding-top:9px}
+.game-ui #phone-wrap .wp-career-drawer p{font-size:10px;color:#cbd5e1;line-height:1.6;margin:0 0 6px}
+.game-ui #phone-wrap .wp-drawer-tip{color:#94a3b8}
+.game-ui #phone-wrap .wp-ladder{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:4px}
+.game-ui #phone-wrap .wp-ladder-step{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);border-radius:9px;
+  padding:5px 8px;font-size:9px;color:#cbd5e1}
+.game-ui #phone-wrap .wp-ladder-step b{color:#6ee7b7}
+.game-ui #phone-wrap .wp-ladder-arrow{color:#64748b;font-size:10px}
+.game-ui #phone-wrap .wp-no-results{font-size:11px;color:#94a3b8;text-align:center;padding:16px 8px}
+
+/* Leave probation: greyed but clickable so the reason shows on tap */
+.game-ui #phone-wrap .leave-card .btn.leave-locked{opacity:.45;filter:grayscale(.8);cursor:not-allowed}

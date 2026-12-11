@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Simulation } from '../shared/sim';
 import { createState } from '../shared/world';
 import { restaurantSeatPoint } from '../shared/restaurant';
+import { pinOnDuty } from './helpers/roster';
 import { isSeatedActor } from '../client/seat-render';
 
 function town() {
@@ -66,7 +67,7 @@ describe('restaurant diners sit and eat instead of wandering', () => {
     const sim = town();
     const waiter = Object.values(sim.state.npcs).find(a => a.job === 'Restaurant server')!;
     Object.assign(waiter, { zone: 'cafe', x: 16, y: 20 });
-    waiter.shift = [360, 1440]; waiter.workdays = 7;
+    pinOnDuty(waiter, [360, 1440]);
     for (const key of Object.keys(waiter.needs) as (keyof typeof waiter.needs)[]) waiter.needs[key] = 100;
     sim.tick(0.2);
     expect(waiter.activity).not.toBe('Serving customers');

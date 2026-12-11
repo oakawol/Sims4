@@ -38,7 +38,19 @@ export function workPerformance(input:{length:number;scheduledMinutes:number;att
   return {attendance:round(attendance*100),qualifies,perfect,points};
 }
 export function careerTitle(role:Role,level=0):string { return TITLES[role][Math.max(0,Math.min(3,level))]; }
-export function careerDailyPay(role:Role,level=0):number { return Math.floor(Math.floor(CAREERS[role].salary)*(1+.12*Math.max(0,Math.min(3,level)))); }
+/** Design daily salary per role (gross, before 5% Community Aid tax and
+ *  2% PF). Every job carries the permanent +₹900/day raise — the corporate
+ *  coder rate is ₹430 + ₹900 = ₹1,330/day — and the gaps between roles keep
+ *  the CAREERS ordering. Player contract pay and NPC career pay both read
+ *  this one table, so WorkPlace, the payslip and actual pay always match. */
+export const DESIGN_DAILY_PAY: Record<Role,number> = {
+  coder:1330, teacher:1230, police:1080, bartender:1080, paramedic:1030,
+  firefighter:1030, mechanic:980, courier:910, barista:850, shop:830,
+};
+export function careerDailyPay(role:Role,level=0):number { return Math.floor(DESIGN_DAILY_PAY[role]*(1+.12*Math.max(0,Math.min(3,level)))); }
+/** Payslip breakup for a gross daily rate: 5% salary tax to Community Aid
+ *  (rate may move with Mayor tax reviews) and 2% PF, leaving net pay. */
+export function payslipBreakup(gross:number,taxRate=0.05){taxRate=Math.min(0.10,Math.max(0.03,Number.isFinite(taxRate)?taxRate:0.05));const tax=Math.round(gross*taxRate);const pf=Math.round(gross*0.02);return{gross,tax,pf,net:gross-tax-pf,taxRate};}
 export function contractShiftLength(e:EmploymentState):number { const start=CAREERS[e.role].shift[0];const base=e.role==='teacher'?360:e.role==='bartender'?480:600;return Math.min(1440,start+base+(e.role==='bartender'||e.role==='teacher'?0:e.extraShift))-start; }
 export function newEmploymentRewards(day:number):EmploymentRewards {
   return {level:0,points:0,qualifyingShifts:0,perfectShifts:0,managerPoints:0,

@@ -7,6 +7,7 @@ import { homeLivingProps } from './home-life';
 import { RAJWADA_GARDEN_NAME, RAJWADA_GARDEN_PROPS } from './rajwada-garden';
 import { apartmentLayout, apartmentProps, flatAssignment, flatZones, isApartmentBuilding } from './flats';
 import { BUS_STOPS, educationFurniture } from './education-district';
+import { ensurePhase2Stock } from './town-phase2';
 
 export const SHOP_ITEMS: Record<string, { name: string; price: number; hunger: number; water?: number }> = {
   poha: { name: 'Poha', price: 25, hunger: 32 },
@@ -40,6 +41,25 @@ export const SHOP_ITEMS: Record<string, { name: string; price: number; hunger: n
   petfood: { name: 'Pet food', price: 40, hunger: 0 }, umbrella: { name: 'Umbrella (baarish ke liye)', price: 199, hunger: 0 },
   pistol: { name: 'Sporting pistol', price: 5000, hunger: 0 }, revolver: { name: 'Revolver', price: 7500, hunger: 0 }, shotgun: { name: 'Shotgun', price: 12000, hunger: 0 }, rifle: { name: 'Rifle', price: 18000, hunger: 0 }, smg: { name: 'SMG', price: 25000, hunger: 0 },
   ammo: { name: 'Ammunition', price: 200, hunger: 0 }, riot_shield: { name: 'Riot shield', price: 4500, hunger: 0 }, kevlar_vest: { name: 'Kevlar vest', price: 6000, hunger: 0 }, smoke_grenade: { name: 'Smoke grenade', price: 800, hunger: 0 }, night_goggles: { name: 'Night-vision goggles', price: 3500, hunger: 0 },
+  dom_margherita: { name: 'Margherita', price: 199, hunger: 65 },
+  dom_farmhouse: { name: 'Farmhouse', price: 299, hunger: 72 },
+  dom_peppy_paneer: { name: 'Peppy Paneer', price: 329, hunger: 72 },
+  dom_veggie_paradise: { name: 'Veggie Paradise', price: 299, hunger: 68 },
+  dom_garlic_breadsticks: { name: 'Garlic Breadsticks', price: 129, hunger: 42 },
+  dom_thick_shake_oreo: { name: 'Oreo Thick Shake', price: 149, hunger: 30, water: 35 },
+  dom_thick_shake_kitkat: { name: 'KitKat Thick Shake', price: 149, hunger: 30, water: 35 },
+  dom_thick_shake_chocolate: { name: 'Chocolate Thick Shake', price: 139, hunger: 30, water: 35 },
+  dom_thick_shake_strawberry: { name: 'Strawberry Thick Shake', price: 139, hunger: 28, water: 35 },
+  wen_daves_single: { name: "Dave's Single", price: 249, hunger: 70 },
+  wen_daves_double: { name: "Dave's Double", price: 349, hunger: 85 },
+  wen_baconator: { name: 'Baconator', price: 399, hunger: 88 },
+  wen_spicy_chicken: { name: 'Spicy Chicken Sandwich', price: 229, hunger: 66 },
+  wen_crispy_nuggets: { name: 'Crispy Chicken Nuggets', price: 179, hunger: 52 },
+  wen_sea_salt_fries: { name: 'Sea Salt Fries', price: 119, hunger: 40 },
+  wen_chocolate_frosty: { name: 'Chocolate Frosty', price: 129, hunger: 30, water: 30 },
+  wen_vanilla_frosty: { name: 'Vanilla Frosty', price: 129, hunger: 30, water: 30 },
+  wen_pretzel_veggie_burger: { name: 'Pretzel Veggie Burger', price: 199, hunger: 62 },
+  wen_apple_pecan_salad: { name: 'Apple Pecan Salad', price: 219, hunger: 48 },
 };
 export const CAREERS: Record<Role, { name: string; buildingId: string; salary: number; shift: [number, number]; workdays: number; task: string; prop: string }> = {
   coder: { name: 'Software developer', buildingId: 'office', salary: 1800, shift: [540, 1020], workdays: 5, task: 'Resolve a development ticket at your laptop', prop: 'desk' },
@@ -53,7 +73,22 @@ export const CAREERS: Record<Role, { name: string; buildingId: string; salary: n
   bartender: { name: 'Bartender', buildingId: 'bar', salary: 1550, shift: [960, 1440], workdays: 5, task: 'Prepare and serve a drink order', prop: 'counter' },
   teacher: { name: 'Teacher', buildingId: 'school', salary: 1700, shift: [510, 870], workdays: 6, task: 'Lecture at the classroom podium, take attendance and check notebooks', prop: 'counter' },
 };
-export const FURNITURE_PRICES: Record<string, number> = { bed: 500, desk: 350, chair: 100, sofa: 450, stove: 600, fridge: 700, shower: 400, toilet: 300, plant: 80, table: 180 };
+export const FURNITURE_PRICES: Record<string, number> = { bed: 500, king_bed: 750, kids_bunk: 450, desk: 350, chair: 100, sofa: 450, stove: 600, fridge: 700, shower: 400, toilet: 300, plant: 80, table: 180 };
+/** Buyable furniture catalogue (Phase 1 adds the family beds). */
+export const FURNITURE_CATALOG: Record<string, { name: string; price: number; kind: string; bedCapacity?: number; bedVariant?: 'king' | 'bunk' | 'single'; w: number; h: number }> = {
+  bed: { name: 'Bed', price: 500, kind: 'bed', bedCapacity: 1, bedVariant: 'single', w: 2, h: 3 },
+  king_bed: { name: 'King Family Double Bed', price: 750, kind: 'bed', bedCapacity: 3, bedVariant: 'king', w: 2, h: 3 },
+  kids_bunk: { name: 'Kids Bunk Bed', price: 450, kind: 'bed', bedCapacity: 2, bedVariant: 'bunk', w: 2, h: 3 },
+  desk: { name: 'Desk', price: 350, kind: 'desk', w: 2, h: 1 },
+  chair: { name: 'Chair', price: 100, kind: 'chair', w: 1, h: 1 },
+  sofa: { name: 'Sofa', price: 450, kind: 'sofa', w: 3, h: 1 },
+  stove: { name: 'Stove', price: 600, kind: 'stove', w: 2, h: 1 },
+  fridge: { name: 'Fridge', price: 700, kind: 'fridge', w: 1, h: 2 },
+  shower: { name: 'Shower', price: 400, kind: 'shower', w: 1, h: 2 },
+  toilet: { name: 'Toilet', price: 300, kind: 'toilet', w: 1, h: 1 },
+  plant: { name: 'Plant', price: 80, kind: 'plant', w: 1, h: 1 },
+  table: { name: 'Table', price: 180, kind: 'table', w: 2, h: 2 },
+};
 
 const p = (id: string, kind: string, name: string, x: number, y: number, w = 1, h = 1): Prop => ({ id, kind, name, x, y, w, h });
 const ADDED_HOUSEHOLDS: Record<string, string[]> = {
@@ -154,7 +189,7 @@ function furnishV2(id: string, kind: string): Prop[] {
   } else if (kind === 'office') {
     for (let i = 0; i < 3; i++) add(p(`desk${i}`, 'desk', i === 2 ? 'Manager workstation' : 'Developer laptop', 3 + i * 5, 4, 2), p(`chair${i}`, 'chair', 'Office chair', 3.4 + i * 5, 5.4));
     add(p('desk3', 'desk', 'Open developer workstation', 3, 8, 2), p('chair3', 'chair', 'Office chair', 3.4, 9.4), p('meeting', 'table', 'Sprint planning table', 10, 10, 4, 2), p('meeting1', 'chair', 'Meeting seat', 10.3, 12.3), p('meeting2', 'chair', 'Meeting seat', 11.8, 12.3), p('meeting3', 'chair', 'Meeting seat', 8.7, 10.5), p('meeting4', 'chair', 'Meeting seat', 14.3, 10.5));
-    counter('Office tea point', 16, 5, 3); add(p('fridge', 'fridge', 'Office refrigerator', 19.5, 3, 2, 2), p('sofa', 'sofa', 'Break sofa', 16, 12, 3), p('records', 'shelf', 'Project records', 16, 2, 3), p('plant1', 'plant', 'Office palm', 2, 2));
+    counter('Office tea point', 16, 5, 3); add(p('fridge', 'fridge', 'Office refrigerator', 19.5, 3, 2, 2), p('sofa', 'sofa', 'Break sofa', 15, 13, 3), p('records', 'shelf', 'Project records', 16, 2, 3), p('plant1', 'plant', 'Office palm', 2, 2));
     bathroom();
   } else if (kind === 'cafe' || kind === 'food') {
     counter(id === 'poha' ? 'Poha and jalebi pickup' : id === 'sarafa' ? 'Night kitchen service' : 'Coffee order counter', 4, 6, 8);
@@ -172,48 +207,44 @@ function furnishV2(id: string, kind: string): Prop[] {
     add(p('chair2', 'chair', 'Case reports chair', 8.4, 5.4), p('desk3', 'desk', 'Interview and reports desk', 8, 8, 2), p('chair3', 'chair', 'Interview chair', 8.4, 9.4), p('cell-toilet', 'toilet', 'Holding-cell toilet', 20, 3, .8, .8));
     counter('Public assistance desk', 4, 12, 6); add(p('bench', 'sofa', 'Public waiting seats', 14, 12, 3)); bathroom();
   } else if (kind === 'aid') {
-    // Community Aid Bhavan: every unemployed resident lives here. North is
-    // the dormitory (36 beds, one reserved per resident, lockers and two
-    // washrooms on the east wall); south is the common room, kitchen and
-    // dining, and the aid office with its service counter. Spawn/exit at
-    // the south door (12,45)/(12,47) and the central aisle stay clear.
+    // Community Aid Bhavan (Phase 1): 60-bed dormitory north (10 rows x
+    // 6 beds, one reserved per resident, lockers and ten washrooms on
+    // the east wall); south is the common room, kitchen/dining and the
+    // aid office. Spawn/exit at the south door (12,65)/(12,67).
     let bedIndex = 0;
-    for (const y of [2, 7, 12, 17, 22, 27]) for (const x of [2, 5, 8, 11, 14, 17]) {
+    const dormRows = [2, 7, 12, 17, 22, 27, 32, 37, 42, 47];
+    for (const y of dormRows) for (const x of [2, 5, 8, 11, 14, 17]) {
       bedIndex++;
-      add(p(`dorm-bed${bedIndex}`, 'bed', `Dormitory bed ${bedIndex}`, x, y, 2, 3));
+      add({ ...p(`dorm-bed${bedIndex}`, 'bed', `Dormitory bed ${bedIndex}`, x, y, 2, 3), bedCapacity: 1, bedVariant: 'dorm' as const });
     }
-    for (const [i, y] of [2, 7, 17, 27].entries()) add(p(`locker${i + 1}`, 'wardrobe', 'Resident lockers', 20.5, y, 2, 2));
-    // Two dormitory washrooms on the east wall.
-    for (const [i, y] of [12, 22].entries()) {
-      // Fully enclosed washrooms with one doorway on the dormitory side;
-      // these used to be open on three sides behind a single partition.
-      add(p(`toilet${i + 1}`, 'toilet', 'Toilet', 20, y), p(`sink${i + 1}`, 'sink', 'Wash hands', 21.4, y),
-        p(`shower${i + 1}`, 'shower', 'Shower', 20, y + 2, 2, 2),
-        p(`wash-top${i + 1}`, 'wall', 'Washroom wall', 19.6, y - .4, 4, .35),
-        p(`wash-outer${i + 1}`, 'wall', 'Washroom wall', 23.25, y - .4, .35, 4.8),
-        p(`wash-bottom${i + 1}`, 'wall', 'Washroom wall', 19.6, y + 4.05, 4, .35),
-        p(`wash-wall${i + 1}`, 'wall', 'Washroom wall', 19.6, y - .4, .35, 1.4),
-        p(`wash-door${i + 1}`, 'door', 'Washroom doorway', 19.6, y + 1, .35, 2),
-        p(`wash-wall-lower${i + 1}`, 'wall', 'Washroom wall', 19.6, y + 3, .35, 1.4));
+    for (const [i, y] of dormRows.entries()) {
+      const n = i + 1, showerRow = [12, 22, 32, 42].includes(y);
+      add(p(`toilet${n}`, 'toilet', 'Toilet', 20, y), p(`sink${n}`, 'sink', 'Wash hands', 21.4, y),
+        showerRow ? p(`shower${n}`, 'shower', 'Shower', 20, y + 1.8, 2, 1.8)
+          : p(`locker${n}`, 'wardrobe', 'Resident lockers', 20.5, y + 2.6, 2, 1.2),
+        p(`wash-top${n}`, 'wall', 'Washroom wall', 19.6, y - .4, 4, .35),
+        p(`wash-outer${n}`, 'wall', 'Washroom wall', 23.25, y - .4, .35, 4.8),
+        p(`wash-bottom${n}`, 'wall', 'Washroom wall', 19.6, y + 4.05, 4, .35),
+        p(`wash-wall${n}`, 'wall', 'Washroom wall', 19.6, y - .4, .35, 1.4),
+        p(`wash-door${n}`, 'door', 'Washroom doorway', 19.6, y + 1, .35, 2),
+        p(`wash-wall-lower${n}`, 'wall', 'Washroom wall', 19.6, y + 3, .35, 1.4));
     }
-    add(p('dorm-wall', 'wall', 'Dormitory partition', 1, 32.5, 22, .35), p('dorm-door', 'door', 'Dormitory doorway', 11, 32.5, 2, .35));
-    // Common room (west): TV in front of the sofas.
-    add(p('television', 'television', 'Common room television', 5, 33.6, 2, 1), p('sofa', 'sofa', 'Common room sofa', 3, 36, 3), p('sofa2', 'sofa', 'Common room sofa', 6, 36, 3), p('common-table', 'table', 'Common room table', 5, 38, 2, 1));
-    add(p('job-desk', 'desk', 'Job help desk', 3, 40, 2), p('job-chair', 'chair', 'Job help chair', 3.4, 41.4), p('books', 'shelf', 'Community library and aid records', 7, 40, 3));
-    // Kitchen and dining (east).
-    add(p('fridge', 'fridge', 'Community kitchen fridge', 20, 33.6, 2, 2), p('stove', 'stove', 'Community kitchen stove', 17, 33.6, 2), p('stove2', 'stove', 'Community kitchen stove', 14.5, 33.6, 2), p('kitchen-counter', 'counter', 'Kitchen counter', 16, 36, 6));
-    add(p('dining-table', 'table', 'Dining table', 14, 38.5, 2, 2), p('dining-table2', 'table', 'Dining table', 18, 38.5, 2, 2),
-      p('dining-chair', 'chair', 'Dining chair', 14.5, 41), p('dining-chair2', 'chair', 'Dining chair', 18.5, 41),
-      p('dining-chair3', 'chair', 'Dining chair', 15.5, 41), p('dining-chair4', 'chair', 'Dining chair', 19.5, 41),
-      p('dining-chair5', 'chair', 'Dining chair', 14.5, 37.2), p('dining-chair6', 'chair', 'Dining chair', 18.5, 37.2));
-    // Aid office (south): service counter, application desk, notice board,
-    // waiting benches, records and drinking water.
-    counter('Community Aid service desk', 3, 43, 7);
-    add(p('desk', 'desk', 'Aid application desk', 13, 43, 2), p('notice-board', 'sign', 'Fund and tax notice board', 16.5, 43, 2, 1),
-      p('records', 'shelf', 'Aid application records', 19.5, 43, 3), p('water', 'sink', 'Drinking water', 21.5, 45.5));
-    add(p('bench', 'sofa', 'Waiting benches', 3, 45.2, 3), p('bench2', 'sofa', 'Waiting benches', 7, 45.2, 3), p('plant1', 'plant', 'Entrance planter', 2, 45.2));
-    // Replace the generic 18-tall exit with this building's south door.
-    a[0] = p('exit', 'door', 'Exit to street', 12, 47);
+    add(p('dorm-wall', 'wall', 'Dormitory partition', 1, 52.5, 10, .35),
+      p('dorm-wall-east', 'wall', 'Dormitory partition', 13, 52.5, 10, .35),
+      p('dorm-door', 'door', 'Dormitory doorway', 11, 52.5, 2, .35),
+      p('dorm-stairs', 'stairs', 'Stairs to dormitory', 11, 53, 2, 1.6));
+    add(p('television', 'television', 'Common room television', 5, 53.6, 2, 1), p('sofa', 'sofa', 'Common room sofa', 3, 56, 3), p('sofa2', 'sofa', 'Common room sofa', 6, 56, 3), p('common-table', 'table', 'Common room table', 5, 58, 2, 1));
+    add(p('job-desk', 'desk', 'Job help desk', 3, 60, 2), p('job-chair', 'chair', 'Job help chair', 3.4, 61.4), p('books', 'shelf', 'Community library and aid records', 7, 60, 3));
+    add(p('fridge', 'fridge', 'Community kitchen fridge', 20, 53.6, 2, 2), p('stove', 'stove', 'Community kitchen stove', 17, 53.6, 2), p('stove2', 'stove', 'Community kitchen stove', 14.5, 53.6, 2), p('kitchen-counter', 'counter', 'Kitchen counter', 16, 56, 6));
+    add(p('dining-table', 'table', 'Dining table', 14, 58.5, 2, 2), p('dining-table2', 'table', 'Dining table', 18, 58.5, 2, 2),
+      p('dining-chair', 'chair', 'Dining chair', 14.5, 61), p('dining-chair2', 'chair', 'Dining chair', 18.5, 61),
+      p('dining-chair3', 'chair', 'Dining chair', 15.5, 61), p('dining-chair4', 'chair', 'Dining chair', 19.5, 61),
+      p('dining-chair5', 'chair', 'Dining chair', 14.5, 57.2), p('dining-chair6', 'chair', 'Dining chair', 18.5, 57.2));
+    counter('Community Aid service desk', 3, 63, 7);
+    add(p('desk', 'desk', 'Aid application desk', 13, 63, 2), p('notice-board', 'sign', 'Fund and tax notice board', 16.5, 63, 2, 1),
+      p('records', 'shelf', 'Aid application records', 19.5, 63, 3), p('water', 'sink', 'Drinking water', 21.5, 65.5));
+    add(p('bench', 'sofa', 'Waiting benches', 3, 65.2, 3), p('bench2', 'sofa', 'Waiting benches', 7, 65.2, 3), p('plant1', 'plant', 'Entrance planter', 2, 65.2));
+    a[0] = p('exit', 'door', 'Exit to street', 12, 67);
   } else if (kind === 'garage' || kind === 'firestation' || kind === 'utility') {
     const fire = kind === 'firestation', depot = id === 'cleaner';
     add(p('workbench', 'workbench', fire ? 'Breathing apparatus inspection' : depot ? 'Cleaning equipment bench' : id === 'utility' ? 'Electrical repair station' : id === 'road_depot' ? 'Road repair equipment bench' : 'Vehicle service tools', 3, 4, 4), p('shelf', 'shelf', fire ? 'Hose and rescue equipment' : depot ? 'Detergent, bins and cleaning supplies' : id === 'utility' ? 'Cables, meters and electrical equipment' : id === 'road_depot' ? 'Road repair materials' : 'Parts and equipment', 18, 3, 3, 2), p('vehicle', 'vehicle', fire ? 'Fire equipment bay' : depot ? 'Cleaning cart and bin store' : id === 'utility' ? 'Transformer and cable inspection bay' : id === 'road_depot' ? 'Road roller and materials bay' : 'Repair bay', 9, 4, 4, 5), p('locker', 'wardrobe', fire ? 'Turnout equipment locker' : id === 'utility' ? 'PPE and staff locker' : 'Staff locker', 3, 8, 2));
@@ -274,7 +305,7 @@ function furnishV2(id: string, kind: string): Prop[] {
   } else if (id === 'tailor') {
     counter('Alterations and collection', 4, 10, 6);
     add(p('desk', 'desk', 'Tailoring order book', 3, 4, 2), p('workbench', 'workbench', 'Sewing and cutting table', 14, 9, 4, 2), p('shelf0', 'shelf', 'Folded fabrics', 8, 3, 3), p('shelf1', 'wardrobe', 'Ready garments', 13, 3, 2, 2), p('shelf2', 'wardrobe', 'Fitting room wardrobe', 17, 3, 2, 2), p('chair', 'chair', 'Fitting seat', 16, 12), p('plant1', 'plant', 'Window plant', 2, 2)); bathroom();
-  } else if (id === 'pharmacy') {
+  } else if (id === 'pharmacy' || id === 'pharmacy2') {
     counter('Prescriptions and medicines', 4, 10, 8);
     for (let i = 0; i < 3; i++) add(p(`shelf${i}`, 'shelf', ['Prescriptions', 'First aid supplies', 'Health essentials'][i], 3 + i * 6, 3, 4, 2));
     add(p('desk', 'desk', 'Prescription records', 3, 6, 2), p('workbench', 'workbench', 'Dispensing station', 16, 10, 2), p('bench', 'sofa', 'Waiting seats', 4, 13, 3), p('plant1', 'plant', 'Reception plant', 2, 2)); bathroom();
@@ -290,6 +321,18 @@ function furnishV2(id: string, kind: string): Prop[] {
     add(p('desk', 'desk', 'Duty log and fuel accounts', 3, 3, 2), p('chair', 'chair', 'Attendant seat', 3.4, 4.4), p('workbench', 'workbench', 'Pump maintenance station', 15, 10, 3), p('locker', 'wardrobe', 'Attendant locker', 15, 14, 2));
     add(p('shelf0', 'shelf', 'Engine oils and lubricants', 8, 3, 3), p('shelf1', 'shelf', 'Helmets and travel accessories', 13, 3, 3));
     add(p('bench', 'sofa', 'Driver waiting seats', 4, 13, 3), p('plant1', 'plant', 'Entrance planter', 2, 15)); bathroom();
+  } else if (id === 'supermart') {
+    counter('Supermart checkout', 4, 12, 9);
+    for (let i = 0; i < 4; i++) add(p(`shelf${i}`, 'shelf', ['Rice, atta and dal aisle', 'Snacks and biscuits aisle', 'Dairy and bakery aisle', 'Household and cleaning aisle'][i], 3 + i * 5, 4, 3, 2));
+    add(p('fridge', 'fridge', 'Cold drinks and dairy', 20, 8, 2, 2), p('desk', 'desk', 'Store office desk', 3, 8, 2), p('bench', 'sofa', 'Customer waiting bench', 15, 14, 3), p('plant1', 'plant', 'Entrance planter', 2, 15)); bathroom();
+  } else if (kind === 'lot') {
+    // Phase 2 venue lot stub: fenced plot with a sign and site office
+    // desk; the restaurant fit-out arrives in Phase 2.
+    add(p('sign', 'sign', id === 'east_taxi_bay' ? 'East Tech Taxi Bay' : 'Phase 2 venue lot · coming soon', 8, 3, 6, 1),
+      p('desk', 'desk', 'Site office desk', 4, 8, 2), p('bench', 'sofa', 'Waiting bench', 10, 10, 3),
+      p('plant1', 'plant', 'Plot planter', 3, 13), p('plant2', 'plant', 'Plot planter', 19, 13),
+      p('counter', 'counter', id === 'east_taxi_bay' ? 'Taxi dispatch counter' : 'Site hoarding counter', 14, 8, 5));
+    bathroom();
   } else {
     counter('Kirana checkout', 4, 10, 7);
     add(p('desk', 'desk', 'Orders and accounts', 3, 3, 2), p('workbench', 'workbench', 'Pack customer groceries', 15, 10, 3), p('fridge', 'fridge', 'Cold drinks and dairy', 19, 3, 2, 2));
@@ -428,7 +471,24 @@ function furnishV8(id: string, kind: string): Prop[] {
       }
       index++;
     }
+    // Phase 2 expansion: 9 -> 12 tables in the aisle gaps, original
+    // table/seat ids and positions untouched for saves and seating.
+    for (const [x,y] of [[7.5,9.5],[16.5,15],[7.5,20.5]] as const) {
+      furniture.push(p(`table${index}`,'table',`Restaurant dining table ${index+1}`,x,y,2,2));
+      for (const [side,dx,dy,rotation] of [['north',.6,-1.3,0],['east',2.3,.6,90],['south',.6,2.3,180],['west',-1.3,.6,270]] as const) {
+        furniture.push({...p(`seat${index}-${side}`,'chair',`Table ${index+1} ${side} seat`,x+dx,y+dy,.8,.8),rotation});
+      }
+      index++;
+    }
     return furniture.map(prop => ({...prop,id:prop.id.startsWith('cafe:')?prop.id:`cafe:${prop.id}`}));
+  }
+  if (id === 'hospital') {
+    // Phase 2 ward expansion: 5 -> 12 treatment beds (medical0-3 + medical4
+    // from V7, plus medical5-11) and doctor/nurse workstations, clear of
+    // the reception counter (y=12) and spawn aisle (x=12).
+    const beds = [[5,2],[10.5,8],[13,8],[15.5,8],[3.5,14.5],[14,14.5],[16.5,14.5]]
+      .map(([x,y],i)=>({...p(`medical${5+i}`,'medical',`Treatment bed ${6+i}`,x,y,2,3),id:`hospital:medical${5+i}`}));
+    return [...props, ...beds];
   }
   if (id === 'home_market') return [
     ...props.map(prop => prop.id === 'home_market:books' ? {...prop,x:14,y:6}
@@ -828,6 +888,72 @@ function openHouseProps(id: string): Prop[] {
   add('exit', 'door', 'Exit to street', 14, H - 1, 1, 1);
   return props;
 }
+/** Phase 1 family homes: 14 new west-colony houses. With the 12 older
+ *  family houses the town has 26 family homes, each sleeping 5
+ *  (King Family Double Bed cap 3 + Kids Bunk cap 2). */
+export const FAMILY_HOME_IDS = [
+  'home_office', 'home_cafe', 'home_shop', 'home_river', 'home_vendor',
+  'home_elite', 'home_courier', 'home_sale',
+  'family_home_1', 'family_home_2', 'family_home_3', 'family_home_4',
+  'family_home_5', 'family_home_6', 'family_home_7', 'family_home_8',
+  'family_home_9', 'family_home_10', 'family_home_11', 'family_home_12',
+  'family_home_13', 'family_home_14',
+];
+/** Open-plan shared houses (many residents) are not family homes. */
+export const isFamilyHome = (id: string) => FAMILY_HOME_IDS.includes(id);
+
+function familyHomeProps(id: string): Prop[] {
+  const n = Number(id.split('_').pop()) || 1;
+  const mirror = n % 2 === 0;
+  const bx = mirror ? 16 : 3, kx = mirror ? 2 : 16, bathX = mirror ? 1 : 19;
+  const props: Prop[] = [
+    p('exit', 'door', 'Exit to street', 12, 17),
+    { ...p('bed1', 'bed', 'King Family Double Bed', bx, 3, 2, 3), bedCapacity: 3, bedVariant: 'king' as const },
+    { ...p('kids-bunk', 'bed', 'Kids Bunk Bed', bx + 3, 3, 2, 3), bedCapacity: 2, bedVariant: 'bunk' as const },
+    p('wardrobe', 'wardrobe', 'Clothes and personal things', bx, 7.5, 2, 1),
+    p('fridge', 'fridge', 'Food storage', kx, 3, 2, 2),
+    p('stove', 'stove', 'Cook a meal', kx + 3, 3, 2),
+    p('kitchen-counter', 'counter', 'Kitchen preparation counter', kx, 6, 5),
+    p('sofa', 'sofa', 'Relax together', mirror ? 14 : 4, 11, 3),
+    p('television', 'television', 'Living room television', mirror ? 14.5 : 4.5, 9, 2),
+    p('table', 'table', 'Dining table', 10, 11, 2, 2),
+    p('dining-chair1', 'chair', 'Dining chair', 10.3, 13.3, .8, .8),
+    p('dining-chair2', 'chair', 'Dining chair', 11.3, 13.3, .8, .8),
+    p('desk', 'desk', 'Home laptop', 10 + (n % 3), 3, 2),
+    p('chair', 'chair', 'Desk chair', 10.4 + (n % 3), 4.4, .8, .8),
+    p('plant1', 'plant', 'Money plant', (mirror ? 12.2 : 11.2) + Math.floor((n - 1) / 6) * .4, 14.5),
+    p('books', 'shelf', 'Family bookshelf', mirror ? 8 : 13, 14.5, 3),
+    p('reading-chair', 'chair', 'Reading chair', mirror ? 12.8 : 12.2, 13.2, .8, .8),
+    p('bedside', 'table', 'Bedside table', bx, 6.3),
+    // Enclosed bathroom on the opposite side from the bedrooms.
+    p('toilet', 'toilet', 'Toilet', bathX + 1, 10),
+    p('sink', 'sink', 'Wash hands', bathX + 2.4, 10),
+    p('shower', 'shower', 'Shower', bathX + 1, 13, 2, 2),
+    p('bath-top', 'wall', 'Washroom partition', bathX, 9, 4, .35),
+    p('bath-outer', 'wall', 'Washroom partition', mirror ? bathX : bathX + 3.65, 9, .35, 7),
+    p('bath-bottom', 'wall', 'Washroom partition', bathX, 15.65, 4, .35),
+    p('bath-side', 'wall', 'Washroom partition', mirror ? bathX + 3.65 : bathX, 9, .35, 2.3),
+    p('bath-side-lower', 'wall', 'Washroom partition', mirror ? bathX + 3.65 : bathX, 13.5, .35, 2.5),
+    { id: 'bath-door', kind: 'door', name: 'Washroom doorway', x: mirror ? bathX + 3.65 : bathX, y: 11.3, w: .35, h: 2.2 },
+  ];
+  return props.map(prop => ({ ...prop, id: `${id}:${prop.id}` }));
+}
+
+/** Upgrade an older family house to Phase 1 beds: first bed becomes the
+ *  King Family Double Bed (cap 3), second becomes the Kids Bunk (cap 2);
+ *  any further beds stay as singles for larger established households. */
+function upgradeFamilyBeds(id: string, props: Prop[]): Prop[] {
+  if (!isFamilyHome(id) || id.startsWith('family_home_')) return props;
+  let bedIndex = 0;
+  return props.map(prop => {
+    if (prop.kind !== 'bed') return prop;
+    bedIndex++;
+    if (bedIndex === 1) return { ...prop, name: 'King Family Double Bed', w: 2, bedCapacity: 3, bedVariant: 'king' as const };
+    if (bedIndex === 2) return { ...prop, name: 'Kids Bunk Bed', w: 2, bedCapacity: 2, bedVariant: 'bunk' as const };
+    return { ...prop, bedCapacity: prop.bedCapacity || 1, bedVariant: prop.bedVariant || 'single' as const };
+  });
+}
+
 function furnish(id: string, kind: string): Prop[] {
   // Multi-household blocks are separate flats/quarters per household
   // (own bed, bathroom, kitchenette and living area behind a numbered
@@ -835,7 +961,8 @@ function furnish(id: string, kind: string): Prop[] {
   const education=educationFurniture(id); if(education)return education;
   if (isApartmentBuilding(id)) return apartmentProps(id);
   if (isOpenHome(id)) return openHouseProps(id);
-  return furnishPreFlats(id, kind);
+  if (id.startsWith('family_home_')) return familyHomeProps(id);
+  return upgradeFamilyBeds(id, furnishPreFlats(id, kind));
 }
 // Pre-V14 nightlife layout, kept only so migration can tell untouched
 // generated furniture from a player's own edits. Bar and pub were identical
@@ -925,34 +1052,48 @@ function b(id: string, name: string, kind: string, x: number, y: number, w: numb
   const nightclub = id === 'nightclub';
   const flats = isApartmentBuilding(id) ? apartmentLayout(id) : undefined;
   const open = OPEN_HOMES[id];
-  return { id, name, kind, x, y, w, h, door: { x: x + w / 2, y: y + h + .8 }, labelAnchor: { x: x + w / 2, y: y + h * .45 }, interior: { width: flats ? flats.width : open ? open.width : id === 'cafe' || nightclub || ['multiplex','school','college'].includes(id) ? 32 : 24, height: flats ? flats.height : open ? open.height : id === 'cafe' ? 26 : nightclub||['multiplex','school','college'].includes(id)?24:id==='community_aid'?48:TALL_HOMES[id]?.height||18, spawn: flats ? flats.spawn : open ? { x: 14, y: open.height - 2 } : id === 'cafe' ? { x: 16, y: 24 } : nightclub||['multiplex','school','college'].includes(id)?{x:16,y:22}:id==='community_aid'?{x:12,y:45}:TALL_HOMES[id]?{x:12,y:TALL_HOMES[id].height-2}:{ x: 12, y: 16 }, props: ['bar','pub','nightclub'].includes(id)?nightlifeFurniture(id):furnish(id, kind) } };
+  const education = id === 'school' || id === 'college';
+  return { id, name, kind, x, y, w, h, door: { x: x + w / 2, y: y + h + .8 }, labelAnchor: { x: x + w / 2, y: y + h * .45 }, interior: { width: flats ? flats.width : open ? open.width : education ? 48 : id === 'cafe' || nightclub || id === 'multiplex' ? 32 : 24, height: flats ? flats.height : open ? open.height : education ? 32 : id === 'cafe' ? 26 : nightclub || id === 'multiplex' ? 24 : id === 'community_aid' ? 68 : TALL_HOMES[id]?.height || 18, spawn: flats ? flats.spawn : open ? { x: 14, y: open.height - 2 } : education ? { x: 24, y: 29 } : id === 'cafe' ? { x: 16, y: 24 } : nightclub || id === 'multiplex' ? { x: 16, y: 22 } : id === 'community_aid' ? { x: 12, y: 65 } : TALL_HOMES[id] ? { x: 12, y: TALL_HOMES[id].height - 2 } : { x: 12, y: 16 }, props: ['bar','pub','nightclub'].includes(id) ? nightlifeFurniture(id) : furnish(id, kind) } };
 }
 const buildings: Building[] = [
+  // ---- Phase 1 three-zone masterplan (450-NPC blueprint) ----
+  // West Residential (x < 80): apartments, family homes, school/college,
+  // Community Aid dorm, Rajwada park, mandir/masjid.
+  // Center Commercial (80 <= x < 160): Aangan, Domino/Wendy lots,
+  // Supermart, Kirana, two pharmacies, hospital, Patel, tailor, police,
+  // three nightlife venues.
+  // East Tech (x >= 160): four tech offices, parking and taxi bays.
   b('hospital', 'Indore Community Hospital', 'hospital', 76, 10, 15, 12),
   b('firestation', 'Nagar Fire Station', 'firestation', 110, 12, 12, 10),
-  b('rajwada', RAJWADA_GARDEN_NAME, 'landmark', 78, 58, 19, 14),
-  b('office', 'Narmada Tech', 'office', 212, 60, 15, 12),
+  b('rajwada', RAJWADA_GARDEN_NAME, 'landmark', 4, 113, 15, 11),
+  b('office', 'Narmada Tech', 'office', 212, 58, 15, 12),
+  b('indoregram_hq', 'IndoreGram HQ', 'office', 210, 134, 15, 12),
+  b('dilse_labs', 'DilSe Labs', 'office', 190, 58, 12, 11),
+  b('indore_maps_hq', 'Indore Maps Office', 'office', 174, 58, 13, 11),
+  b('east_taxi_bay', 'East Tech Taxi Bay', 'lot', 175, 89, 12, 9),
   b('police', 'Rajwada Police Station', 'police', 144, 10, 14, 12),
-  // Bank moved to the expanded east wing (see mayor_house note); the
-  // petrol pump keeps its own plot with a forecourt facing the street.
   b('bank', 'Nagar Bank & ATM', 'bank', 175, 116, 11, 8),
-  b('cafe', 'Aangan Family Restaurant', 'cafe', 142, 63, 11, 9),
-  b('grocer', 'Gupta Kirana', 'shop', 6, 115, 11, 9),
+  b('cafe', 'Aangan Family Restaurant', 'cafe', 142, 61, 11, 9),
+  b('dominos', "Domino's Pizza", 'cafe', 120, 117, 8, 7),
+  b('wendys', "Wendy's", 'cafe', 118, 142, 8, 7),
+  b('supermart', 'Indore Supermart', 'shop', 112, 37, 12, 9),
+  b('grocer', 'Gupta Kirana', 'shop', 112, 89, 10, 9),
   b('poha', 'Joshi Jewellery & Craft Market', 'shop', 80, 90, 11, 8),
-  b('sarafa', 'Sarafa Community Hall', 'landmark', 112, 64, 14, 8),
-  b('bar', 'Sarafa Social', 'bar', 40, 117, 8, 7),
-  b('pub', 'Nagar Taproom', 'pub', 192, 62, 11, 10),
-  b('nightclub', 'Pulse Nightclub', 'nightclub', 175, 63, 10, 9),
+  b('sarafa', 'Sarafa Community Hall', 'landmark', 112, 62, 14, 8),
+  b('bar', 'Sarafa Social', 'bar', 156, 90, 7, 7),
+  b('pub', 'Nagar Taproom', 'pub', 89, 57, 8, 9),
+  b('nightclub', 'Pulse Nightclub', 'nightclub', 154, 136, 10, 9),
   b('gunshop', 'Malwa Sporting Arms', 'gunshop', 214, 89, 11, 9),
-  b('garage', 'Patel Motors', 'garage', 175, 89, 12, 9),
+  b('garage', 'Patel Motors', 'garage', 140, 136, 11, 9),
   b('petrol', 'Indore Petrol Pump', 'petrol', 192, 116, 11, 8),
   b('showroom', 'Nagar Auto & Bike Showroom', 'showroom', 193, 88, 10, 10),
-  b('pharmacy', 'Sehat Pharmacy', 'shop', 6, 89, 11, 9),
-  b('tailor', 'Rang Tailors', 'shop', 40, 89, 11, 9),
+  b('pharmacy', 'Sehat Pharmacy', 'shop', 78, 57, 8, 9),
+  b('pharmacy2', 'Arogya Pharmacy', 'shop', 125, 90, 7, 7),
+  b('tailor', 'Rang Tailors', 'shop', 142, 89, 11, 9),
   b('utility', 'Nagar Electric Works', 'utility', 176, 156, 11, 10),
   b('cleaner', 'Swachh Nagar Depot', 'utility', 210, 157, 10, 9),
- b('community_aid', 'Community Aid Bhavan', 'aid', 114, 37, 7, 9),
- b('road_depot', 'Nagar Road Depot', 'utility', 140, 158, 7, 8),
+  b('community_aid', 'Community Aid Bhavan', 'aid', 38, 113, 14, 11),
+  b('road_depot', 'Nagar Road Depot', 'utility', 140, 158, 7, 8),
   b('home_office', 'Mehta House', 'home', 72, 117, 8, 7),
   b('home_cafe', 'Verma House', 'home', 106, 117, 10, 7),
   b('home_medical', 'Sehat Residency', 'home', 6, 142, 10, 8),
@@ -965,23 +1106,33 @@ const buildings: Building[] = [
   b('home_courier', 'Yadav House', 'home', 106, 158, 10, 8),
   b('playerhome', 'Aangan Rental Apartments', 'playerhome', 6, 38, 10, 8),
   b('home_market', 'Sukh Sagar Apartments', 'home', 40, 38, 7, 8),
-  b('home_garden', 'Gulmohar Apartments', 'home', 6, 64, 7, 8),
-  b('home_station', 'Surya Residency', 'home', 40, 64, 10, 8),
+  b('home_garden', 'Gulmohar Apartments', 'home', 6, 62, 7, 8),
+  b('home_station', 'Surya Residency', 'home', 40, 62, 10, 8),
   b('home_lake', 'Neelam Apartments', 'home', 40, 158, 10, 8),
   b('home_sale', 'Tulsi Courtyard Home · For Sale', 'home', 6, 158, 11, 8),
-  b('mandir', 'Shri Ganesh Mandir', 'mandir', 112, 90, 9, 8),
-  b('masjid', 'Jama Masjid', 'masjid', 142, 90, 10, 8),
+  b('kamal_apartments', 'Kamal Apartments', 'home', 20, 38, 10, 8),
+  b('saraswati_apartments', 'Saraswati Apartments', 'home', 51, 38, 10, 8),
+  b('family_home_1', 'Chouhan Family Home', 'home', 4, 3, 8, 7),
+  b('family_home_2', 'Dubey Family Home', 'home', 20, 3, 8, 7),
+  b('family_home_3', 'Tiwari Family Home', 'home', 38, 3, 8, 7),
+  b('family_home_4', 'Pandey Family Home', 'home', 54, 3, 8, 7),
+  b('family_home_5', 'Saxena Family Home', 'home', 21, 12, 8, 7),
+  b('family_home_6', 'Bhargava Family Home', 'home', 54, 12, 8, 7),
+  b('family_home_7', 'Kulkarni Family Home', 'home', 17, 62, 8, 7),
+  b('family_home_8', 'Deshpande Family Home', 'home', 54, 62, 8, 7),
+  b('family_home_9', 'Agrawal Family Home', 'home', 22, 115, 8, 7),
+  b('family_home_10', 'Soni Family Home', 'home', 55, 115, 8, 7),
+  b('family_home_11', 'Mali Family Home', 'home', 20, 142, 8, 7),
+  b('family_home_12', 'Pawar Family Home', 'home', 54, 142, 8, 7),
+  b('family_home_13', 'Rawat Family Home', 'home', 21, 158, 8, 7),
+  b('family_home_14', 'Bose Family Home', 'home', 54, 158, 8, 7),
+  b('mandir', 'Shri Ganesh Mandir', 'mandir', 21, 89, 9, 8),
+  b('masjid', 'Jama Masjid', 'masjid', 55, 89, 8, 8),
   b('election_bhavan', 'Election Bhavan', 'election', 80, 37, 11, 9),
-  // Mayor House sits on a spacious plot in the expanded east wing
-  // (map widened 128 -> 160), clear of neighbours, with its gated
-  // driveway and guard/SUV bays running south toward the y=58 street.
-  // The old central plot (42,38) is now the open Mohalla Park.
   b('mayor_house', 'Mayor House', 'mayor_house', 150, 37, 11, 9),
-  // Education & Multiplex district (east expansion, legacy coords untouched)
   b('multiplex', 'Indore Multiplex', 'multiplex', 176, 138, 16, 12),
-  b('school', 'Indore Public School', 'school', 210, 136, 18, 14),
-  b('college', 'Holkar / DAVV College', 'college', 142, 136, 18, 14),
-
+  b('school', 'Indore Public School', 'school', 4, 88, 14, 10),
+  b('college', 'Holkar / DAVV College', 'college', 38, 88, 13, 10),
 ];
 
 // These fixtures are additive so established towns keep their decorated rooms.
@@ -1028,9 +1179,83 @@ export function ensureUnderworldFixtures(state: WorldState): boolean {
 function furnishV3(id: string, kind: string): Prop[] {
   return furnishV4(id, kind).map(prop => id === 'home_medical' && prop.id === 'home_medical:wardrobe' ? { ...prop, x: 2, y: 7 } : prop);
 }
-export const INTERIOR_LAYOUT_VERSION = 16;
+export const INTERIOR_LAYOUT_VERSION = 17;
+/**
+ * Phase 1 save upgrade (interior v16 -> v17): 60-bed Aid dorm, 50-seat
+ * school/college, King Family Double Bed in every flat, king+bunk in
+ * family homes, furniture/stock for the new buildings. Canonical props
+ * are merged by id (positions/capacity refreshed, bed reservations
+ * kept); custom/bought furniture, actor cash, bank, home and home
+ * ownership are never touched.
+ */
+export function migrateTownPhase1(state: WorldState): boolean {
+  let changed = false;
+  state.furniture ||= {};
+  state.stock ||= {};
+  for (const room of buildings) {
+    if (!state.furniture[room.id]) { state.furniture[room.id] = structuredClone(room.interior.props); changed = true; }
+    if (!state.stock[room.id]) { state.stock[room.id] = initialStock(room.kind, room.id); changed = true; }
+  }
+  const mergeCanonical = (id: string) => {
+    const room = buildings.find(v => v.id === id)!;
+    const saved = state.furniture[id];
+    const byId = new Map(saved.map(prop => [prop.id, prop]));
+    for (const canonical of room.interior.props) {
+      const existing = byId.get(canonical.id);
+      if (!existing) { saved.push(structuredClone(canonical)); changed = true; continue; }
+      const reserved = existing.bedReservedFor;
+      if (existing.x !== canonical.x || existing.y !== canonical.y
+        || existing.name !== canonical.name || existing.bedCapacity !== canonical.bedCapacity) {
+        Object.assign(existing, structuredClone(canonical));
+        if (reserved) existing.bedReservedFor = reserved;
+        changed = true;
+      }
+    }
+    state.furniture[id] = saved.slice();
+  };
+  mergeCanonical('community_aid');
+  mergeCanonical('school');
+  mergeCanonical('college');
+  // Every flat: one king bed (cap 3); old per-member beds 2+ retire and
+  // sleepers pinned to them move to the king bed in the same flat.
+  for (const room of buildings) {
+    if (!isApartmentBuilding(room.id)) continue;
+    const saved = state.furniture[room.id];
+    const retired = new Set<string>();
+    const kept = saved.filter(prop => {
+      const match = prop.id.match(/:(flat\d+)-bed([2-9])$/);
+      if (match && prop.kind === 'bed') { retired.add(prop.id); return false; }
+      return true;
+    });
+    if (kept.length !== saved.length) { state.furniture[room.id] = kept; changed = true; }
+    for (const canonical of room.interior.props.filter(prop => prop.kind === 'bed')) {
+      const existing = state.furniture[room.id].find(prop => prop.id === canonical.id);
+      if (!existing) { state.furniture[room.id].push(structuredClone(canonical)); changed = true; }
+      else if (existing.bedCapacity !== 3 || existing.name !== canonical.name || (existing.w || 1) !== 2) {
+        const reserved = existing.bedReservedFor;
+        Object.assign(existing, structuredClone(canonical));
+        if (reserved) existing.bedReservedFor = reserved;
+        changed = true;
+      }
+    }
+    for (const actor of [...Object.values(state.npcs || {}), ...Object.values(state.players || {})]) {
+      if (actor.sleepBedId && retired.has(actor.sleepBedId))
+        actor.sleepBedId = actor.sleepBedId.replace(/-bed[2-9]$/, '-bed1');
+    }
+  }
+  for (const id of FAMILY_HOME_IDS) {
+    if (id.startsWith('family_home_') || !state.furniture[id]) continue;
+    const before = JSON.stringify(state.furniture[id].filter(prop => prop.kind === 'bed'));
+    state.furniture[id] = upgradeFamilyBeds(id, state.furniture[id]);
+    if (JSON.stringify(state.furniture[id].filter(prop => prop.kind === 'bed')) !== before) changed = true;
+  }
+  return changed;
+}
 export function migrateLayouts(state: WorldState): boolean {
   const versioned = state as WorldState & { interiorLayoutVersion?: number };
+  // Phase 1 upgrade runs after the legacy layout migrations below, so
+  // ancient saves first convert to flats/canonical rooms as before.
+  const phase1Upgraded = false;
   const same = (a: Prop, b: Prop) => a.kind === b.kind && a.name === b.name && a.x === b.x && a.y === b.y && (a.w || 1) === (b.w || 1) && (a.h || 1) === (b.h || 1) && (a.rotation || 0) === (b.rotation || 0) && a.bedReservedFor === b.bedReservedFor && a.flatId === b.flatId;
   // A short-lived build added the office's extra desks to every furnished room.
   // Remove only untouched generated fixtures; keep moved, renamed or bought items.
@@ -1126,6 +1351,58 @@ export function migrateLayouts(state: WorldState): boolean {
       && !canonical.some(v => v.id === prop.id) && !canonical.some(v => overlap(prop, v)));
     state.furniture.community_aid = [...canonical.map(prop => structuredClone(prop)), ...kept];
     repaired = true;
+  }
+  // Community Aid dormitory partition used to be one full-width wall
+  // (x=1,w=22) with the door prop painted over it, sealing all 36 beds
+  // away from the entrance. Split untouched legacy walls into segments
+  // with a doorway gap + stairs; custom furniture is untouched.
+  {
+    const props = state.furniture.community_aid || [];
+    const legacyWall = props.find(prop => prop.id === 'community_aid:dorm-wall'
+      && prop.kind === 'wall' && prop.x === 1 && prop.y === 32.5 && (prop.w || 1) >= 20);
+    const canonical = buildings.find(room => room.id === 'community_aid')!.interior.props;
+    const wanted = ['community_aid:dorm-wall', 'community_aid:dorm-wall-east', 'community_aid:dorm-door', 'community_aid:dorm-stairs'];
+    if (legacyWall || (props.length && wanted.some(id => !props.some(prop => prop.id === id)))) {
+      const kept = props.filter(prop => !wanted.includes(prop.id));
+      const additions = canonical.filter(prop => wanted.includes(prop.id)).map(prop => structuredClone(prop));
+      state.furniture.community_aid = [...kept, ...additions];
+      repaired = true;
+    }
+  }
+  // Community Aid had 36 beds but only 2 toilets. Add the four extra
+  // east-wall washrooms to existing saves: untouched generated lockers in
+  // those rows are replaced by the canonical cubicle (locker kept inside),
+  // beds and custom furniture are preserved, and a cubicle is skipped
+  // where a kept custom item overlaps it.
+  {
+    const props = state.furniture.community_aid || [];
+    const toilets = props.filter(prop => prop.kind === 'toilet').length;
+    if (props.length && toilets < 6) {
+      const canonical = buildings.find(room => room.id === 'community_aid')!.interior.props;
+      const legacyLockers = new Set([2, 7, 17, 27].map(y => `community_aid:locker${[2, 7, 17, 27].indexOf(y) + 1}@${y}`));
+      // Untouched legacy washroom fixtures (rows 12/22, old ids toilet1/2
+      // etc.) are replaced by the canonical six-row set below.
+      const legacyFixture = (prop: Prop) => {
+        const m = prop.id.match(/^community_aid:(toilet|sink|shower|wash-top|wash-outer|wash-bottom|wash-wall|wash-door|wash-wall-lower)([12])$/);
+        if (!m) return false;
+        const rowY = m[2] === '1' ? 12 : 22;
+        return prop.y >= rowY - .5 && prop.y <= rowY + 2.1 && prop.x >= 19.5;
+      };
+      const kept = props.filter(prop => !legacyFixture(prop) && !(prop.kind === 'wardrobe' && prop.name === 'Resident lockers'
+        && prop.x === 20.5 && [2, 7, 17, 27].includes(prop.y) && legacyLockers.has(`${prop.id}@${prop.y}`)));
+      const overlaps = (a: Prop, b: Prop) => !['door', 'loot'].includes(a.kind) && !['door', 'loot'].includes(b.kind)
+        && a.x < b.x + (b.w || 1) && a.x + (a.w || 1) > b.x && a.y < b.y + (b.h || 1) && a.y + (a.h || 1) > b.y;
+      const additions = canonical.filter(prop => /:(toilet|sink|locker|shower|wash-)[1-6]$/.test(prop.id) || /:wash-(top|outer|bottom|wall|door|wall-lower)[1-6]$/.test(prop.id))
+        .filter(prop => !kept.some(v => v.id === prop.id) && !kept.some(v => overlaps(v, prop)));
+      // Old toilet1/2 + shower1/2 sit at rows 12/22 under new ids toilet3/6
+      // etc.; drop untouched legacy fixtures the canonical set replaces.
+      const legacyFixtures = kept.filter(prop => ['community_aid:toilet1','community_aid:toilet2','community_aid:sink1','community_aid:sink2','community_aid:shower1','community_aid:shower2'].includes(prop.id)
+        && additions.some(v => v.kind === prop.kind && v.x === prop.x && v.y === prop.y));
+      const finalProps = [...kept.filter(prop => !legacyFixtures.includes(prop)), ...additions.map(prop => structuredClone(prop))];
+      if (finalProps.filter(prop => prop.kind === 'toilet').length > toilets) {
+        state.furniture.community_aid = finalProps; repaired = true;
+      }
+    }
   }
   // Civic interiors audit: fix overlapping office furniture, garage-template
   // labels in the fire station/depots, the mandir/masjid bench in the
@@ -1243,9 +1520,14 @@ export function migrateLayouts(state: WorldState): boolean {
             && copy.y + (copy.h || 1) <= homeZone.y + homeZone.h && fitsAt(copy.x, copy.y)) {
             spot = { x: copy.x, y: copy.y };
           } else {
-            outer: for (let y = homeZone.y + .5; y + (copy.h || 1) <= homeZone.y + homeZone.h - .3; y += .5) {
-              for (let x = homeZone.x + .5; x + (copy.w || 1) <= homeZone.x + homeZone.w - .3; x += .5) {
-                if (fitsAt(x, y)) { spot = { x, y }; break outer; }
+            // Flat first, then the lobby strip: bought furniture must
+            // survive even when the king bed leaves no clear floor.
+            const zones = [homeZone, { x: 0, y: layout.height - 6, w: layout.width - 5, h: 6 }];
+            outer: for (const zone of zones) {
+              for (let y = zone.y + .5; y + (copy.h || 1) <= zone.y + zone.h - .3; y += .5) {
+                for (let x = zone.x + .5; x + (copy.w || 1) <= zone.x + zone.w - .3; x += .5) {
+                  if (fitsAt(x, y)) { spot = { x, y }; break outer; }
+                }
               }
             }
           }
@@ -1361,6 +1643,7 @@ export function migrateLayouts(state: WorldState): boolean {
     if ((versioned.interiorLayoutVersion || 0) < 15) migrateApartmentFlats();
     migrateOpenHouses();
     if ((versioned.interiorLayoutVersion || 0) >= 14) {
+      migrateTownPhase1(state);
       versioned.interiorLayoutVersion = INTERIOR_LAYOUT_VERSION;
       return true;
     }
@@ -1368,7 +1651,7 @@ export function migrateLayouts(state: WorldState): boolean {
     migrateOpenHouses();
     return true;
   }
-  if ((versioned.interiorLayoutVersion || 0) >= INTERIOR_LAYOUT_VERSION) return repaired;
+  if ((versioned.interiorLayoutVersion || 0) >= INTERIOR_LAYOUT_VERSION) return repaired || phase1Upgraded;
   // V13: Election Bhavan polling-hall redesign + new Mayor House. Replace
   // untouched generated fixtures with the canonical layout while keeping
   // bought/moved/renamed items (and the loot cache); a canonical prop that
@@ -1403,7 +1686,7 @@ export function migrateLayouts(state: WorldState): boolean {
     refreshRoom('sarafa', [...furnishV8('sarafa', 'landmark'), oldLoot('sarafa')]);
     for (const id of ['bar', 'pub', 'nightclub']) refreshRoom(id, [...nightlifeFurnitureV13(id), oldLoot(id)]);
   };
-  if ((versioned.interiorLayoutVersion || 0) >= INTERIOR_LAYOUT_VERSION) return repaired;
+  if ((versioned.interiorLayoutVersion || 0) >= INTERIOR_LAYOUT_VERSION) return repaired || phase1Upgraded;
   // V13: Election Bhavan polling-hall redesign + new Mayor House.
   const oldElection: Prop[] = [
     p('exit', 'door', 'Exit to street', 12, 17), p('counter', 'counter', 'Ballot paper counter', 4, 10, 7), p('stage', 'table', 'Counting stage', 9, 3, 6, 2),
@@ -1469,6 +1752,7 @@ export function migrateLayouts(state: WorldState): boolean {
     refreshHomes();
     refreshFoodNightlife();
     refreshShops();
+    migrateTownPhase1(state);
     versioned.interiorLayoutVersion = INTERIOR_LAYOUT_VERSION;
     return true;
   }
@@ -1485,6 +1769,7 @@ export function migrateLayouts(state: WorldState): boolean {
     refreshHomes();
     refreshFoodNightlife();
     refreshShops();
+    migrateTownPhase1(state);
     versioned.interiorLayoutVersion = INTERIOR_LAYOUT_VERSION;
     return true;
   }
@@ -1507,6 +1792,7 @@ export function migrateLayouts(state: WorldState): boolean {
     state.furniture[room.id] = [...room.interior.props.filter(prop => !removed.has(prop.id) && !customIds.has(prop.id) && !custom.some(v => overlap(v, prop))).map(prop => structuredClone(prop)), ...custom.map(prop => structuredClone(prop))];
   }
   refreshElectionAndMayor();
+  migrateTownPhase1(state);
   versioned.interiorLayoutVersion = INTERIOR_LAYOUT_VERSION;
   return true;
 }
@@ -1526,7 +1812,11 @@ const avenueV = (id: string, name: string, x: number): Town['roads'][number] => 
 const roads: Town['roads'] = [
   avenueH('residency-road', 'Residency Road', 28),
   avenueH('rajwada-marg', 'Rajwada Marg', 52),
-  avenueH('mg-road', 'MG Road', 76),
+  // Phase 1 divided expressway: 4 lanes (2+2) with a 1-tile median,
+  // replacing MG Road and linking West / Center / East zones.
+  { id: 'indore-expressway', name: 'Indore Expressway', width: 8, lanes: 4, lanesPerDirection: 2, medianWidth: 1, divided: true,
+    points: [{ x: 3, y: 76 }, { x: 237, y: 76 }],
+    labelAnchors: [20, 85, 120, 188, 222].map(x => ({ x, y: 76, angle: 0 })) },
   avenueH('jawahar-marg', 'Jawahar Marg', 102),
   avenueH('bhawarkuan-main-rd', 'Bhawarkuan Main Rd', 128),
   avenueH('south-ring-road', 'South Ring Road', 154),
@@ -1542,14 +1832,21 @@ const roads: Town['roads'] = [
 /** District watermarks for the full-town map: bounds/label in town tiles.
     Bounds follow the avenue grid so each watermark sits over its own
     quarter; alpha is the suggested (very faint) watermark opacity. */
-export const TOWN_DISTRICTS: NonNullable<Town['districts']> = [
-  { id: 'north-civic-enclave', name: 'NORTH CIVIC ENCLAVE', x: 68, y: 3, w: 102, h: 49, label: { x: 119, y: 40 }, alpha: .16 },
-  { id: 'rajwada-heritage-core', name: 'RAJWADA HERITAGE CORE', x: 68, y: 52, w: 102, h: 76, label: { x: 119, y: 90 }, alpha: .16 },
-  { id: 'east-commercial-strip', name: 'EAST COMMERCIAL STRIP', x: 170, y: 52, w: 67, h: 76, label: { x: 203, y: 90 }, alpha: .16 },
-  { id: 'education-multiplex-campus', name: 'EDUCATION & MULTIPLEX CAMPUS', x: 136, y: 128, w: 101, h: 26, label: { x: 186, y: 141 }, alpha: .16 },
-  { id: 'west-residential-colony', name: 'WEST RESIDENTIAL COLONY', x: 3, y: 28, w: 65, h: 100, label: { x: 35, y: 90 }, alpha: .16 },
-  { id: 'south-garden-suburb', name: 'SOUTH GARDEN SUBURB', x: 3, y: 128, w: 133, h: 49, label: { x: 70, y: 152 }, alpha: .16 },
-];
+export const TOWN_ZONES = [
+  { id: 'west', name: 'West Residential', x: 0, y: 0, w: 80, h: 180 },
+  { id: 'center', name: 'Center Commercial', x: 80, y: 0, w: 80, h: 180 },
+  { id: 'east', name: 'East Tech', x: 160, y: 0, w: 80, h: 180 },
+] as const;
+export type TownZoneId = typeof TOWN_ZONES[number]['id'];
+/** Zone of a town x coordinate / building centre (Phase 1 thirds). */
+export const zoneOfX = (x: number): TownZoneId => x < 80 ? 'west' : x < 160 ? 'center' : 'east';
+export const zoneOfBuilding = (building: { x: number; w: number }): TownZoneId =>
+  zoneOfX(building.x + building.w / 2);
+export const TOWN_DISTRICTS: NonNullable<Town['districts']> = TOWN_ZONES.map(zone => ({
+  id: `${zone.id}-zone`, name: zone.name.toUpperCase(),
+  x: zone.x, y: zone.y, w: zone.w, h: zone.h,
+  label: { x: zone.x + zone.w / 2, y: 90 }, alpha: .16,
+}));
 function roadDistance(point: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }) {
   const dx = b.x - a.x, dy = b.y - a.y;
   const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy)));
@@ -1570,7 +1867,7 @@ export const ROAD_NAME_LABELS = roads.flatMap(road =>
 /** Every building's map label anchor (town tiles), keyed by building id. */
 export const BUILDING_LABEL_ANCHORS: Record<string, { x: number; y: number }> =
   Object.fromEntries(buildings.map(b => [b.id, b.labelAnchor!]));
-export const TOWN_LAYOUT_VERSION = 2;
+export const TOWN_LAYOUT_VERSION = 3;
 const layoutHash = (id: string) => { let h = 2166136261; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const insidePlot = (x: number, y: number) => buildings.some(b => x > b.x - .4 && x < b.x + b.w + .4 && y > b.y - .4 && y < b.y + b.h + .4);
 const doorSlot = (id: string, buildingId?: string) => {
@@ -1608,22 +1905,25 @@ export function migrateTownLayout(state: WorldState): boolean {
   return true;
 }
 export const STREET_PROPS: Prop[] = [...BUS_STOPS.map(stop=>p(stop.id,'sign',stop.name,stop.x,stop.y,1,1)),
-  p('street-atm', 'atm', 'Nagar Bank street ATM', 178, 126, 1, 1),
-  p('rajwada-bench', 'sofa', 'Rajwada garden bench', 86, 74, 3, 1),
-  p('sarafa-bench', 'sofa', 'Sarafa street seating', 118, 74, 3, 1),
-  p('community-notice', 'sign', 'Mohalla notice board', 14, 48, 1, 1),
+  p('street-atm', 'atm', 'Nagar Bank street ATM', 188.5, 120, 1, 1),
+  p('rajwada-bench', 'sofa', 'Rajwada garden bench', 8, 120, 3, 1),
+  p('sarafa-bench', 'sofa', 'Sarafa street seating', 106, 69, 3, 1),
+  p('community-notice', 'sign', 'Mohalla notice board', 4, 44, 1, 1),
+  // East Tech parking / taxi bays (Phase 1).
+  p('tech-taxi-bay-1', 'sign', 'East Tech taxi bay 1', 189, 92, 1, 1),
+  p('tech-taxi-bay-2', 'sign', 'East Tech taxi bay 2', 189, 95, 1, 1),
+  p('tech-parking-sign', 'sign', 'Tech Park parking', 188, 69, 1, 1),
+  p('tech-parking-sign-2', 'sign', 'Narmada Tech parking', 230, 69, 1, 1),
   // Green pocket parks in the spaced-out blocks between districts.
-  p('mohalla-park-sign', 'sign', 'Mohalla Park', 55, 14, 1, 1),
-  p('mohalla-park-bench1', 'sofa', 'Mohalla Park bench', 52, 17, 3, 1),
-  p('mohalla-park-bench2', 'sofa', 'Mohalla Park bench', 58, 19, 3, 1),
-  p('mohalla-park-plant1', 'plant', 'Mohalla Park planter', 51, 19, 1, 1),
-  p('mohalla-park-plant2', 'plant', 'Mohalla Park planter', 61, 15, 1, 1),
+  p('mohalla-park-sign', 'sign', 'Mohalla Park', 62, 42, 1, 1),
+  p('mohalla-park-bench1', 'sofa', 'Mohalla Park bench', 61, 47, 3, 1),
+  p('mohalla-park-bench2', 'sofa', 'Mohalla Park bench', 61, 44, 3, 1),
+  p('mohalla-park-plant1', 'plant', 'Mohalla Park planter', 60, 47, 1, 1),
   p('bank-park-sign', 'sign', 'Nagar Pocket Park', 220, 116, 1, 1),
   p('bank-park-bench', 'sofa', 'Pocket park bench', 218, 119, 3, 1),
   p('bank-park-plant', 'plant', 'Pocket park planter', 224, 117, 1, 1),
-  p('election-park-sign', 'sign', 'Loktantra Pocket Park', 55, 88, 1, 1),
-  p('election-park-bench', 'sofa', 'Pocket park bench', 52, 91, 3, 1),
-  p('election-park-plant', 'plant', 'Pocket park planter', 58, 93, 1, 1),
+  p('election-park-sign', 'sign', 'Loktantra Pocket Park', 20, 84, 1, 1),
+  p('election-park-bench', 'sofa', 'Pocket park bench', 19, 86, 3, 1),
 ];
 
 type Resident = [string, string, 'male' | 'female', string, string, string, string?, number?, number?];
@@ -1718,9 +2018,10 @@ const residents: Resident[] = [
   ['aangan_server','Nikhil Mehra','male','Pub server','pub','playerhome',undefined,1080,1560],
   ['aangan_taxi','Sahil Qureshi','male','Taxi driver','garage','playerhome',undefined,1320,1800],
 ];
-/** Includes underground households, life-expansion residents and the four
- * Mayor House guards spawned by the election system. */
-export const NPC_POPULATION_COUNT = residents.length + 68;
+/** Phase 3 blueprint: a fresh town seeds ~450 named residents (the
+ * established cast plus town450 family households; see shared/town450.ts).
+ * Marriage/birth/newcomer replacement keeps the town inside 420-480. */
+export const NPC_POPULATION_COUNT = 450;
 export const freshNeeds = (): Actor['needs'] => ({ hunger: 85, water: 85, energy: 90, hygiene: 85, health: 100, social: 75 });
 const buildingById = new Map<string, Building | undefined>();
 export const building = (id: string) => {
@@ -1748,7 +2049,7 @@ function createResidents(): Record<string, Actor> {
       flat.household.forEach((id, i) => {
         const npc = npcs[id];
         if (!npc) return;
-        npc.sleepBedId = `${room.id}:${flat.id}-bed${i + 1}`;
+        npc.sleepBedId = `${room.id}:${flat.id}-bed1`; // king bed, cap 3
         npc.x = flat.entrance.x; npc.y = flat.entrance.y;
       });
     }
@@ -1761,8 +2062,13 @@ function createResidents(): Record<string, Actor> {
   relation('pushpa','chetan','siblings');relation('rhea','varun','siblings');relation('pihu','ajay','friends',35);relation('manav','aparna','colleagues',30);relation('aparna','imtiyaz','colleagues',30);
   return npcs;
 }
-function initialStock(kind: string): Record<string,number> {
-  return {poha:120,jalebi:120,chai:150,coffee:150,water:150,nimbupani:120,lassi:120,thali:120,dosa:120,idli:120,noodles:120,friedrice:120,pizza:120,pasta:120,samosa:120,paneer_tikka:120,biryani:120,gulab_jamun:120,groceries:80,medicine:40,petfood:40,craft:40,wedding_ring:6,gold_ring:8,mangalsutra:6,necklace:5,earrings:12,bangles:12,bracelet:8,pistol:3,revolver:3,shotgun:2,rifle:2,smg:1,ammo:40,riot_shield:2,kevlar_vest:2,smoke_grenade:12,night_goggles:3,ingredients:250,cash:kind==='bank'?2500:kind==='home'?350:600};
+function initialStock(kind: string, id = ''): Record<string,number> {
+  const base = {poha:120,jalebi:120,chai:150,coffee:150,water:150,nimbupani:120,lassi:120,thali:120,dosa:120,idli:120,noodles:120,friedrice:120,pizza:120,pasta:120,samosa:120,paneer_tikka:120,biryani:120,gulab_jamun:120,groceries:80,medicine:40,petfood:40,craft:40,wedding_ring:6,gold_ring:8,mangalsutra:6,necklace:5,earrings:12,bangles:12,bracelet:8,pistol:3,revolver:3,shotgun:2,rifle:2,smg:1,ammo:40,riot_shield:2,kevlar_vest:2,smoke_grenade:12,night_goggles:3,dom_margherita:80,dom_farmhouse:80,dom_peppy_paneer:80,dom_veggie_paradise:80,dom_garlic_breadsticks:80,dom_thick_shake_oreo:80,dom_thick_shake_kitkat:80,dom_thick_shake_chocolate:80,dom_thick_shake_strawberry:80,wen_daves_single:80,wen_daves_double:80,wen_baconator:80,wen_spicy_chicken:80,wen_crispy_nuggets:80,wen_sea_salt_fries:80,wen_chocolate_frosty:80,wen_vanilla_frosty:80,wen_pretzel_veggie_burger:80,wen_apple_pecan_salad:80,ingredients:250,cash:kind==='bank'?2500:kind==='home'?350:600};
+  if (id === 'supermart') Object.assign(base, { groceries: 200, petfood: 200, water: 200, chai: 200, coffee: 200, umbrella: 200, cash: 60000 });
+  if (id === 'pharmacy2') Object.assign(base, { medicine: 200, cash: 80000 });
+  if (id === 'dominos' || id === 'wendys') base.cash = 30000;
+  if (['indoregram_hq','dilse_labs','indore_maps_hq'].includes(id)) base.cash = 80000;
+  return base;
 }
 export const POPULATION_VERSION = 2;
 function extendResidentRooms(state: WorldState): boolean {
@@ -1803,19 +2109,30 @@ export function migrateResidents(state: WorldState): boolean {
     changed = true;
   }
   for (const room of buildings) {
-    if (!state.stock[room.id]) {state.stock[room.id] = initialStock(room.kind);changed = true;} else {const defaults=initialStock(room.kind);for(const [key,value] of Object.entries(defaults))if(!Number.isFinite(state.stock[room.id][key])){state.stock[room.id][key]=0;changed=true;}}
+    if (!state.stock[room.id]) {state.stock[room.id] = initialStock(room.kind, room.id);changed = true;} else {const defaults=initialStock(room.kind, room.id);for(const [key,value] of Object.entries(defaults))if(!Number.isFinite(state.stock[room.id][key])){state.stock[room.id][key]=0;changed=true;}}
     if (!state.furniture[room.id]) {state.furniture[room.id]=structuredClone(room.interior.props);changed=true;}
   }
   // New residents and newly extended rooms need stable beds on the first load too.
   const residents=[...Object.values(state.npcs),...Object.values(state.players||{})];
   for(const actor of residents)if(!actor.sleepBedId){const bed=assignedBed(actor,state.furniture[actor.home]||building(actor.home)?.interior.props||[],residents);if(bed){actor.sleepBedId=bed.id;changed=true;}}
+  // Phase 2: seed tills/stock for venues whose lots may not be merged yet,
+  // and additively top up Aangan tables / hospital beds in old saves.
+  changed=ensurePhase2Stock(state)||changed;
+  for(const roomId of ((state as WorldState & {interiorLayoutVersion?:number}).interiorLayoutVersion||0)>=INTERIOR_LAYOUT_VERSION?['cafe','hospital']:[]){
+    const canonical=building(roomId)?.interior.props||[], saved=state.furniture[roomId];
+    if(saved){let added=false;
+      for(const prop of canonical)
+        if(/:(table(9|10|11)|seat(9|10|11)-|medical([5-9]|1[01])$|doctor-desk2|nurse-station)/.test(prop.id)&&!saved.some(v=>v.id===prop.id)){saved.push(structuredClone(prop));added=true;changed=true;}
+      if(added){const order=new Map(canonical.map((prop,i)=>[prop.id,i]));
+        saved.sort((a,b)=>(order.get(a.id)??1e9)-(order.get(b.id)??1e9));}}
+  }
   changed=applyNpcRosters(state)||changed;
   return changed;
 }
 export function createState(): WorldState {
   const npcs = createResidents();
   const stock: WorldState['stock'] = {};
-  for (const v of buildings) stock[v.id] = initialStock(v.kind);
+  for (const v of buildings) stock[v.id] = initialStock(v.kind, v.id);
   const state:WorldState = { roomId:'',name:'Indore Life',hostId:'',minutes:480,speed:1,revision:0,npcs,players:{},furniture:Object.fromEntries(buildings.map(v=>[v.id,structuredClone(v.interior.props)])),stock,
     vehicles:[
       {id:'ambulance',kind:'ambulance',name:'Ambulance',x:94.5,y:13,color:0xe9eeee,facing:'down',zone:'town',fuel:100,health:100},
@@ -1823,10 +2140,11 @@ export function createState(): WorldState {
       {id:'policecar',kind:'police',name:'Police patrol',x:148,y:24.2,color:0xe3e9ef,facing:'up',zone:'town',fuel:100,health:100},
       {id:'hatchback',kind:'car',name:'Maruti hatchback',x:147,y:74.6,color:0x6e93bb,facing:'right',zone:'town',fuel:85,health:100},
       {id:'scooter',kind:'scooter',name:'City scooter',x:11,y:48.6,color:0xd5b365,facing:'right',zone:'town',fuel:80,health:100},
-      {id:'traffic1',kind:'car',name:'Town taxi',x:119,y:74.6,color:0xc6b366,facing:'right',zone:'town',fuel:100,health:100},
+      {id:'traffic1',kind:'car',name:'Town taxi',x:124,y:74.6,color:0xc6b366,facing:'right',zone:'town',fuel:100,health:100},
     ],
-    animals:[{id:'moti',name:'Moti',kind:'dog',zone:'town',x:87,y:74,home:{x:87,y:74},activity:'Sniffing',hunger:80,facing:'down'},{id:'sheru',name:'Sheru',kind:'dog',zone:'town',x:119,y:74,home:{x:119,y:74},activity:'Resting',hunger:80,facing:'up'},{id:'billi',name:'Billi',kind:'cat',zone:'town',x:55,y:17,home:{x:55,y:17},activity:'Watching the market',hunger:85,facing:'down'}],
+    animals:[{id:'moti',name:'Moti',kind:'dog',zone:'town',x:10,y:120,home:{x:10,y:120},activity:'Sniffing',hunger:80,facing:'down'},{id:'sheru',name:'Sheru',kind:'dog',zone:'town',x:106,y:69,home:{x:106,y:69},activity:'Resting',hunger:80,facing:'up'},{id:'billi',name:'Billi',kind:'cat',zone:'town',x:63,y:23,home:{x:63,y:23},activity:'Watching the market',hunger:85,facing:'down'}],
     appointments:[],messages:[],news:[{id:'welcome',title:'Welcome to your Indore mohalla',body:'Rajwada wakes up. Poha is hot, office shifts begin at 9, and Sarafa lights up after sunset.',at:480}],incidents:[],ledger:[],eventsEnabled:true,lastEventDay:0,pvp:false };
+  ensurePhase2Stock(state);
   state.populationVersion=POPULATION_VERSION; state.layoutVersion=TOWN_LAYOUT_VERSION;
   // Fresh towns are built at the current layout; without this stamp every
   // construct re-ran the ancient-save interior migrations on canonical

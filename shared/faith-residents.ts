@@ -1,5 +1,6 @@
 import type { WorldState } from './types';
 import { ensureFaithPlace, isMuslimName } from './prayer';
+import { ADULT_AGE } from './lifecycle';
 
 /**
  * ~15% Muslim residents, visible in town: deterministic subset of adult
@@ -22,7 +23,7 @@ export function ensureMuslimResidents(state: WorldState): number {
   const renames = new Map<string, string>();
   if (muslims.length < target) {
     const eligible = npcs.filter(a => !PROTECTED.has(a.id) && !a.gang && !a.gangResident
-      && (a.age === undefined || a.age >= 22) && !(a as any).spouseId && a.job !== 'Mayor'
+      && (a.age === undefined || a.age >= ADULT_AGE) && !(a as any).spouseId && a.job !== 'Mayor'
       && !isMuslimName(a.name))
       .sort((x, y) => hash('muslim:' + x.id) - hash('muslim:' + y.id));
     for (const actor of eligible) {

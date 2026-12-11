@@ -24,9 +24,9 @@ describe('phone apps',()=>{
   // opened the Play Store because Shops was not downloaded yet.
   expect(counterServiceApp('bank','counter',shopZones)).toBe('bank');
   expect(counterServiceApp('bank','shelf',shopZones)).toBeUndefined();
-  expect(counterServiceApp('grocer','counter',shopZones)).toBe('shops');
-  expect(counterServiceApp('pharmacy','shelf',shopZones)).toBe('shops');
-  expect(counterServiceApp('gunshop','counter',shopZones)).toBe('shops');
+  expect(counterServiceApp('grocer','counter',shopZones)).toBe('shop');
+  expect(counterServiceApp('pharmacy','shelf',shopZones)).toBe('shop');
+  expect(counterServiceApp('gunshop','counter',shopZones)).toBe('shop');
   // Non-shop counters get no misleading "Open shops" button.
   for(const zone of ['petrol','election','police','garage','town'])expect(counterServiceApp(zone,'counter',shopZones)).toBeUndefined();
   expect(counterServiceApp('grocer','chair',shopZones)).toBeUndefined();

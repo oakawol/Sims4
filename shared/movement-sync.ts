@@ -75,7 +75,10 @@ type Candidate = {
  */
 const TIER = { self: 0, incident: 1, viewport: 2, contact: 3, sameZoneFar: 4, emergency: 5, rest: 6 } as const;
 /** Tiles; comfortably covers the visible screen at any zoom. */
-const VIEWPORT_RADIUS = 48;
+/** Matches the Phase 3 full-simulation radius: full movement detail
+ *  within 35 tiles / same building, lightweight beyond it. The 12 KB
+ *  packet cap above is unchanged. */
+const VIEWPORT_RADIUS = 35;
 const CLOSED_INCIDENT = new Set(['resolved', 'completed', 'cancelled', 'closed']);
 const EMERGENCY_ROLES = new Set(['police', 'paramedic', 'firefighter']);
 

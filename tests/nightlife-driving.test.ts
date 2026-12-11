@@ -80,7 +80,7 @@ it('requires witnessed moving drink-driving, charges one saved traffic bill, and
   workerSim.state.minutes = 960; workerSim.state.eventsEnabled = false;
   const worker = workerSim.addPlayer('bartender-test', 'Bar worker', 'female');
   expect(workerSim.command(worker.id, { type: 'job', role: 'bartender' })).toContain('Hired as Bartender');
-  expect(worker).toMatchObject({ workplace: 'bar', shift: [960, 1440], workdays: 5, salary: 422 });
+  expect(worker).toMatchObject({ workplace: 'bar', shift: [960, 1440], workdays: 5, salary: 1080 });
   const uniform = uniformForRole('bartender')!; worker.inventory[clothingKey(uniform.id)] = 1;
   const counter = workerSim.state.furniture.bar.find(prop => prop.kind === 'counter')!;
   Object.assign(worker, { zone: 'bar', x: counter.x + 2, y: counter.y + (counter.h || 1) + .8 });

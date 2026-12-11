@@ -1,66 +1,75 @@
-/* IndoreGram — premium dark social app inside the 410px phone shell.
+/* IndoreGram — flagship Instagram-style dark mode inside the 410px phone.
    Parent (client/ui.ts) imports this file; indoregram-ui.ts does not.
-   .phone-content has padding 17px 18px, so the app bleeds full width. */
+   .phone-content has padding 17px 18px, so the app bleeds full width.
+   True-black canvas, hairline separators, gradient story rings — no glow. */
 
 .app-indoregram {
-  --gram-bg: #0b0d12;
-  --gram-surface: #14171f;
-  --gram-surface-2: #1c2029;
-  --gram-line: rgba(255, 255, 255, .09);
-  --gram-text: #f4f5f7;
-  --gram-muted: #9aa1b1;
+  --gram-bg: #000;
+  --gram-surface: #121212;
+  --gram-surface-2: #262626;
+  --gram-surface-3: #363636;
+  --gram-line: #262626;
+  --gram-text: #f5f5f5;
+  --gram-muted: #a8a8a8;
+  --gram-faint: #737373;
+  --gram-blue: #0095f6;
+  --gram-red: #ff3040;
   --gram-accent: #e1306c;
   --gram-grad: linear-gradient(45deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5);
+  --gram-ring: conic-gradient(from 210deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5, #feda75);
   position: relative;
   display: flex;
   flex-direction: column;
   min-height: calc(100% + 34px);
   margin: -17px -18px;
-  background:
-    radial-gradient(120% 320px at 85% -60px, rgba(214, 41, 118, .16), transparent 60%),
-    radial-gradient(100% 280px at 0% 0%, rgba(79, 91, 213, .14), transparent 55%),
-    var(--gram-bg);
+  background: var(--gram-bg);
   color: var(--gram-text);
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
 }
 .app-indoregram *, .app-indoregram *::before, .app-indoregram *::after { box-sizing: border-box; }
 .app-indoregram button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .app-indoregram button:focus-visible, .app-indoregram input:focus-visible, .app-indoregram textarea:focus-visible {
-  outline: 2px solid #d62976; outline-offset: 2px;
+  outline: 2px solid var(--gram-blue); outline-offset: 2px;
 }
 .gram-muted { color: var(--gram-muted); }
-.gram-icon { width: 23px; height: 23px; display: block; }
-.gram-tag { color: #7db4ff; font-weight: 600; }
+.gram-icon { width: 24px; height: 24px; display: block; }
+.gram-tag { color: #e0f1ff; font-weight: 600; }
+.gram-grow { flex: 1; }
 
 /* ---------- header ---------- */
 .gram-header {
-  position: sticky; top: -17px; z-index: 6;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 12px 16px 8px;
-  background: linear-gradient(180deg, rgba(11, 13, 18, .97), rgba(11, 13, 18, .88));
-  backdrop-filter: blur(10px);
+position: sticky; top: 0; z-index: 6;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 14px 8px;
+  background: rgba(0, 0, 0, .92);
+  backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--gram-line);
 }
 .gram-logo {
-  margin: 0; font: italic 700 27px/1.1 Georgia, "Playfair Display", "Noto Serif", serif;
-  letter-spacing: .2px;
-  background: var(--gram-grad);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  margin: 0; display: inline-flex; align-items: baseline; gap: 2px;
+  font: italic 700 28px/1.15 Georgia, "Playfair Display", "Noto Serif", serif;
+  letter-spacing: .2px; color: var(--gram-text);
 }
-.gram-header-actions { display: flex; gap: 4px; }
+.gram-logo-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: var(--gram-grad);
+}
+.gram-logo-sm { font: 700 19px/1.2 system-ui, sans-serif; letter-spacing: -.01em; }
+.gram-header-actions { display: flex; gap: 2px; margin-left: auto; }
 .gram-icon-btn {
   position: relative; display: grid; place-items: center;
-  width: 38px; height: 38px; min-height: 38px; border-radius: 12px; color: var(--gram-text);
-  transition: background .15s ease, transform .12s ease;
+  width: 40px; height: 40px; min-height: 40px; border-radius: 50%; color: var(--gram-text);
+  transition: background .15s ease, transform .12s ease, color .15s ease;
 }
-.gram-icon-btn:hover { background: rgba(255, 255, 255, .07); }
-.gram-icon-btn:active { transform: scale(.92); }
+.gram-icon-btn:hover { background: rgba(255, 255, 255, .08); }
+.gram-icon-btn:active { transform: scale(.9); }
 .gram-icon-btn-light { color: #fff; }
 .gram-badge {
-  position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; padding: 0 4px;
+  position: absolute; top: 2px; right: 1px; min-width: 17px; height: 17px; padding: 0 4px;
   display: grid; place-items: center; border-radius: 999px;
-  background: var(--gram-accent); color: #fff; font-size: 10px; font-weight: 800;
+  background: var(--gram-red); color: #fff; font-size: 10px; font-weight: 800;
   border: 2px solid var(--gram-bg);
 }
 
@@ -68,7 +77,7 @@
 .gram-avatar {
   position: relative; flex: none; display: grid; place-items: center; overflow: hidden;
   width: 38px; height: 38px; border-radius: 50%;
-  background: linear-gradient(145deg, #2a3040, #171b24); color: #cfd6e4; font-weight: 700;
+  background: linear-gradient(145deg, #3a3a3a, #1c1c1c); color: #e8e8e8; font-weight: 700;
 }
 .gram-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
 .gram-avatar-sm { width: 32px; height: 32px; font-size: 12px; }
@@ -76,61 +85,77 @@
 .gram-avatar-lg { width: 82px; height: 82px; font-size: 30px; }
 .gram-ring {
   position: relative; display: grid; place-items: center; flex: none;
-  width: 62px; height: 62px; border-radius: 50%; padding: 3px;
-  background: conic-gradient(from 210deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5, #feda75);
+  width: 66px; height: 66px; border-radius: 50%; padding: 3px;
+  background: var(--gram-ring);
+  transition: transform .15s ease;
 }
 .gram-ring .gram-avatar { width: 100%; height: 100%; border: 3px solid var(--gram-bg); }
-.gram-ring-seen { background: #3a3f4c; }
-.gram-ring-own { background: #3a3f4c; }
+.gram-ring-seen { background: var(--gram-surface-3); }
+.gram-ring-own { background: var(--gram-surface-3); }
+.gram-ring-md { width: 56px; height: 56px; }
+.gram-ring-sm { width: 54px; height: 54px; padding: 2.5px; }
 .gram-ring-lg { width: 92px; height: 92px; padding: 3.5px; }
 .gram-story-plus {
-  position: absolute; right: -1px; bottom: -1px; z-index: 2;
+  position: absolute; right: 0; bottom: 0; z-index: 2;
   width: 21px; height: 21px; display: grid; place-items: center; border-radius: 50%;
-  background: #0095f6; color: #fff; border: 2.5px solid var(--gram-bg);
+  background: var(--gram-blue); color: #fff; border: 2.5px solid var(--gram-bg);
 }
-.gram-story-plus .gram-icon { width: 13px; height: 13px; stroke-width: 2.6; }
+.gram-story-plus .gram-icon { width: 13px; height: 13px; stroke-width: 2.8; }
 
-/* ---------- stories bar ---------- */
-.gram-stories {
-  display: flex; gap: 14px; padding: 12px 40px 10px 16px; overflow-x: auto;
+/* ---------- stories tray ---------- */
+.gram-stories, .gram-dm-notes {
+  display: flex; gap: 16px; padding: 12px 40px 10px 16px; overflow-x: auto;
   scrollbar-width: none; border-bottom: 1px solid var(--gram-line);
   overscroll-behavior-x: contain; cursor: grab; -webkit-overflow-scrolling: touch;
   mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
 }
-.gram-stories.hscroll-dragging, .gram-chips.hscroll-dragging { cursor: grabbing; }
-.gram-stories::-webkit-scrollbar { display: none; }
-.gram-story { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 66px; flex: none; padding: 0; }
-.gram-story:active .gram-ring { transform: scale(.95); }
+.gram-stories.hscroll-dragging, .gram-chips.hscroll-dragging,
+.gram-suggested-rail.hscroll-dragging, .gram-filter-rail.hscroll-dragging,
+.gram-dm-notes.hscroll-dragging { cursor: grabbing; }
+.gram-stories::-webkit-scrollbar, .gram-dm-notes::-webkit-scrollbar,
+.gram-chips::-webkit-scrollbar, .gram-suggested-rail::-webkit-scrollbar,
+.gram-filter-rail::-webkit-scrollbar { display: none; }
+.gram-story { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 68px; flex: none; padding: 0; }
+.gram-story-sm { width: 56px; }
+.gram-story:active .gram-ring { transform: scale(.94); }
 .gram-story-handle {
-  max-width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 11px; color: var(--gram-muted);
+  max-width: 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11.5px; color: var(--gram-text);
 }
+.gram-story-seen .gram-story-handle { color: var(--gram-faint); }
+.gram-dm-notes { padding-top: 14px; }
 
-/* ---------- body / feed cards ---------- */
+/* ---------- feed cards ---------- */
 .gram-body { flex: 1; min-height: 0; }
-.gram-card { padding: 12px 0 16px; border-bottom: 1px solid var(--gram-line); }
-.gram-card-head { display: flex; align-items: center; gap: 10px; padding: 0 14px 10px; }
-.gram-card-who { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
-.gram-card-name { display: flex; align-items: center; gap: 7px; max-width: 100%; }
-.gram-card-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.gram-card { padding: 10px 0 14px; border-bottom: 1px solid var(--gram-line); }
+.gram-card-head { display: flex; align-items: center; gap: 10px; padding: 2px 14px 10px; }
+.gram-avatar-btn { padding: 0; border-radius: 50%; flex: none; }
+.gram-avatar-story {
+  padding: 2.5px; background: var(--gram-ring);
+}
+.gram-avatar-story .gram-avatar { border: 2.5px solid var(--gram-bg); }
+.gram-card-who { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
+.gram-card-name-row { display: flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; }
+.gram-card-name { display: inline-flex; align-items: center; gap: 7px; min-width: 0; padding: 0; text-align: left; }
+.gram-card-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; }
 .gram-role {
   flex: none; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 700;
   letter-spacing: .02em; color: #ffd9e8; background: rgba(214, 41, 118, .18);
-  border: 1px solid rgba(214, 41, 118, .4);
+  border: 1px solid rgba(214, 41, 118, .45);
 }
+.gram-card-time { flex: none; font-size: 13px; }
 .gram-location {
   display: inline-flex; align-items: center; gap: 3px; padding: 0; max-width: 100%;
-  font-size: 11.5px; color: var(--gram-muted);
+  font-size: 12px; color: var(--gram-muted);
 }
 .gram-location .gram-icon { width: 12px; height: 12px; flex: none; }
 .gram-location span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gram-location:hover { color: #7db4ff; }
-.gram-card-time { flex: none; font-size: 11.5px; }
+.gram-location:hover { color: var(--gram-text); }
 
 .gram-photo-wrap {
-  position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden;
-  background: linear-gradient(150deg, #232936, #12151d); cursor: pointer; user-select: none;
+  position: relative; width: 100%; aspect-ratio: 4 / 5; overflow: hidden;
+  background: var(--gram-surface); cursor: pointer; user-select: none;
 }
 .gram-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
 .gram-burst {
@@ -146,62 +171,143 @@
   100% { opacity: 0; transform: scale(1.05) translateY(-8px); }
 }
 
-.gram-actions { display: flex; align-items: center; gap: 2px; padding: 6px 8px 0; }
+.gram-actions { display: flex; align-items: center; gap: 0; padding: 4px 8px 0; }
+.gram-actions .gram-icon { width: 26px; height: 26px; }
 .gram-actions-spacer { flex: 1; }
-.gram-liked { color: #ff3040; }
-.gram-saved { color: #feda75; }
+.gram-icon-btn-count { width: auto; min-width: 40px; padding: 0 6px; display: inline-flex; gap: 5px; border-radius: 999px; }
+.gram-action-count { font-size: 13px; font-weight: 700; }
+.gram-liked { color: var(--gram-red); }
+.gram-liked .gram-icon { animation: gram-like-pop .3s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes gram-like-pop { 0% { transform: scale(.7); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.gram-saved { color: var(--gram-text); }
 .gram-card-body { padding: 2px 14px 0; }
-.gram-liked-by, .gram-caption, .gram-comment { margin: 3px 0; overflow-wrap: anywhere; }
-.gram-comment { font-size: 13px; }
-.gram-comment .gram-muted { font-size: 11px; }
-.gram-view-comments { padding: 2px 0; color: var(--gram-muted); font-size: 12.5px; }
+.gram-liked-by, .gram-caption { margin: 3px 0; overflow-wrap: anywhere; font-size: 13.5px; }
+.gram-liked-by strong, .gram-caption strong { font-weight: 700; }
+.gram-view-comments { padding: 2px 0; color: var(--gram-muted); font-size: 13px; }
 .gram-view-comments:hover { color: var(--gram-text); }
-.gram-comment-form { display: flex; align-items: center; gap: 9px; margin-top: 8px; }
+.gram-comment { display: flex; align-items: flex-start; gap: 9px; margin: 7px 0; }
+.gram-comment-text { margin: 3px 0 0; min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; }
+.gram-comment-author { padding: 0; font-weight: 700; }
+.gram-comment-time { font-size: 11.5px; margin-left: 4px; white-space: nowrap; }
+.gram-comment-form { display: flex; align-items: center; gap: 9px; margin-top: 9px; }
 .gram-comment-form input {
-  flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 999px;
-  border: 1px solid var(--gram-line); background: var(--gram-surface); color: var(--gram-text); font: inherit;
+  flex: 1; min-width: 0; height: 36px; padding: 0 4px;
+  border: 0; background: transparent; color: var(--gram-text); font: inherit; font-size: 13.5px;
 }
-.gram-comment-form input::placeholder { color: #6b7284; }
-.gram-post-btn { flex: none; padding: 6px 4px; color: #0095f6; font-weight: 700; }
-.gram-post-btn:hover { color: #4db8ff; }
+.gram-comment-form input::placeholder { color: var(--gram-faint); }
+.gram-post-btn { flex: none; padding: 6px 2px; color: var(--gram-blue); font-weight: 700; font-size: 13.5px; }
+.gram-post-btn:hover { color: #e0f1ff; }
 
-/* ---------- chips / explore grid ---------- */
+/* ---------- search / chips / explore ---------- */
+.gram-search-form {
+  display: flex; align-items: center; gap: 8px;
+  margin: 12px 14px 4px; padding: 0 12px; height: 40px;
+  border-radius: 10px; background: var(--gram-surface-2);
+}
+.gram-search-icon { display: grid; place-items: center; color: var(--gram-muted); flex: none; }
+.gram-search-icon .gram-icon { width: 18px; height: 18px; }
+.gram-search-form input {
+  flex: 1; min-width: 0; border: 0; background: transparent;
+  color: var(--gram-text); font: inherit; font-size: 14px;
+}
+.gram-search-form input::placeholder { color: var(--gram-muted); }
+.gram-search-form input:focus-visible { outline: none; }
+.gram-search-form:focus-within { outline: 1.5px solid var(--gram-surface-3); }
+.gram-search-clear {
+  flex: none; width: 22px; height: 22px; display: grid; place-items: center;
+  border-radius: 50%; background: var(--gram-faint); color: #000;
+}
+.gram-search-clear .gram-icon { width: 12px; height: 12px; stroke-width: 2.6; }
 .gram-chips {
-  display: flex; gap: 8px; padding: 14px 40px 12px 16px; overflow-x: auto; scrollbar-width: none;
+  display: flex; gap: 8px; padding: 12px 40px 12px 14px; overflow-x: auto; scrollbar-width: none;
   overscroll-behavior-x: contain; cursor: grab; -webkit-overflow-scrolling: touch;
   mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
 }
-.gram-chips::-webkit-scrollbar { display: none; }
 .gram-chip {
-  flex: none; white-space: nowrap; padding: 7px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
-  color: var(--gram-muted); background: var(--gram-surface); border: 1px solid var(--gram-line);
-  transition: color .15s ease, background .15s ease, border-color .15s ease;
+  flex: none; white-space: nowrap; padding: 7px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
+  color: var(--gram-text); background: var(--gram-surface-2); border: 1px solid transparent;
+  transition: background .15s ease, color .15s ease;
 }
-.gram-chip:hover { color: var(--gram-text); }
-.gram-chip-active {
-  color: #fff; border-color: transparent;
-  background: linear-gradient(45deg, #d62976, #962fbf);
-  box-shadow: 0 4px 14px rgba(214, 41, 118, .35);
+.gram-chip:hover { background: var(--gram-surface-3); }
+.gram-chip-active { background: var(--gram-text); color: #000; }
+.gram-chip-active:hover { background: #fff; }
+
+.gram-people { display: flex; flex-direction: column; margin: 6px 0 2px; }
+.gram-person-row { display: flex; align-items: center; gap: 10px; padding: 9px 14px; }
+.gram-person-main { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; padding: 0; text-align: left; }
+.gram-person-main > span { display: flex; flex-direction: column; min-width: 0; }
+.gram-person-main strong, .gram-person-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gram-person-main strong { font-size: 14px; }
+.gram-person-main small { color: var(--gram-muted); font-size: 12.5px; }
+.gram-people-empty { margin: 6px 16px; font-size: 13.5px; }
+.gram-verified { display: inline-grid; place-items: center; width: 15px; height: 15px; color: var(--gram-blue); vertical-align: -2px; }
+.gram-verified .gram-icon { width: 15px; height: 15px; }
+.gram-follow-btn {
+  flex: none; padding: 8px 18px; border-radius: 10px; font-weight: 700; font-size: 13.5px;
+  color: #fff; background: var(--gram-blue);
+  transition: background .15s ease, transform .12s ease;
 }
-.gram-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 0 2px; }
-.gram-thumb { position: relative; padding: 0; aspect-ratio: 1 / 1; overflow: hidden; background: var(--gram-surface-2); }
+.gram-follow-btn:hover { background: #1877f2; }
+.gram-follow-btn:active { transform: scale(.97); }
+.gram-follow-btn.gram-following { background: var(--gram-surface-2); color: var(--gram-text); }
+.gram-follow-btn.gram-following:hover { background: var(--gram-surface-3); }
+.gram-follow-sm { padding: 7px 14px; font-size: 13px; }
+
+.gram-suggested { padding-bottom: 14px; border-bottom: 1px solid var(--gram-line); margin-bottom: 2px; }
+.gram-suggested-title { margin-top: 4px; }
+.gram-suggested-rail {
+  display: flex; gap: 12px; padding: 2px 40px 4px 14px; overflow-x: auto; scrollbar-width: none;
+  overscroll-behavior-x: contain; cursor: grab; -webkit-overflow-scrolling: touch;
+  mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
+}
+.gram-suggested-card {
+  flex: none; width: 148px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 18px 12px 14px; border-radius: 14px;
+  background: var(--gram-surface); border: 1px solid var(--gram-line);
+}
+.gram-suggested-main {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; min-width: 0; max-width: 100%;
+}
+.gram-suggested-main strong, .gram-suggested-main small {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.gram-suggested-main strong { margin-top: 8px; font-size: 13.5px; }
+.gram-suggested-main small { color: var(--gram-muted); font-size: 11.5px; }
+.gram-suggested-card .gram-follow-btn { width: 100%; }
+
+.gram-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.gram-grid-explore { grid-auto-flow: dense; }
+.gram-thumb { position: relative; padding: 0; aspect-ratio: 1 / 1; overflow: hidden; background: var(--gram-surface); }
+.gram-thumb-large { grid-column: span 2; grid-row: span 2; }
 .gram-thumb-img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .25s ease, opacity .2s ease; }
-.gram-thumb:hover .gram-thumb-img { transform: scale(1.05); opacity: .88; }
+.gram-thumb:hover .gram-thumb-img, .gram-thumb:focus-visible .gram-thumb-img { transform: scale(1.05); opacity: .85; }
 .gram-thumb-meta {
   position: absolute; left: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 3px;
   padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #fff;
-  background: rgba(5, 6, 10, .55); backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, .55); backdrop-filter: blur(4px);
 }
 .gram-thumb-meta .gram-icon { width: 11px; height: 11px; }
 
-/* ---------- camera ---------- */
+/* ---------- camera (AI photo) ---------- */
 .gram-camera { padding: 14px 16px 18px; }
 .gram-viewfinder {
-  position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 18px;
-  background: linear-gradient(150deg, #232936, #12151d);
+  position: relative; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 20px;
+  background: var(--gram-surface);
   border: 1px solid var(--gram-line);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, .45);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, .6);
+}
+.gram-viewfinder::before, .gram-viewfinder::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background:
+    linear-gradient(to right, transparent calc(33.33% - .5px), rgba(255,255,255,.22) calc(33.33% - .5px), rgba(255,255,255,.22) calc(33.33% + .5px), transparent calc(33.33% + .5px)),
+    linear-gradient(to right, transparent calc(66.66% - .5px), rgba(255,255,255,.22) calc(66.66% - .5px), rgba(255,255,255,.22) calc(66.66% + .5px), transparent calc(66.66% + .5px));
+}
+.gram-viewfinder::after {
+  background:
+    linear-gradient(to bottom, transparent calc(33.33% - .5px), rgba(255,255,255,.22) calc(33.33% - .5px), rgba(255,255,255,.22) calc(33.33% + .5px), transparent calc(33.33% + .5px)),
+    linear-gradient(to bottom, transparent calc(66.66% - .5px), rgba(255,255,255,.22) calc(66.66% - .5px), rgba(255,255,255,.22) calc(66.66% + .5px), transparent calc(66.66% + .5px));
 }
 .gram-viewfinder-img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .gram-viewfinder-empty {
@@ -209,92 +315,230 @@
   color: var(--gram-muted);
 }
 .gram-viewfinder-empty .gram-icon { width: 40px; height: 40px; }
-.gram-viewfinder-loc, .gram-viewfinder-filter {
-  position: absolute; bottom: 10px; display: inline-flex; align-items: center; gap: 4px;
-  padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff;
-  background: rgba(5, 6, 10, .55); backdrop-filter: blur(6px);
+.gram-viewfinder-ai, .gram-viewfinder-loc, .gram-viewfinder-filter {
+  position: absolute; z-index: 2; display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: #fff;
+  background: rgba(0, 0, 0, .55); backdrop-filter: blur(8px);
 }
-.gram-viewfinder-loc { left: 10px; max-width: 65%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gram-viewfinder-ai { top: 12px; left: 12px; background: rgba(0, 0, 0, .55); }
+.gram-viewfinder-ai .gram-icon { width: 14px; height: 14px; color: #feda75; }
+.gram-viewfinder-loc { bottom: 12px; left: 12px; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gram-viewfinder-loc .gram-icon { width: 12px; height: 12px; flex: none; }
-.gram-viewfinder-filter { right: 10px; }
-.gram-note { margin: 10px 2px 0; color: var(--gram-muted); font-size: 12px; }
-.gram-filter-chips { padding: 12px 40px 4px 2px; }
+.gram-viewfinder-filter { bottom: 12px; right: 12px; }
+.gram-note { margin: 11px 2px 0; color: var(--gram-muted); font-size: 12.5px; }
+.gram-filter-rail {
+  display: flex; gap: 14px; padding: 14px 40px 6px 2px; overflow-x: auto; scrollbar-width: none;
+  overscroll-behavior-x: contain; cursor: grab; -webkit-overflow-scrolling: touch;
+  mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
+}
+.gram-filter-chip {
+  flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0;
+  font-size: 11.5px; font-weight: 600; color: var(--gram-muted);
+}
+.gram-filter-swatch {
+  width: 52px; height: 52px; border-radius: 12px; display: block;
+  border: 2px solid transparent; outline: 1px solid var(--gram-line); outline-offset: 2px;
+  transition: border-color .15s ease, transform .12s ease;
+}
+.gram-filter-chip:active .gram-filter-swatch { transform: scale(.94); }
+.gram-filter-active { color: var(--gram-text); }
+.gram-filter-active .gram-filter-swatch { border-color: var(--gram-text); outline-color: transparent; }
+.gram-filter-normal { background: linear-gradient(150deg, #7db4ff, #2e6b4f 70%); }
+.gram-filter-warm { background: linear-gradient(150deg, #feda75, #fa7e1e 75%); }
+.gram-filter-sarafa_neon { background: linear-gradient(150deg, #d62976, #4f5bd5 80%); }
+.gram-filter-retro { background: linear-gradient(150deg, #d8b98a, #8a5a3b 80%); }
+.gram-filter-noir { background: linear-gradient(150deg, #e8e8e8, #111 80%); }
 .gram-target-toggle {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 12px 0 10px; padding: 3px;
-  border-radius: 13px; background: var(--gram-surface); border: 1px solid var(--gram-line);
+  display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 14px 0 10px; padding: 3px;
+  border-radius: 12px; background: var(--gram-surface-2);
 }
-.gram-target { padding: 8px 0; border-radius: 10px; font-weight: 700; color: var(--gram-muted); transition: all .15s ease; }
-.gram-target-active { color: #fff; background: linear-gradient(45deg, #fa7e1e, #d62976, #962fbf); box-shadow: 0 4px 14px rgba(214, 41, 118, .35); }
+.gram-target { padding: 8px 0; border-radius: 9px; font-weight: 700; color: var(--gram-muted); transition: all .15s ease; }
+.gram-target-active { color: #fff; background: linear-gradient(45deg, #fa7e1e, #d62976, #962fbf); }
+.gram-post-form { position: relative; }
 .gram-post-form textarea {
-  width: 100%; padding: 12px 13px; border-radius: 14px; resize: vertical; min-height: 74px;
-  border: 1px solid var(--gram-line); background: var(--gram-surface); color: var(--gram-text); font: inherit;
+  width: 100%; padding: 12px 13px 24px; border-radius: 14px; resize: vertical; min-height: 78px;
+  border: 1px solid var(--gram-line); background: var(--gram-surface); color: var(--gram-text);
+  font: inherit; font-size: 14px;
 }
-.gram-post-form textarea::placeholder { color: #6b7284; }
+.gram-post-form textarea::placeholder { color: var(--gram-faint); }
+.gram-caption-count {
+  position: absolute; right: 12px; margin-top: -26px; pointer-events: none;
+  font-size: 11px; color: var(--gram-faint);
+}
 .gram-camera-actions { display: flex; gap: 10px; margin-top: 12px; }
-.gram-grow { flex: 1; }
 .gram-primary-btn {
-  padding: 11px 18px; border-radius: 13px; font-weight: 800; color: #fff;
-  background: linear-gradient(45deg, #fa7e1e, #d62976, #962fbf);
-  box-shadow: 0 8px 20px rgba(214, 41, 118, .35);
-  transition: transform .12s ease, filter .15s ease;
+  padding: 11px 18px; border-radius: 12px; font-weight: 700; color: #fff;
+  background: var(--gram-blue);
+  transition: background .15s ease, transform .12s ease;
 }
-.gram-primary-btn:hover { filter: brightness(1.08); }
+.gram-primary-btn:hover { background: #1877f2; }
 .gram-primary-btn:active { transform: scale(.97); }
 .gram-secondary-btn {
-  padding: 11px 16px; border-radius: 13px; font-weight: 700; color: var(--gram-text);
-  background: var(--gram-surface-2); border: 1px solid var(--gram-line);
+  padding: 11px 16px; border-radius: 12px; font-weight: 700; color: var(--gram-text);
+  background: var(--gram-surface-2);
+  transition: background .15s ease, transform .12s ease;
 }
-.gram-secondary-btn:hover { background: #242a38; }
+.gram-secondary-btn:hover { background: var(--gram-surface-3); }
+.gram-secondary-btn:active { transform: scale(.97); }
 
 /* ---------- profile ---------- */
 .gram-profile { padding: 16px 0 18px; }
-.gram-profile-head { display: flex; align-items: center; gap: 20px; padding: 0 18px; }
+.gram-profile-head { display: flex; align-items: center; gap: 22px; padding: 0 18px; }
+.gram-profile-story-btn { padding: 0; border-radius: 50%; flex: none; }
 .gram-profile-stats { flex: 1; display: flex; justify-content: space-around; text-align: center; }
 .gram-stat { display: flex; flex-direction: column; }
-.gram-stat strong { font-size: 17px; }
-.gram-stat small { color: var(--gram-muted); font-size: 11.5px; }
-.gram-profile-handle { margin: 12px 18px 0; font-weight: 800; font-size: 15px; }
-.gram-profile-name { margin: 1px 18px 0; }
+.gram-stat strong { font-size: 17px; font-weight: 800; }
+.gram-stat small { color: var(--gram-muted); font-size: 12px; }
+.gram-profile-handle { margin: 13px 18px 0; font-weight: 800; font-size: 15px; }
+.gram-profile-name { margin: 1px 18px 0; font-size: 13.5px; }
 .gram-profile-job { margin: 0 18px; font-size: 12.5px; }
+.gram-profile-bio { margin: 5px 18px 0; font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.gram-profile-actions { display: flex; gap: 8px; margin: 15px 18px 0; }
+.gram-profile-actions .gram-follow-btn, .gram-profile-actions .gram-secondary-btn { padding-top: 9px; padding-bottom: 9px; }
+.gram-profile-tabs {
+  display: grid; grid-template-columns: 1fr 1fr; margin-top: 20px;
+  border-top: 1px solid var(--gram-line);
+}
+.gram-profile-tab {
+  display: grid; place-items: center; padding: 10px 0; color: var(--gram-faint);
+  border-top: 1px solid transparent; margin-top: -1px;
+}
+.gram-profile-tab .gram-icon { width: 22px; height: 22px; }
+.gram-profile-tab-active { color: var(--gram-text); border-top-color: var(--gram-text); }
 .gram-section-title {
-  margin: 20px 18px 10px; font-size: 12px; font-weight: 800;
-  letter-spacing: .12em; text-transform: uppercase; color: var(--gram-muted);
+  margin: 18px 16px 9px; font-size: 15px; font-weight: 800; letter-spacing: -.01em;
 }
 
 /* ---------- empty states ---------- */
 .gram-empty {
   display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
-  padding: 44px 34px; color: var(--gram-muted);
+  padding: 46px 34px; color: var(--gram-muted);
 }
-.gram-empty .gram-icon { width: 44px; height: 44px; color: #4b5265; }
-.gram-empty h3 { margin: 0; color: var(--gram-text); font-size: 16px; }
-.gram-empty p { margin: 0 0 6px; }
-.gram-empty-sm { padding: 20px 30px; }
+.gram-empty .gram-icon { width: 46px; height: 46px; color: var(--gram-faint); }
+.gram-empty h3 { margin: 0; color: var(--gram-text); font-size: 17px; }
+.gram-empty p { margin: 0 0 8px; font-size: 13.5px; }
+.gram-empty-sm { padding: 22px 30px; }
 
 /* ---------- bottom nav ---------- */
 .gram-bottom-nav {
-  position: sticky; bottom: -17px; z-index: 6; margin-top: auto;
+  position: sticky; bottom: 0; z-index: 6; margin-top: auto;
   display: grid; grid-template-columns: repeat(4, 1fr);
-  padding: 7px 10px calc(7px + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(0deg, rgba(11, 13, 18, .98), rgba(11, 13, 18, .9));
-  backdrop-filter: blur(12px);
+  padding: 6px 12px calc(18px + env(safe-area-inset-bottom, 0px));
+  background: rgba(0, 0, 0, .94);
+  backdrop-filter: blur(14px);
   border-top: 1px solid var(--gram-line);
 }
 .gram-nav-item {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 5px 0 3px; border-radius: 12px; color: #7c8499; font-size: 10px; font-weight: 600;
-  transition: color .15s ease;
+  padding: 5px 0 3px; border-radius: 12px; color: var(--gram-muted);
+  font-size: 10px; font-weight: 600;
+  transition: color .15s ease, transform .12s ease;
 }
-.gram-nav-item .gram-icon { width: 24px; height: 24px; }
+.gram-nav-item .gram-icon { width: 26px; height: 26px; }
 .gram-nav-item:hover { color: var(--gram-text); }
-.gram-nav-active { color: #fff; }
+.gram-nav-item:active { transform: scale(.93); }
+.gram-nav-active { color: var(--gram-text); }
 .gram-nav-plus {
-  display: grid; place-items: center; width: 34px; height: 34px; margin-top: -9px; border-radius: 12px;
-  color: #fff; background: var(--gram-grad);
-  box-shadow: 0 6px 16px rgba(214, 41, 118, .45); border: 2px solid var(--gram-bg);
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px;
+  color: var(--gram-text); border: 2px solid currentColor;
 }
-.gram-nav-plus .gram-icon { width: 19px; height: 19px; stroke-width: 2.4; }
-.gram-nav-camera small { margin-top: 1px; }
+.gram-nav-plus .gram-icon { width: 18px; height: 18px; stroke-width: 2.2; }
+.gram-nav-camera { justify-content: flex-start; }
+.gram-nav-avatar { display: grid; place-items: center; border-radius: 50%; padding: 2px; border: 2px solid transparent; }
+.gram-nav-avatar .gram-avatar { width: 26px; height: 26px; font-size: 11px; }
+.gram-nav-avatar-active { border-color: var(--gram-text); }
+
+/* ---------- notifications ---------- */
+.gram-notifications, .gram-dm-inbox { display: flex; flex-direction: column; }
+.gram-notif-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+.gram-notif-unread { background: rgba(255, 255, 255, .045); }
+.gram-notif-row .gram-person-main strong { white-space: normal; font-weight: 600; font-size: 13.5px; }
+.gram-notif-post {
+  flex: none; padding: 7px 14px; border-radius: 10px; font-weight: 700; font-size: 13px;
+  background: var(--gram-surface-2); color: var(--gram-text);
+}
+.gram-notif-post:hover { background: var(--gram-surface-3); }
+
+/* ---------- DM inbox ---------- */
+.gram-dm-search { margin-bottom: 8px; }
+.gram-dm-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; text-align: left; }
+.gram-dm-row:hover { background: rgba(255, 255, 255, .04); }
+.gram-dm-row:active { background: rgba(255, 255, 255, .07); }
+.gram-dm-avatar { position: relative; flex: none; }
+.gram-dm-avatar .gram-avatar { width: 48px; height: 48px; font-size: 16px; }
+.gram-online-dot {
+  position: absolute; right: 0; bottom: 1px; width: 13px; height: 13px; border-radius: 50%;
+  background: #2ecc71; border: 2.5px solid var(--gram-bg);
+}
+.gram-dm-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.gram-dm-row-main strong, .gram-dm-row-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gram-dm-row-main strong { font-size: 14px; font-weight: 600; }
+.gram-dm-row-main small { color: var(--gram-muted); font-size: 13px; }
+.gram-dm-row-main small.gram-dm-unread-text { color: var(--gram-text); font-weight: 700; }
+.gram-dm-row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; color: var(--gram-muted); font-size: 12px; }
+.gram-badge-inline { position: static; border: 0; background: var(--gram-blue); }
+.gram-dm-no-match { text-align: center; padding: 26px 20px; }
+
+/* ---------- DM thread ---------- */
+.gram-dm-thread { display: flex; flex-direction: column; min-height: 520px; }
+.gram-dm-head {
+  display: flex; align-items: center; gap: 11px; width: 100%;
+  padding: 10px 14px; border-bottom: 1px solid var(--gram-line); text-align: left;
+}
+.gram-dm-head > span { display: flex; flex-direction: column; min-width: 0; }
+.gram-dm-head strong { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gram-dm-head small { color: var(--gram-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gram-dm-messages { flex: 1; display: flex; flex-direction: column; gap: 7px; padding: 14px 12px 10px; }
+.gram-dm-empty { text-align: center; margin: auto; }
+.gram-dm-day { display: flex; justify-content: center; margin: 8px 0 4px; }
+.gram-dm-day span {
+  padding: 3px 12px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  color: var(--gram-muted); background: var(--gram-surface-2);
+}
+.gram-dm-bubble-row { display: flex; align-items: flex-end; gap: 7px; max-width: 86%; }
+.gram-dm-mine { align-self: flex-end; flex-direction: row-reverse; }
+.gram-dm-bubble {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 9px 14px; border-radius: 22px; border-bottom-left-radius: 6px;
+  background: var(--gram-surface-2); overflow-wrap: anywhere; font-size: 14px;
+}
+.gram-dm-mine .gram-dm-bubble {
+  background: linear-gradient(45deg, #7b2ff7, #d62976); color: #fff;
+  border-bottom-left-radius: 22px; border-bottom-right-radius: 6px;
+}
+.gram-dm-time { font-size: 10.5px; opacity: .65; }
+.gram-dm-quote {
+  padding: 6px 9px; border-left: 3px solid rgba(255, 255, 255, .55);
+  background: rgba(0, 0, 0, .2); border-radius: 7px; font-size: 12px;
+}
+.gram-dm-shared { display: flex; flex-direction: column; gap: 5px; padding: 0; text-align: left; color: inherit; }
+.gram-dm-shared-img { width: 180px; height: 180px; object-fit: cover; border-radius: 16px; display: block; }
+.gram-dm-shared small { font-size: 12px; opacity: .85; }
+.gram-typing { flex-direction: row; gap: 4px; padding: 14px 16px; }
+.gram-typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--gram-muted); animation: gram-typing 1.1s infinite; }
+.gram-typing span:nth-child(2) { animation-delay: .15s; }
+.gram-typing span:nth-child(3) { animation-delay: .3s; }
+@keyframes gram-typing { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
+.gram-dm-form {
+  position: sticky; bottom: 62px; z-index: 4;
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  background: rgba(0, 0, 0, .92); backdrop-filter: blur(12px);
+}
+.gram-dm-form input {
+  flex: 1; min-width: 0; height: 44px; padding: 0 16px; border-radius: 999px;
+  border: 1px solid var(--gram-surface-3); background: transparent;
+  color: var(--gram-text); font: inherit; font-size: 14px;
+}
+.gram-dm-form input::placeholder { color: var(--gram-muted); }
+.gram-dm-form button {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%;
+  color: #fff; background: linear-gradient(45deg, #7b2ff7, #d62976);
+  transition: transform .12s ease, filter .15s ease;
+}
+.gram-dm-form button:hover { filter: brightness(1.12); }
+.gram-dm-form button:active { transform: scale(.92); }
+.gram-dm-form button .gram-icon { width: 20px; height: 20px; }
 
 /* ---------- story viewer (contained inside the phone screen) ---------- */
 /* Anchored to the handset geometry (right:24px bottom:77px, 410px wide,
@@ -308,7 +552,7 @@
   max-width: calc(100vw - 48px); max-height: calc(100dvh - 214px);
   display: block; overflow: hidden;
   border-radius: 24px;
-  background: #05060a; color: #fff;
+  background: #050505; color: #fff;
   animation: gram-fade-in .18s ease both;
 }
 @media (max-width: 650px) {
@@ -327,9 +571,15 @@
   }
 }
 @keyframes gram-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.gram-story-viewer::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(0,0,0,.5), transparent 22%),
+    linear-gradient(0deg, rgba(0,0,0,.55), transparent 30%);
+}
 .gram-story-progress {
   position: absolute; top: 10px; left: 12px; right: 12px; z-index: 3;
-  height: 3px; border-radius: 999px; background: rgba(255, 255, 255, .28); overflow: hidden;
+  height: 2.5px; border-radius: 999px; background: rgba(255, 255, 255, .35); overflow: hidden;
 }
 .gram-story-progress span {
   display: block; height: 100%; width: 100%; border-radius: inherit; background: #fff;
@@ -341,11 +591,15 @@
   display: flex; align-items: center; gap: 9px;
   text-shadow: 0 1px 8px rgba(0, 0, 0, .7);
 }
-.gram-story-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
-.gram-story-meta small { color: rgba(255, 255, 255, .82); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gram-story-photo { position: absolute; inset: 0; width: 100%; height: 100%; max-width: 100%; aspect-ratio: 9 / 16; object-fit: cover; display: block; }
+.gram-story-author { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; padding: 0; text-align: left; }
+.gram-story-meta { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.gram-story-meta small { color: rgba(255, 255, 255, .85); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gram-story-photo {
+  position: absolute; inset: 0; width: 100%; height: 100%; max-width: 100%;
+  aspect-ratio: 9 / 16; object-fit: cover; display: block;
+}
 .gram-story-caption {
-  position: absolute; left: 16px; right: 64px; bottom: 34px; z-index: 3; margin: 0;
+  position: absolute; left: 16px; right: 64px; bottom: 74px; z-index: 3; margin: 0;
   font-size: 15px; font-weight: 600; overflow-wrap: anywhere;
   text-shadow: 0 2px 12px rgba(0, 0, 0, .8);
 }
@@ -356,9 +610,25 @@
 }
 .gram-story-next:hover { background: rgba(255, 255, 255, .28); }
 .gram-story-count {
-  position: absolute; right: 16px; bottom: 14px; z-index: 3;
-  font-size: 11px; color: rgba(255, 255, 255, .75);
+  position: absolute; right: 16px; top: 58px; z-index: 3;
+  font-size: 11px; font-weight: 700; color: rgba(255, 255, 255, .8);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, .7);
 }
+.gram-story-reply {
+  position: absolute; left: 12px; right: 12px; bottom: 14px; z-index: 4;
+  display: flex; align-items: center; gap: 8px;
+}
+.gram-story-reply input {
+  flex: 1; min-width: 0; height: 44px; padding: 0 16px; border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, .8); background: rgba(0, 0, 0, .25);
+  color: #fff; font: inherit; font-size: 14px;
+}
+.gram-story-reply input::placeholder { color: rgba(255, 255, 255, .9); }
+.gram-story-reply button {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%;
+  color: #fff; background: rgba(255, 255, 255, .18); backdrop-filter: blur(6px);
+}
+.gram-story-reply button .gram-icon { width: 20px; height: 20px; }
 
 @media (prefers-reduced-motion: reduce) {
   .app-indoregram *, .app-indoregram *::before, .app-indoregram *::after {
@@ -367,68 +637,5 @@
   }
   .gram-story-progress span { transform: scaleX(1); }
 }
-
-.gram-search-form{display:flex;gap:8px;margin:10px 12px 4px}
-.gram-search-form input{flex:1;min-width:0;padding:10px 12px;border-radius:999px;border:1px solid rgba(127,127,160,.35);background:rgba(127,127,160,.12);color:inherit;font:inherit}
-.gram-search-form button{padding:10px 14px;border:0;border-radius:999px;background:linear-gradient(135deg,#ee2a7b,#6228d7);color:#fff;font-weight:800;cursor:pointer}
-.gram-people{display:flex;flex-direction:column;gap:6px;margin:8px 12px}
-.gram-person-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:1px solid rgba(127,127,160,.25);border-radius:14px;background:rgba(127,127,160,.08);color:inherit;text-align:left;font:inherit;cursor:pointer}
-.gram-person-row span{display:flex;flex-direction:column;min-width:0}
-.gram-person-row em{margin-left:auto;font-style:normal;opacity:.7}
-.gram-author-btn{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0;text-align:left}
-.gram-profile-bio{margin:6px 16px;font-size:13px;line-height:1.45}
-
-/* ---------- notifications / DM / follow / profile actions ---------- */
-.gram-logo-sm{font:700 19px/1.1 system-ui,sans-serif;background:none;-webkit-text-fill-color:var(--gram-text);color:var(--gram-text)}
-.gram-avatar-btn,.gram-comment-author,.gram-story-author{padding:0;color:inherit;font:inherit;cursor:pointer}
-.gram-story-author{display:flex;align-items:center;gap:9px;flex:1;min-width:0;text-align:left}
-.gram-verified{display:inline-grid;place-items:center;width:15px;height:15px;color:#0095f6;vertical-align:-2px}
-.gram-verified .gram-icon{width:15px;height:15px}
-.gram-follow-btn{flex:none;padding:8px 16px;border-radius:10px;font-weight:800;color:#fff;background:#0095f6;transition:filter .15s,transform .12s}
-.gram-follow-btn:hover{filter:brightness(1.1)} .gram-follow-btn:active{transform:scale(.97)}
-.gram-follow-btn.gram-following{background:var(--gram-surface-2);color:var(--gram-text);border:1px solid var(--gram-line)}
-.gram-person-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:0;text-align:left;color:inherit}
-.gram-person-main span{display:flex;flex-direction:column;min-width:0}
-.gram-person-main strong,.gram-person-main small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gram-person-main small{color:var(--gram-muted)}
-.gram-people-empty{margin:4px 2px}
-.gram-profile-actions{display:flex;gap:9px;margin:14px 18px 0}
-.gram-profile-story-btn{padding:0}
-.gram-notifications,.gram-dm-inbox{display:flex;flex-direction:column}
-.gram-notif-row{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--gram-line)}
-.gram-notif-unread{background:rgba(214,41,118,.08)}
-.gram-notif-post{flex:none;padding:7px 12px;border-radius:9px;background:var(--gram-surface-2);border:1px solid var(--gram-line);font-weight:700}
-.gram-dm-row{display:flex;align-items:center;gap:11px;width:100%;padding:11px 14px;border-bottom:1px solid var(--gram-line);text-align:left}
-.gram-dm-row:hover{background:rgba(255,255,255,.04)}
-.gram-dm-avatar{position:relative;flex:none}
-.gram-online-dot{position:absolute;right:0;bottom:1px;width:11px;height:11px;border-radius:50%;background:#2ecc71;border:2px solid var(--gram-bg)}
-.gram-dm-row-main{flex:1;min-width:0;display:flex;flex-direction:column}
-.gram-dm-row-main strong,.gram-dm-row-main small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gram-dm-row-main small{color:var(--gram-muted)} .gram-dm-row-main small.gram-dm-unread-text{color:var(--gram-text);font-weight:700}
-.gram-dm-row-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;color:var(--gram-muted)}
-.gram-badge-inline{position:static;border:0}
-.gram-dm-thread{display:flex;flex-direction:column;min-height:520px}
-.gram-dm-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--gram-line);text-align:left}
-.gram-dm-head span{display:flex;flex-direction:column}.gram-dm-head small{color:var(--gram-muted)}
-.gram-dm-messages{flex:1;display:flex;flex-direction:column;gap:8px;padding:14px 12px}
-.gram-dm-empty{text-align:center;margin:auto}
-.gram-dm-bubble-row{display:flex;align-items:flex-end;gap:7px;max-width:88%}
-.gram-dm-mine{align-self:flex-end;flex-direction:row-reverse}
-.gram-dm-bubble{display:flex;flex-direction:column;gap:3px;padding:9px 13px;border-radius:19px;border-bottom-left-radius:6px;background:var(--gram-surface-2);overflow-wrap:anywhere}
-.gram-dm-mine .gram-dm-bubble{background:linear-gradient(45deg,#7b2ff7,#d62976);color:#fff;border-bottom-left-radius:19px;border-bottom-right-radius:6px}
-.gram-dm-time{font-size:10px;opacity:.65}
-.gram-dm-quote{padding:6px 9px;border-left:3px solid rgba(255,255,255,.55);background:rgba(0,0,0,.18);border-radius:7px;font-size:12px}
-.gram-dm-shared{display:flex;flex-direction:column;gap:4px;padding:0;text-align:left}
-.gram-dm-shared-img{width:170px;height:170px;object-fit:cover;border-radius:13px}
-.gram-typing{flex-direction:row;gap:4px;padding:13px 15px}
-.gram-typing span{width:7px;height:7px;border-radius:50%;background:var(--gram-muted);animation:gram-typing 1s infinite}
-.gram-typing span:nth-child(2){animation-delay:.15s}.gram-typing span:nth-child(3){animation-delay:.3s}
-@keyframes gram-typing{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-4px);opacity:1}}
-.gram-dm-form{position:sticky;bottom:64px;display:flex;gap:8px;padding:10px 12px;background:linear-gradient(0deg,rgba(11,13,18,.97),rgba(11,13,18,.85));backdrop-filter:blur(8px)}
-.gram-dm-form input{flex:1;min-width:0;height:42px;padding:0 15px;border-radius:999px;border:1px solid var(--gram-line);background:var(--gram-surface);color:var(--gram-text);font:inherit}
-.gram-dm-form button{flex:none;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;color:#fff;background:linear-gradient(45deg,#fa7e1e,#d62976,#962fbf)}
-.gram-story-reply{position:absolute;left:12px;right:12px;bottom:14px;z-index:4;display:flex;gap:8px}
-.gram-story-reply input{flex:1;min-width:0;height:42px;padding:0 15px;border-radius:999px;border:1.5px solid rgba(255,255,255,.75);background:rgba(0,0,0,.25);color:#fff;font:inherit}
-.gram-story-reply input::placeholder{color:rgba(255,255,255,.85)}
-.gram-story-reply button{flex:none;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;color:#fff;background:rgba(255,255,255,.18);backdrop-filter:blur(6px)}
-.gram-story-caption{bottom:70px}
+.gram-dm-head{position:sticky;top:57px;z-index:5;background:rgba(0,0,0,.96)}
+.gram-dm-messages{padding-bottom:84px}.gram-dm-bubble-row{scroll-margin-bottom:90px}

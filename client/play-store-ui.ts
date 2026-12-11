@@ -12,10 +12,8 @@ const ICON_PATHS: Record<string, string> = {
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   work: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
   travel: '<path d="M5 17h14M6 17l1.5-6A2 2 0 0 1 9.4 9.5h5.2a2 2 0 0 1 1.9 1.5L18 17"/><circle cx="7.5" cy="19" r="1.6"/><circle cx="16.5" cy="19" r="1.6"/><path d="M9 9.5 10 6h4l1 3.5"/>',
-  nightlife: '<path d="M5 3h14l-7 8ZM12 11v8M8 21h8M7 6h10"/>',
   food: '<path d="M4 3v7a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V3M6 3v18M18 3c-2 0-3 3-3 6 0 2 1 3 3 3v9"/>',
   inventory: '<path d="M6 8V7a6 6 0 0 1 12 0v1M4 8h16l-1 12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2ZM9 13h6"/>',
-  shops: '<path d="M4 10v10h16V10M3 10l2-6h14l2 6a3.5 3.5 0 0 1-7 0 3.5 3.5 0 0 1-7 0 3.5 3.5 0 0 1-4-1ZM9 20v-6h6v6"/>',
   house: '<path d="m3 11 9-8 9 8M5 9.5V21h14V9.5M9.5 21v-6h5v6"/>',
   bank: '<path d="m2 8 10-6 10 6ZM4 10v8M9 10v8M15 10v8M20 10v8M2 21h20M2 18h20"/>',
   bills: '<path d="M6 2h12v20l-2-1.5L14 22l-2-1.5L10 22l-2-1.5L6 22ZM9 7h6M9 11h6M9 15h4"/>',
@@ -32,7 +30,7 @@ const ICON_PATHS: Record<string, string> = {
 };
 
 export const appIconHtml = (app: PlayStoreAppInfo, cls = '') =>
-  `<span class="ps-icon ${cls}" style="--ps-c1:${app.color};--ps-c2:${app.color2}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[app.icon] || ICON_PATHS.shops}</svg></span>`;
+  `<span class="ps-icon ${cls}" style="--ps-c1:${app.color};--ps-c2:${app.color2}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[app.icon] || ICON_PATHS.food}</svg></span>`;
 
 export const starsHtml = (rating: number, cls = '') => {
   const full = Math.round(rating);
@@ -50,6 +48,8 @@ export interface PlayStoreViewOpts {
   detailId: string;
   /** Free phone storage in MB (shared size model); install blocked if app bigger. */
   storageFreeMb: number;
+  /** Total phone storage in MB, for the storage meter. Optional (older callers). */
+  storageTotalMb?: number;
   downloadProgressHtml: (app: PlayStoreAppInfo) => string;
 }
 
@@ -61,9 +61,38 @@ const installButton = (app: PlayStoreAppInfo, o: PlayStoreViewOpts, big = false)
   if (app.sizeMb > o.storageFreeMb)
     return `<button type="button" class="${cls}" disabled title="Not enough storage">No storage</button>`;
   if (!o.rechargeActive && appNeedsRecharge(app.id))
-    return `<button type="button" class="${cls}" disabled title="Mobile recharge needed to download this app">Recharge</button>`;
+    return `<button type="button" class="${cls}" data-action="recharge-buy" title="Mobile recharge needed to download this app">Recharge ₹149</button>`;
   return `<button type="button" class="${cls}" data-action="download-app" data-app="${app.id}">Install</button>`;
 };
+
+/** Download gates, in the order a player hits them: mobile data, then storage. */
+export function playStoreGateState(o: PlayStoreViewOpts) {
+  const free = Math.max(0, Math.floor(o.storageFreeMb));
+  const total = o.storageTotalMb && o.storageTotalMb > 0 ? o.storageTotalMb : undefined;
+  const usedPct = total ? Math.max(0, Math.min(100, Math.round((total - free) / total * 100))) : undefined;
+  return { dataOk: o.rechargeActive, freeMb: free, totalMb: total, usedPct, lowStorage: free < 200 };
+}
+
+export function playStoreGateHtml(o: PlayStoreViewOpts): string {
+  const g = playStoreGateState(o);
+  const storageLine = g.totalMb
+    ? `${formatSize(g.freeMb)} free of ${formatSize(g.totalMb)} · ${g.usedPct}% used`
+    : `${formatSize(g.freeMb)} storage free`;
+  return `<div class="ps-gates" aria-label="Download requirements">
+    <div class="ps-gate ${g.dataOk ? 'is-ok' : 'is-blocked'}" data-gate="data">
+      <span class="ps-gate-icon" aria-hidden="true">${g.dataOk ? '✓' : '!'}</span>
+      <span class="ps-gate-text"><strong>${g.dataOk ? 'Mobile data active' : 'No mobile data'}</strong>
+      <small>${g.dataOk ? 'Recharge active — downloads enabled.' : 'Active recharge ke bina koi app download nahi hoga.'}</small></span>
+      ${g.dataOk ? '' : '<button type="button" class="ps-btn" data-action="recharge-buy">Recharge ₹149</button>'}
+    </div>
+    <div class="ps-gate ${g.lowStorage ? 'is-blocked' : 'is-ok'}" data-gate="storage">
+      <span class="ps-gate-icon" aria-hidden="true">${g.lowStorage ? '!' : '✓'}</span>
+      <span class="ps-gate-text"><strong>${g.lowStorage ? 'Storage almost full' : 'Storage'}</strong>
+      <small>${storageLine}${g.lowStorage ? ' · uninstall an app to make space.' : ''}</small>
+      ${g.usedPct !== undefined ? `<span class="ps-storage-meter" role="meter" aria-label="Phone storage used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${g.usedPct}"><i style="width:${g.usedPct}%"></i></span>` : ''}</span>
+    </div>
+  </div>`;
+}
 
 function appRow(app: PlayStoreAppInfo, st: PlayStoreAppState, o: PlayStoreViewOpts): string {
   return `<div class="ps-row">
@@ -80,6 +109,8 @@ function appRow(app: PlayStoreAppInfo, st: PlayStoreAppState, o: PlayStoreViewOp
 function detailPage(app: PlayStoreAppInfo, st: PlayStoreAppState, o: PlayStoreViewOpts): string {
   const breakdown = ratingBreakdown(st);
   const reviews = [...st.reviews].sort((a, b) => b.at - a.at);
+  const topHelpfulId = [...st.reviews].sort((a, b) => b.helpful - a.helpful)[0]?.id;
+  const happyPct = (breakdown[0] || 0) + (breakdown[1] || 0);
   return `<div class="ps-detail">
     <button type="button" class="ps-back" data-action="store-back">← All apps</button>
     <div class="ps-detail-head">
@@ -97,8 +128,9 @@ function detailPage(app: PlayStoreAppInfo, st: PlayStoreAppState, o: PlayStoreVi
       ${installButton(app, o, true)}
       ${o.installed.has(app.id) ? `<button type="button" class="ps-btn ps-btn-big ps-uninstall" data-action="store-uninstall" data-app="${app.id}">Uninstall</button>` : ''}
     </div>
+    ${!o.installed.has(app.id) ? playStoreGateHtml(o) : ''}
     ${!o.installed.has(app.id) && app.sizeMb > o.storageFreeMb ? `<p class="ps-warn" role="status">Not enough storage — this app needs ${formatSize(app.sizeMb)}, only ${formatSize(Math.max(0, Math.floor(o.storageFreeMb)))} free. Uninstall an app to make space.</p>` : ''}
-    ${!o.installed.has(app.id) && !o.rechargeActive && appNeedsRecharge(app.id) ? `<p class="ps-warn" role="status">Mobile recharge needed to download this app. Zaroori apps (Bank, Work, Bills) bina recharge ke bhi download hote hain.</p>` : ''}
+    ${!o.installed.has(app.id) && !o.rechargeActive && appNeedsRecharge(app.id) ? `<p class="ps-warn" role="status">Mobile recharge needed to download this app. Active recharge ke bina koi app download nahi hoga.</p>` : ''}
     <div class="ps-shots" data-hscroll="ps-shots" aria-label="App previews">${app.screenshots.map((caption, i) => `
       <figure class="ps-shot" style="--ps-c1:${app.color};--ps-c2:${app.color2}">
         <span class="ps-shot-bar"></span><span class="ps-shot-line w80"></span><span class="ps-shot-line w55"></span>
@@ -115,11 +147,12 @@ function detailPage(app: PlayStoreAppInfo, st: PlayStoreAppState, o: PlayStoreVi
         <div class="ps-breakdown-score"><strong>${st.rating.toFixed(1)}</strong>${starsHtml(st.rating)}<small>${formatReviewCount(st.ratingCount)} reviews</small></div>
         <div class="ps-bars">${breakdown.map((pct, i) => `<div class="ps-bar-row"><span>${5 - i}</span><span class="ps-bar"><i style="width:${pct}%"></i></span><small>${pct}%</small></div>`).join('')}</div>
       </div>
+      <p class="ps-review-summary">${happyPct}% of ratings are 4–5 stars · newest reviews first · refresh every 3–4 days</p>
       <div class="ps-reviews">${reviews.map(r => `
-        <article class="ps-review">
+        <article class="ps-review" data-review-id="${esc(r.id)}">
           <span class="ps-avatar" style="--ps-c1:${app.color}" aria-hidden="true">${esc(r.author.trim()[0]?.toUpperCase() || '?')}</span>
           <div class="ps-review-main">
-            <div class="ps-review-head"><strong>${esc(r.author)}</strong><time>${reviewStamp(r.at)}</time></div>
+            <div class="ps-review-head"><strong>${esc(r.author)}${r.id === topHelpfulId && r.helpful > 0 ? ' <em class="ps-helpful-badge">Most helpful</em>' : ''}</strong><time>${reviewStamp(r.at)}</time></div>
             ${starsHtml(r.stars, 'ps-stars-sm')}
             <p>${esc(r.text)}</p>
             <small>${r.helpful} people found this helpful</small>
@@ -148,11 +181,14 @@ export function playStoreCatalogueHtml(o: PlayStoreViewOpts): string {
     <div class="ps-categories" data-hscroll="ps-categories" role="tablist" aria-label="App categories">
       ${PLAY_STORE_CATEGORIES.map(c => `<button type="button" role="tab" aria-selected="${o.category === c}" class="ps-chip${o.category === c ? ' active' : ''}" data-action="store-category" data-category="${esc(c)}">${esc(c)}</button>`).join('')}
     </div>
-    ${!query && o.category === 'All' ? `<section class="ps-section"><h3>Top charts</h3>
-      <div class="ps-featured" data-hscroll="ps-featured">${featured.map(app => `
-        <button type="button" class="ps-featured-card" data-action="store-open" data-app="${app.id}">
+    ${playStoreGateHtml(o)}
+    ${!query && o.category === 'All' ? `<section class="ps-section"><div class="ps-list-head"><h3>Top charts</h3><span>by downloads</span></div>
+      <div class="ps-featured" data-hscroll="ps-featured">${featured.map((app, i) => `
+        <button type="button" class="ps-featured-card" data-action="store-open" data-app="${app.id}" data-chart-rank="${i + 1}" aria-label="#${i + 1} ${esc(app.name)} details">
+          <span class="ps-rank">#${i + 1}</span>
           ${appIconHtml(app, 'ps-icon-md')}<strong>${esc(app.name)}</strong>
           <small>${store.apps[app.id].rating.toFixed(1)} ★ · ${formatDownloads(store.apps[app.id].downloads)}</small>
+          <span class="ps-chart-bar" aria-hidden="true"><i style="width:${Math.max(8, Math.round(store.apps[app.id].downloads / Math.max(1, store.apps[featured[0].id].downloads) * 100))}%"></i></span>
         </button>`).join('')}</div></section>` : ''}
     <section class="ps-section">
       <div class="ps-list-head"><h3>${o.category === 'All' ? 'All apps' : esc(o.category)}</h3><span>${o.installed.size} installed</span></div>

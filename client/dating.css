@@ -238,3 +238,85 @@ button.dilse-share-card:hover { border-color: rgba(255,120,160,.65); }
 .dilse-share-card em { margin-left: auto; font-size: 20px; font-style: normal; opacity: .8; }
 .dilse-share-icon { width: 34px; height: 34px; flex: 0 0 34px; display: grid !important; place-items: center; border-radius: 11px; background: linear-gradient(135deg,#f9ce34,#ee2a7b,#6228d7); color: #fff; font-size: 17px; }
 .dilse-ask-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ===== Flagship redesign: deck stack, stamps, stage meter, date spots ===== */
+.dilse-head-pills { display: inline-flex; align-items: center; gap: 6px; }
+.dilse-head-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 900; border: 1px solid var(--dilse-line); background: rgba(255,255,255,.06); }
+.dilse-head-pill svg { width: 13px; height: 13px; }
+.dilse-head-super { color: #7dd3fc; }
+.dilse-head-rewind { color: var(--dilse-gold); }
+
+/* swipe deck: next profiles peek behind the top card */
+.dilse-deck { display: flex; flex-direction: column; gap: 8px; }
+.dilse-deck-stack { position: relative; padding: 10px 8px 0; }
+.dilse-deck-peek { position: absolute; inset: 10px 8px auto; height: 460px; max-height: 58dvh; min-height: 380px; border-radius: 26px; overflow: hidden; border: 1px solid var(--dilse-line); background: linear-gradient(170deg, #57273d, #1d1119 70%); pointer-events: none; }
+.dilse-deck-peek-1 { transform: translateY(-7px) scale(.965) rotate(1.1deg); opacity: .75; }
+.dilse-deck-peek-2 { transform: translateY(-13px) scale(.93) rotate(-1.4deg); opacity: .45; }
+.dilse-deck-peek-name { position: absolute; left: 18px; bottom: 16px; z-index: 2; font-size: 20px; font-weight: 800; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.7); }
+.dilse-deck .dilse-card { position: relative; z-index: 2; }
+.dilse-deck-count { margin: 0; text-align: center; color: var(--dilse-muted); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; }
+.dilse-card-photo { box-shadow: 0 24px 54px rgba(0,0,0,.6), 0 0 0 1px rgba(255,117,143,.14), 0 18px 44px rgba(255,77,109,.18); }
+.dilse-stamp { position: absolute; top: 52px; z-index: 3; padding: 5px 12px; border: 3px solid currentColor; border-radius: 10px; font-size: 17px; font-weight: 900; letter-spacing: .14em; opacity: .92; pointer-events: none; }
+.dilse-stamp-like { left: 16px; color: #2ee06f; transform: rotate(-12deg); }
+.dilse-stamp-nope { right: 16px; color: #ff5964; transform: rotate(12deg); }
+.dilse-stamp-super { left: 50%; top: auto; bottom: 46%; color: #4cc9f0; transform: translateX(-50%) rotate(-6deg); font-size: 14px; }
+.dilse-shared-line { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: #ffd6de; font-size: 12px; font-weight: 800; }
+.dilse-shared-line svg { width: 14px; height: 14px; color: var(--dilse-accent); flex: none; }
+
+/* labelled action row */
+.dilse-actions { gap: 18px; }
+.dilse-action-wrap { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.dilse-action-wrap small { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--dilse-muted); }
+.dilse-round { box-shadow: 0 10px 26px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.25); }
+.dilse-round:hover { transform: translateY(-2px) scale(1.04); }
+.dilse-round:disabled { opacity: .38; cursor: not-allowed; transform: none; }
+
+/* matches list */
+.dilse-section-title { margin: 6px 2px 2px; font-size: 13px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: var(--dilse-muted); }
+.dilse-mini-meter { display: block; height: 4px; margin-top: 5px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; max-width: 150px; }
+.dilse-mini-meter i { display: block; height: 100%; border-radius: 99px; background: var(--dilse-grad); }
+
+/* stage progress meter */
+.dilse-stage-meter { background: linear-gradient(150deg, rgba(255,77,109,.16), rgba(201,24,74,.07)); border: 1px solid rgba(255,117,143,.4); border-radius: 20px; padding: 13px 15px 11px; }
+.dilse-stage-meter-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.dilse-stage-meter-head strong { font-size: 16px; letter-spacing: -.2px; }
+.dilse-stage-meter-head span { font-weight: 900; color: var(--dilse-accent); }
+.dilse-stage-track { height: 8px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; }
+.dilse-stage-track i { display: block; height: 100%; min-width: 8px; border-radius: 99px; background: var(--dilse-grad); box-shadow: 0 0 12px rgba(255,77,109,.65); transition: width .45s ease; }
+.dilse-stage-nodes { display: flex; margin-top: 9px; }
+.dilse-stage-nodes span { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+.dilse-stage-nodes i { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-style: normal; font-weight: 900; background: rgba(255,255,255,.1); color: var(--dilse-muted); border: 1px solid var(--dilse-line); }
+.dilse-stage-nodes span.done i { background: var(--dilse-grad); color: #fff; border-color: transparent; }
+.dilse-stage-nodes span.current i { background: #fff; color: var(--dilse-accent-2); border-color: var(--dilse-accent); box-shadow: 0 0 0 4px rgba(255,77,109,.25); }
+.dilse-stage-nodes small { font-size: 9.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--dilse-muted); }
+.dilse-stage-nodes span.current small, .dilse-stage-nodes span.done small { color: #ffb3c1; }
+.dilse-stage-next { margin: 9px 0 0; text-align: center; color: #ffd6de; font-size: 12px; font-weight: 700; }
+
+/* date spots + quick actions + gift + proposal */
+.dilse-date-spots h3 { margin: 2px 2px 8px; font-size: 13px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--dilse-muted); }
+.dilse-spot-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.dilse-spot-row::-webkit-scrollbar { display: none; }
+.dilse-spot-chip { flex: none; max-width: 168px; text-align: left; padding: 10px 13px; border-radius: 16px; background: linear-gradient(150deg, var(--dilse-surface-2), var(--dilse-surface)); border: 1px solid rgba(255,117,143,.35); transition: transform .15s ease, border-color .15s ease; }
+.dilse-spot-chip:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--dilse-accent); }
+.dilse-spot-chip strong { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dilse-spot-chip small { display: block; margin-top: 2px; color: var(--dilse-muted); font-weight: 700; font-size: 11px; }
+.dilse-spot-chip:disabled { opacity: .45; cursor: not-allowed; }
+.dilse-quick-actions { display: flex; gap: 8px; }
+.dilse-quick-actions button { flex: 1; padding: 10px 6px; border-radius: 999px; background: var(--dilse-surface); border: 1px solid var(--dilse-line); font-weight: 800; font-size: 12.5px; }
+.dilse-quick-actions button[aria-expanded="true"] { background: var(--dilse-grad); color: #fff; border-color: transparent; }
+.dilse-gift-drawer { background: var(--dilse-surface); border: 1px solid rgba(245,196,81,.45); border-radius: 20px; padding: 13px; display: flex; flex-direction: column; gap: 8px; }
+.dilse-gift-drawer h3 { margin: 0; font-size: 14px; }
+.dilse-gift-row { display: flex; align-items: center; gap: 11px; background: var(--dilse-surface-2); border: 1px solid var(--dilse-line); border-radius: 14px; padding: 9px 12px; }
+.dilse-gift-emoji { font-size: 20px; }
+.dilse-gift-meta { flex: 1; min-width: 0; }
+.dilse-gift-meta small { display: block; color: var(--dilse-muted); font-weight: 600; }
+.dilse-proposal { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 20px; background: linear-gradient(140deg, rgba(245,196,81,.2), rgba(255,77,109,.16)); border: 1px solid rgba(245,196,81,.55); box-shadow: 0 12px 30px rgba(245,196,81,.14); }
+.dilse-proposal-ring { font-size: 30px; flex: none; }
+.dilse-proposal-main { flex: 1; min-width: 0; }
+.dilse-proposal-main small { display: block; color: #ffe3ec; margin-top: 2px; }
+.dilse-proposal-why { color: var(--dilse-gold) !important; font-weight: 700; }
+.dilse-proposal .dilse-btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  .dilse-round, .dilse-spot-chip, .dilse-stage-track i { transition: none; }
+  .dilse-pending-dot, .dilse-typing i { animation: none; }
+}

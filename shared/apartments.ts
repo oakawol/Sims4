@@ -34,7 +34,7 @@ export const BUILDING_SPRITES: Record<string, string> = {
   shop: "shop-awning", restaurant: "restaurant-sign", police: "police-station", school: "school-gate",
   petrol: "petrol-canopy", garage: "patel-motors", bar: "bar-neon", nightclub: "nightclub-neon",
   cafe: "cafe-awning", office: "office-block", workshop: "workshop-shed", warehouse: "warehouse-shutter",
-  pharmacy: "pharmacy-cross", bank: "bank-pillars", firestation: "fire-station", landmark: "landmark-arch", utility: "utility-yard",
+  pharmacy: "pharmacy-cross", lot: "venue-hall", bank: "bank-pillars", firestation: "fire-station", landmark: "landmark-arch", utility: "utility-yard",
 };
 
 export function buildingSprite(kind: string, id: string) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Actor, WorldState } from '../shared/types';
-import { TaxiService, activeTaxiRide, taxiQuote, type TaxiHooks, type TaxiRide } from '../shared/taxis';
+import { TAXI_FLEET_SIZE, TaxiService, activeTaxiRide, taxiQuote, type TaxiHooks, type TaxiRide } from '../shared/taxis';
 import { building, createState, freshNeeds } from '../shared/world';
 import { isOpen } from '../shared/pathfinding';
 import { renderTaxi } from '../client/taxi-ui';
@@ -62,7 +62,7 @@ describe('physical town taxis', () => {
     const car = town.state.vehicles.find(car => car.id === ride.vehicleId)!;
     expect(car.parking).toMatchObject({ x: ride.pickup.x, y: ride.pickup.y });
     expect(driver.vehicle).toBe(car.id); expect(car.driver).toBe(driver.id);
-    expect(town.service.command(passenger, { type: 'taxiBoard' })).toContain('On board');
+    expect(town.service.command(passenger, { type: 'taxiBoard', otp: ride.otp })).toContain('On board');
     expect(passenger.vehicle).toBeUndefined(); expect(passenger.ridingVehicleId).toBe(car.id);
     town.tick(); town.tick();
     const position = { x: car.x, y: car.y }, paidBank = passenger.bank;
@@ -70,7 +70,7 @@ describe('physical town taxis', () => {
     passenger = town.state.players.passenger; ride = town.state.taxiRides![0];
     const restoredCar = town.state.vehicles.find(car => car.id === ride.vehicleId)!;
     expect(restoredCar).toMatchObject(position); expect(passenger.ridingVehicleId).toBe(restoredCar.id);
-    expect(passenger.bank).toBe(paidBank); expect(town.state.vehicles.filter(car => car.companyId === 'taxi')).toHaveLength(6);
+    expect(passenger.bank).toBe(paidBank); expect(town.state.vehicles.filter(car => car.companyId === 'taxi')).toHaveLength(TAXI_FLEET_SIZE);
     town.wait(() => ride.stage === 'completed');
     expect(restoredCar.parking).toMatchObject(ride.dropoff);
     expect(passenger.zone).toBe('town'); expect(passenger.ridingVehicleId).toBeUndefined(); expect(passenger.taxiRideId).toBeUndefined();

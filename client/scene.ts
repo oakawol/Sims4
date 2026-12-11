@@ -3,6 +3,7 @@ import { building as resolveBuilding, STREET_PROPS, TOWN } from '../shared/world
 import { GANGS } from '../shared/gang-world';
 import type { Actor, Building, ClientApi, Point, Prop, WorldSnapshot, WorldState } from '../shared/types';
 import { makeActor, makeLimeActor, makeObjects } from './sprites';
+import { loadExternalSpriteSheets } from './sprite-sheet';
 import { NPC_SPRITE_SOURCES } from './npc-art';
 import { formatNameplate, nameplateAlpha, NAMEPLATE_STYLE } from './nameplate';
 import { ClickMove, LocalMovement, RemoteMovement } from './movement';
@@ -17,6 +18,7 @@ import { drawBathroomArt, isBathroomArchitecture, type BathroomView } from './ba
 import { drawRoadArt } from './road-art';
 import { RenderState, inRenderView } from './render-state';
 import { propDistance } from '../shared/work';
+import { genderedTemplate } from '../shared/gender-grammar';
 import { isTailorDisplay } from '../shared/clothing';
 import { drawSleepingActor } from './sleep-art';
 import { isSeatedActor, seatRender } from './seat-render';
@@ -40,7 +42,7 @@ import { activeTaxiRide } from '../shared/taxis';
 import { wantedLevel } from './police-ui';
 import { petAction, petInteractionProblem } from './pet-ui';
 import { canDriveVehicle } from '../shared/vehicle-economy';
-import { parkingBayVisual, POLICE_PARKING_BAYS, vehicleInMarkedBay } from '../shared/parking';
+import { businessParkingLot, BUSINESS_LOT_IDS, BUSINESS_LOT_SIZE, parkingBayVisual, POLICE_PARKING_BAYS, vehicleInMarkedBay } from '../shared/parking';
 import { petrolPricePerPercent, vehicleAtPetrolPump } from '../shared/vehicle-service';
 import { medicalJourney, medicalJourneyStatus } from './emergency-ui';
 import { hideDiningCustomerBubble, npcStatusBox } from './npc-status';
@@ -49,6 +51,7 @@ import { vehicleHud } from './vehicle-hud';
 import { GunfireFx } from './gunfire-fx';
 import { isShopCounterZone } from '../shared/counter-hint';
 import { buildingVisualBounds, drawBuildingGround, drawBuildingOverhang, drawGangBaseSurround } from './building-sprites';
+import { isOpenVehicleKind, occupantVisible, vehicleKindForActor } from './vehicle-occupants';
 
 const TILE = 16;
 /** Full dark name-tag only this close to the player (tiles); farther or
@@ -143,6 +146,8 @@ export class TownScene extends Phaser.Scene {
   touchVector = { dx: 0, dy: 0 };
   previousInput = '';
   inputAt = 0;
+  lastMoveInput?: { dx: number; dy: number; run: boolean };
+  moveResendTimer?: ReturnType<typeof setInterval>;
   furnitureKind?: string;
   furniturePlacement?: { kind: string; propId?: string; rotation?: number; action?: 'move' | 'buy' };
   ghost?: Phaser.GameObjects.Rectangle;
@@ -158,11 +163,14 @@ export class TownScene extends Phaser.Scene {
   localMovement = new LocalMovement();
   clickMove = new ClickMove();
   remoteMovement = new RemoteMovement();
+  private seatedLatch = new Map<string, { x: number; y: number; zone: string }>();
   lastMoved = new Map<string, number>();
   staticLayers!: StaticLayers;
   bathroomView?: BathroomView;
   constructor(api: ClientApi) { super({ key: 'town' }); this.api = api; }
   preload() {
+    // Optional PNG sprite sheets in public/sprites/; absent = procedural fallback.
+    void loadExternalSpriteSheets();
     this.load.spritesheet('urban', '/assets/kenney/Tilemap/tilemap_packed.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('modern', '/assets/additional/roguelike-modern-city/Tilemap/tilemap_packed.png', { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('tiny-town', '/assets/additional/tiny-town/Tilemap/tilemap_packed.png', { frameWidth: 16, frameHeight: 16 });
@@ -188,6 +196,10 @@ export class TownScene extends Phaser.Scene {
     // Phaser's default key capture prevents characters from reaching DOM text
     // fields before the scene's isTyping guards can protect them.
     this.keys = keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,E,F,V,M,SHIFT,ESC,SPACE', false) as Record<string, Phaser.Input.Keyboard.Key>;
+    this.moveResendTimer = setInterval(() => {
+      const held = this.lastMoveInput;
+      if (held && (held.dx || held.dy) && !this.movementLocked()) this.api.send({ type: 'move', ...held });
+    }, 150);
     let disposed = false;
     // Keep the plugin enabled: removing a focused DOM control need not emit a
     // blur event. The action and movement guards below read current focus.
@@ -292,7 +304,7 @@ export class TownScene extends Phaser.Scene {
     // 20 Hz position channel: feed interpolation buffers and local-player
     // reconciliation without rebuilding render indexes or waking the DOM UI,
     // unless an entity changed zone/vehicle (structural).
-    const receiveMovement = (_packet: unknown, structural: boolean) => {
+    const receiveMovement = (packet: { actors?: [string, ...unknown[]][]; vehicles?: [string, ...unknown[]][]; animals?: [string, ...unknown[]][] }, structural: boolean) => {
       if (disposed || !this.state) return;
       const now = performance.now();
       if (structural || !this.renderState) this.renderState = new RenderState(this.state);
@@ -302,9 +314,17 @@ export class TownScene extends Phaser.Scene {
         const zone = this.overview ? 'town' : player.zone;
         if (zone && zone !== this.zone) this.setZone(zone);
       }
-      this.remoteMovement.receive(this.renderState.actors, now);
-      this.remoteMovement.receive(this.state.vehicles, now, 'v:');
-      this.remoteMovement.receive(this.state.animals || [], now, 'n:');
+      // Feed ONLY the entities this packet actually carried. Feeding the
+      // whole town every packet re-stamped stale positions for entities
+      // whose tuple was dropped by the 12 KB budget, so their
+      // interpolation froze, then jumped when a tuple finally landed —
+      // a visible stop-start lurch, worst on a moving taxi.
+      const actorIds = new Set((packet.actors || []).map(tuple => tuple[0]));
+      const vehicleIds = new Set((packet.vehicles || []).map(tuple => tuple[0]));
+      const animalIds = new Set((packet.animals || []).map(tuple => tuple[0]));
+      this.remoteMovement.receive(this.renderState.actors.filter(actor => actorIds.has(actor.id)), now);
+      this.remoteMovement.receive(this.state.vehicles.filter(vehicle => vehicleIds.has(vehicle.id)), now, 'v:');
+      this.remoteMovement.receive((this.state.animals || []).filter(animal => animalIds.has(animal.id)), now, 'n:');
     };
     this.api.onMovement?.(receiveMovement);
     this.disposers.push(() => this.api.offMovement?.(receiveMovement));
@@ -334,7 +354,7 @@ export class TownScene extends Phaser.Scene {
     if (player?.medicalIncidentId || player?.ridingVehicleId) { window.dispatchEvent(new Event('open-travel')); return; }
     const ride = this.state?.taxiRides?.find(ride => ride.passengerId === player?.id && activeTaxiRide(ride));
     const taxi = this.state?.vehicles.find(vehicle => vehicle.id === ride?.vehicleId);
-    if (player && (ride?.stage === 'waiting_pickup' || ride?.stage === 'to_pickup') && taxi && player.zone === 'town' && dist(player,taxi) <= 8) this.api.send({type:'taxiBoard'});
+    if (player && (ride?.stage === 'waiting_pickup' || ride?.stage === 'to_pickup') && taxi && player.zone === 'town' && dist(player,taxi) <= 8) window.dispatchEvent(new Event('open-travel'));
     else if(player&&this.state){
       if(player.vehicle){this.api.send({type:'vehicle'});return;}
       const nearby=this.state.vehicles.filter(vehicle=>dist(player,vehicle)<2.5&&!vehicle.driver).sort((a,b)=>dist(player,a)-dist(player,b));
@@ -503,7 +523,7 @@ export class TownScene extends Phaser.Scene {
       sign.fillStyle(0x1c2b3a); sign.fillRect(sx - 7, sy - 37, 15, 6);
       sign.fillStyle(0xf8f4e8); sign.fillRect(sx - 5, sy - 35, 3, 3); sign.fillRect(sx + 1, sy - 35, 3, 3);
       sign.fillStyle(0x1c2b3a); sign.fillCircle(sx - 4, sy - 29, 2.4); sign.fillCircle(sx + 5, sy - 29, 2.4);
-      if (!this.overview) this.text(sx, sy + 10, 'BUS STOP', '#fef3c7', 5);
+      if (!this.overview) this.text(sx, sy + 10, 'SCHOOL BUS STOP', '#fef3c7', 5);
     }
     // A plain service hatch keeps the cloth shop facade ordinary. The skull is
     // a map marker, not a sign advertising the concealed dealer on the street.
@@ -591,6 +611,7 @@ export class TownScene extends Phaser.Scene {
       this.text(x + w / 2, fy - 40, venueHours(b.id), '#f4d2ec', 6);
     if (/cafe|food/.test(b.kind)) this.steam.push({ x: x + w - 24, y: fy - 46 });
     if (b.kind === 'police') this.drawPoliceParking(b);
+    else if (BUSINESS_LOT_IDS.includes(b.id)) this.drawBusinessLot(b);
     if (b.id === 'mayor_house') this.drawMayorHouse(b);
     this.lamps.push({ x: b.door.x * TILE, y: fy - 14 });
   }
@@ -745,6 +766,24 @@ export class TownScene extends Phaser.Scene {
     const dx = b.door.x * TILE;
     for (let sy = fy + 4; sy < fy + 28; sy += 8) { d.fillStyle(0xf8f4e8, .65); d.fillRect(dx - 9, sy, 18, 4); }
     if (!this.overview) this.text(x + b.w * TILE / 2, fy + 54, 'POLICE PARKING', '#e8eef7', 6);
+  }
+  /** Dedicated neat parking lot bays on the business's own block. */
+  drawBusinessLot(b: Building) {
+    const d = this.detail;
+    // Fleet-sized lots (cafe/garage) hold more bays than are painted:
+    // only the small permanent core is drawn empty; overflow bays get
+    // markings from the parked-vehicle layer while occupied and the
+    // box disappears when the vehicle leaves.
+    for (const bay of businessParkingLot(b.id).slice(0, BUSINESS_LOT_SIZE)) {
+      const cx = bay.x * TILE, cy = bay.y * TILE;
+      const size = parkingBayVisual('car', bay.facing);
+      const w = (size.horizontal ? size.length : size.width) * TILE;
+      const h = (size.horizontal ? size.width : size.length) * TILE;
+      // Small permanent lot: faint pad + thin lines only, so an empty
+      // bay does not read as a big translucent box on the grass.
+      d.fillStyle(0xa9a695, .16); d.fillRect(cx - w / 2 - 2, cy - h / 2 - 2, w + 4, h + 4);
+      d.lineStyle(1, 0xf8f4e8, .45); d.strokeRect(cx - w / 2, cy - h / 2, w, h);
+    }
   }
   drawInterior(b: Building) {
     const g = this.ground, w = b.interior.width * TILE, h = b.interior.height * TILE;
@@ -967,7 +1006,7 @@ export class TownScene extends Phaser.Scene {
     if (player.ridingVehicleId) return {text:'E · Your taxi journey · Request a safe stop in Taxi',taxiMenu:true};
     const ride = this.state!.taxiRides?.find(ride => ride.passengerId === player.id && activeTaxiRide(ride));
     const taxi = this.state!.vehicles.find(vehicle => vehicle.id === ride?.vehicleId);
-    if ((ride?.stage === 'waiting_pickup' || ride?.stage === 'to_pickup') && taxi && player.zone === 'town' && dist(player,taxi) <= 8) return {text:'E / F · Board your taxi',taxiBoard:true};
+    if ((ride?.stage === 'waiting_pickup' || ride?.stage === 'to_pickup') && taxi && player.zone === 'town' && dist(player,taxi) <= 8) return {text:genderedTemplate('E / F · Driver OTP pooch raha/rahi hai — Taxi app me chuno', ride?.driverId ? this.state!.npcs[ride.driverId]?.gender : undefined),taxiBoard:true};
     if (player.zone === 'town') {
       const pumpVehicle = this.state!.vehicles
         .filter(v => vehicleAtPetrolPump(v) && !v.companyId && v.kind !== 'police' && (v.id === player.vehicle || dist(player, v) < 3.5))
@@ -1095,7 +1134,7 @@ export class TownScene extends Phaser.Scene {
     if ((context as any).schoolBusBoard) {this.api.send({type:'schoolBusBoard'});return;}
     if ((context as any).schoolBusAlight) {this.api.send({type:'schoolBusAlight'});return;}
     if (context.taxiMenu) {window.dispatchEvent(new Event('open-travel'));return;}
-    if (context.taxiBoard) {this.api.send({type:'taxiBoard'});return;}
+    if (context.taxiBoard) {window.dispatchEvent(new Event('open-travel'));return;}
     if ((context as any).refuelVehicleId) {this.api.send({type:'refuel',vehicleId:(context as any).refuelVehicleId});return;}
     if ((context as any).vehicleService) {this.api.send({type:(context as any).vehicleService,vehicleId:(context as any).vehicleId});return;}
     if(context.gangAction){
@@ -1229,6 +1268,7 @@ export class TownScene extends Phaser.Scene {
     const input = [dx.toFixed(2),dy.toFixed(2),run].join(',');
     if (this.movementLocked()) this.previousInput = '';
     else if (input !== this.previousInput || time - this.inputAt > 33) { this.api.send({ type: 'move', dx, dy, run }); this.inputAt = time; this.previousInput = input; }
+    this.lastMoveInput = this.movementLocked() ? undefined : { dx, dy, run };
     this.localMovement.update(this.state, dx, dy, delta, performance.now(), this.api.getConnection() === 'connected', run);
     gameAudio.update(this.state,player,this.api.getConnection()==='connected',this.localMovement.pose);
     this.bathroomView?.update(this.localMovement.pose || player);
@@ -1238,7 +1278,7 @@ export class TownScene extends Phaser.Scene {
       const bd = over.bounds;
       const behind = player.x >= bd.x - .5 && player.x <= bd.x + bd.w + .5
         && player.y >= bd.y - .5 && player.y < bd.y + bd.h - 1;
-      const target = behind ? .45 : 1;
+      const target = behind ? .15 : 1;
       over.graphics.setAlpha(over.graphics.alpha + (target - over.graphics.alpha) * .25);
     }
     if (time - this.minimapAt >= 80) {
@@ -1278,11 +1318,21 @@ export class TownScene extends Phaser.Scene {
     this.cameras.main.preRender();
     const view = this.cameras.main.worldView;
     this.planActivityLabels(time, view);
+    const playerPose = this.localMovement.pose || player;
     for (const actor of this.renderState?.byZone.get(this.zone) || []) {
       present.add(actor.id);
       const pose = actor.id === player.id ? this.localMovement.pose || actor : this.remoteMovement.position(actor, performance.now());
-      if (actor.id === player.id || inRenderView({ x: pose.x * TILE, y: pose.y * TILE }, view)) this.drawActor(actor, time, delta, pose);
+      // Perf tiering (Phase 3): full sprite/animation/labels within
+      // 35 tiles or the same building; distant town residents are a
+      // lightweight dot (overview stays readable at 450 NPCs).
+      const fullTier = actor.id === player.id || this.zone !== 'town'
+        || Math.hypot(pose.x - playerPose.x, pose.y - playerPose.y) <= 35;
+      if (fullTier && (actor.id === player.id || inRenderView({ x: pose.x * TILE, y: pose.y * TILE }, view))) this.drawActor(actor, time, delta, pose);
       else {
+        if (!fullTier && inRenderView({ x: pose.x * TILE, y: pose.y * TILE }, view)) {
+          this.effects.fillStyle(actor.color || 0x888888, .9);
+          this.effects.fillCircle(pose.x * TILE, pose.y * TILE, 4);
+        }
         this.actors.get(actor.id)?.setVisible(false);
         this.labels.get(actor.id)?.setVisible(false);
         this.thoughts.get(actor.id)?.setVisible(false);
@@ -1360,6 +1410,18 @@ export class TownScene extends Phaser.Scene {
     for (const vehicle of this.state.vehicles) {
       let sprite = this.vehicles.get(vehicle.id);
       if (vehicle.zone !== this.zone) { sprite?.setVisible(false); continue; }
+      // Distant vehicles (>35 tiles, not the player's / tracked taxi)
+      // render as a dot instead of a full sprite.
+      const trackedTaxi = (this.state as any).taxiRides?.some((ride: any) => ride.vehicleId === vehicle.id && ride.passengerId === player.id && !['completed', 'cancelled', 'failed'].includes(ride.stage));
+      if (this.zone === 'town' && player.vehicle !== vehicle.id && player.ridingVehicleId !== vehicle.id && !trackedTaxi
+        && Math.hypot(vehicle.x - playerPose.x, vehicle.y - playerPose.y) > 35) {
+        sprite?.setVisible(false);
+        if (inRenderView({ x: vehicle.x * TILE, y: vehicle.y * TILE }, view)) {
+          this.effects.fillStyle(vehicle.color || 0x666666, .85);
+          this.effects.fillRoundedRect(vehicle.x * TILE - 5, vehicle.y * TILE - 3, 10, 6, 2);
+        }
+        continue;
+      }
       const texture = vehicleTexture(this, vehicle);
       if (!sprite) { sprite = this.add.sprite(vehicle.x * TILE, vehicle.y * TILE, texture).setScale(.85); this.vehicles.set(vehicle.id, sprite); }
       else if (sprite.texture.key !== texture) sprite.setTexture(texture);
@@ -1492,9 +1554,10 @@ export class TownScene extends Phaser.Scene {
           g.fillStyle(0xffefce, (1 - f) * .55); g.fillCircle(source.x + Math.sin(f * 5 + i) * 3, source.y - f * 22, 1 + f * 3);
         }
       }
-      // A light, deterministic afternoon shower on occasional game days.
+      // Monsoon rain follows the real town weather (same rain that soaks
+      // residents, surges cab fares and opens potholes), not a fake clock.
       const hour = (this.state!.minutes % 1440) / 60;
-      if (Math.floor(this.state!.minutes / 1440) % 4 === 2 && hour > 15 && hour < 18 && !this.overview) {
+      if ((this.state as any).townLife?.weather?.kind === 'rain' && hour > 5 && hour < 23 && !this.overview) {
         rain.fillStyle(0x204962, .08); rain.fillRect(0, 0, this.scale.width, this.scale.height);
         rain.lineStyle(1, 0xc0d5de, .45);
         for (let i = 0; i < 100; i++) {
@@ -1560,7 +1623,8 @@ export class TownScene extends Phaser.Scene {
       const isSelf = actor.id === this.api.getPlayerId();
       const pose = isSelf ? this.localMovement.pose || actor : this.remoteMovement.position(actor, performance.now());
       if (!inRenderView({ x: pose.x * TILE, y: pose.y * TILE }, view)) continue;
-      if (!actor.ridingVehicleId) {
+      const occupantKind = vehicleKindForActor(actor, this.state!.vehicles);
+      if (occupantVisible(actor, occupantKind)) {
         const speaking = !!actor.speech?.text && actor.speech.until > this.state!.minutes && !/seeti/i.test(actor.speech.text);
         nameCandidates.push({
           id: actor.id, x: pose.x * TILE, y: pose.y * TILE + 3,
@@ -1569,7 +1633,7 @@ export class TownScene extends Phaser.Scene {
           hoverDistance: hoverPoint && !isSelf ? Math.hypot(hoverPoint.x - pose.x, hoverPoint.y - pose.y) : Infinity,
         });
       }
-      if (isSelf || actor.ridingVehicleId) continue;
+      if (isSelf || occupantKind !== undefined || actor.vehicle || actor.ridingVehicleId) continue;
       const selected = actor.id === this.selected;
       const near = !me || me.zone !== actor.zone || Math.hypot(me.x - actor.x, me.y - actor.y) <= 16;
       const diningOrder = actor.zone === RESTAURANT_ID ? this.renderState?.dining.get(actor.id) : undefined;
@@ -1666,6 +1730,22 @@ export class TownScene extends Phaser.Scene {
           layer.fillCircle(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2);
         }
       }
+    } else if (fest.kind === 'garba') {
+      // Navratri garba: rotating dandiya circles at Rajwada + Sarafa.
+      for (const c of [{ x: 87, y: 74 }, { x: 119, y: 74 }]) {
+        const cx = c.x * TILE, cy = c.y * TILE;
+        layer.lineStyle(2, 0xf59e0b, .55); layer.strokeCircle(cx, cy, 34);
+        layer.lineStyle(1, 0xe91e63, .45); layer.strokeCircle(cx, cy, 22);
+        for (let i = 0; i < 16; i++) {
+          const a = i / 16 * Math.PI * 2 + time / 1400, r = i % 2 ? 34 : 22;
+          const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * .62;
+          layer.fillStyle([0xe91e63, 0xff9800, 0x9c27b0, 0x00bcd4][i % 4], .95);
+          layer.fillCircle(x, y, 3);
+          layer.lineStyle(1.5, 0xfff3c4, .9);
+          layer.lineBetween(x, y - 3, x + Math.cos(a + 1.2) * 7, y - 8);
+        }
+        layer.fillStyle(0xffd76a, .9); layer.fillCircle(cx, cy - 4, 3.5);
+      }
     } else if (fest.kind === 'makar_sankranti') {
       for (const [i, k] of FESTIVAL_KITE_POINTS.entries()) {
         const sway = Math.sin(time / 700 + i * 1.7) * 10, bob = Math.cos(time / 900 + i) * 5;
@@ -1705,17 +1785,30 @@ export class TownScene extends Phaser.Scene {
       sprite = this.add.sprite(actor.x * TILE, actor.y * TILE, key, 'down-0').setScale(.9).setOrigin(.5, 1);
       this.actors.set(actor.id, sprite);
       this.labels.set(actor.id, worldText(this, sprite.x, sprite.y + NAMEPLATE_STYLE.offsetY, '', { fontSize: NAMEPLATE_STYLE.fontSize, color: '#fff6dd', stroke: '#17251f', strokeThickness: NAMEPLATE_STYLE.strokeThickness, backgroundColor: NAMEPLATE_STYLE.backgroundColor, padding: { ...NAMEPLATE_STYLE.padding } }).setOrigin(.5, 0));
-      this.thoughts.set(actor.id, worldText(this, sprite.x, sprite.y - 32, '', { fontSize: '6.5px', color: '#fff6dd', backgroundColor: '#17251fd9', padding: { x: 4, y: 3 }, wordWrap: { width: 118, useAdvancedWrap: true }, align: 'center', lineSpacing: 1 }).setOrigin(.5, 1));
+      this.thoughts.set(actor.id, worldText(this, sprite.x, sprite.y - 32, '', { fontSize: '6px', color: '#fff6dd', backgroundColor: '#17251fd9', padding: { x: 4, y: 3 }, wordWrap: { width: 86, useAdvancedWrap: true }, align: 'center', lineSpacing: 1 }).setOrigin(.5, 1));
       this.speeches.set(actor.id, worldText(this, sprite.x, sprite.y - 36, '', { fontSize: '8px', color: '#39453c', backgroundColor: '#fff0d8', padding: { x: 5, y: 4 }, wordWrap: { width: 116 }, align: 'center' }).setOrigin(.5, 1).setVisible(false));
     }
     const isLocal = actor.id === this.api.getPlayerId();
-    const pose = renderPose || (isLocal ? this.localMovement.pose || actor : this.remoteMovement.position(actor, performance.now()));
+    const interpolated = renderPose || (isLocal ? this.localMovement.pose || actor : this.remoteMovement.position(actor, performance.now()));
+    // A seated actor renders exactly on their cushion — never interpolated
+    // around it, so diners cannot flicker between sitting and standing.
+    const homeSeat = actor.homeActivity?.seated && actor.homeActivity.seat
+      && (actor.homeActivity.until || 0) > (this.state?.minutes ?? 0) ? actor.homeActivity : undefined;
+    const pose = actor.seatedAt?.zone === actor.zone && !(isLocal && this.localMovement.isMoving)
+      ? { x: actor.seatedAt.x, y: actor.seatedAt.y, facing: actor.seatedAt.facing }
+      : homeSeat?.seat && !(isLocal && this.localMovement.isMoving)
+        ? { x: homeSeat.seat.x, y: homeSeat.seat.y, facing: homeSeat.facing || actor.facing }
+        : interpolated;
     const tx = pose.x * TILE, ty = pose.y * TILE;
     if (Math.hypot(sprite.x - tx, sprite.y - ty) > .02) this.lastMoved.set(actor.id, time);
     const moving = time - (this.lastMoved.get(actor.id) ?? -1000) < (isLocal ? 65 : 160) && this.state!.speed > 0;
     sprite.setPosition(tx, ty);
     sprite.setOrigin(.5, 1);
-    if (actor.ridingVehicleId) {
+    const occupantKind = vehicleKindForActor(actor, this.state!.vehicles);
+    if (!occupantVisible(actor, occupantKind)) {
+      // Enclosed car/SUV/taxi/auto/bus/ambulance occupants sit inside the
+      // vehicle: no sprite/shadow, nameplate, activity box or speech —
+      // never standing on its roof. Bike/scooter riders stay visible.
       sprite.setVisible(false);
       this.labels.get(actor.id)?.setVisible(false);
       this.thoughts.get(actor.id)?.setVisible(false);
@@ -1731,9 +1824,17 @@ export class TownScene extends Phaser.Scene {
     const facing = ['down','left','right','up'].includes(direction) ? direction : 'down';
     const emote = actor.activity.startsWith('emote:') ? actor.activity.slice(6) : '';
     const diningOrder = actor.zone === RESTAURANT_ID ? this.renderState?.dining.get(actor.id) : undefined;
-    const ridingTwoWheeler = !!actor.vehicle && /scooter|motorcycle|bike/.test(this.state!.vehicles.find(v=>v.id===actor.vehicle)?.kind||'');
-    const seated = ridingTwoWheeler || (!!actor.homeActivity?.televisionId && (actor.homeActivity.until||0)>this.state!.minutes || !!diningOrder || !!actor.leisure?.seatId && actor.zone===actor.leisure.venueId && !/^Dancing at/.test(actor.activity) || /coding|reviewing project|consulting|accounts|freelanc|emote:sit|sitting on |watching tv on sofa|relaxing on sofa|using pc at desk|reading a book|having chai at dining table|studying/.test(actor.activity.toLowerCase())) && !moving
+    const ridingTwoWheeler = isOpenVehicleKind(occupantKind);
+    const seatedNow = ridingTwoWheeler || (!!actor.homeActivity?.televisionId && (actor.homeActivity.until||0)>this.state!.minutes || !!diningOrder || !!actor.leisure?.seatId && actor.zone===actor.leisure.venueId && !/^Dancing at/.test(actor.activity) || /coding|reviewing project|consulting|accounts|freelanc|emote:sit|sitting on |watching tv on sofa|relaxing on sofa|using pc at desk|reading a book|having chai at dining table|studying/.test(actor.activity.toLowerCase())) && !moving
       || isSeatedActor(actor, moving);
+    // Hysteresis: once seated, stay seated until the actor actually leaves
+    // the cushion (>0.6 tile) — interpolation tremble must not flicker
+    // sitting/standing/lift/depth every frame.
+    const latch = this.seatedLatch.get(actor.id);
+    if (seatedNow) this.seatedLatch.set(actor.id, { x: pose.x, y: pose.y, zone: actor.zone });
+    else if (latch && (latch.zone !== actor.zone || Math.hypot(pose.x - latch.x, pose.y - latch.y) > .6 || actor.vehicle))
+      this.seatedLatch.delete(actor.id);
+    const seated = seatedNow || this.seatedLatch.has(actor.id);
     // Drawn on top of the cushion: depth above the seat prop (props paint
     // at their bottom edge, which used to cover the actor's legs) and a
     // small lift so the hips rest on the seat, for every seat type.
@@ -1748,7 +1849,7 @@ export class TownScene extends Phaser.Scene {
       sprite.setTexture(texture, base + (moving ? 1 + Math.floor(time / 140) % 4 : seated ? 0 : Math.floor(time / 900 + actor.id.length) % 2 ? 5 : 0)); sprite.setScale(.9); // kid 16x24 / teen 16x28 / adult 16x32 built into the frame
     } else { sprite.setTexture(key, `${facing}-${frame}`); sprite.setScale(actor.ageGroup==='kid'?.52:actor.ageGroup==='teen'?.65:.75); }
     // Keep the rider visible while the scooter or motorcycle moves.
-    sprite.setDepth(seat ? seat.depth : sprite.y + (actor.vehicle ? 14 : 5)); sprite.setVisible(true);
+    sprite.setDepth(seat ? seat.depth : sprite.y + (ridingTwoWheeler ? 14 : 5)); sprite.setVisible(true);
     const gulal = actor.festival?.tint && actor.festival.until > this.state!.minutes;
     if (gulal) sprite.setTint(actor.festival!.tint!); else sprite.clearTint();
     const dancing=emote==='dance'||/^Dancing at/.test(actor.activity);
@@ -1768,7 +1869,7 @@ export class TownScene extends Phaser.Scene {
     if (nightlifeVenue(actor.zone) && !moving && (/^Drinking /.test(actor.activity) || (actor.leisure?.drinks || 0)>0)) {
       fx.fillStyle(0xe4c99d);fx.fillRect(sprite.x+7,sprite.y-13,4,5);fx.fillStyle(0xa66e57);fx.fillRect(sprite.x+8,sprite.y-12,2,2);
     }
-    if (actor.id === this.api.getPlayerId() && !actor.vehicle) { fx.lineStyle(.75, 0xffdf8f, .75); fx.strokeEllipse(sprite.x, sprite.y + 1, 15, 6); }
+    if (actor.id === this.api.getPlayerId() && !ridingTwoWheeler) { fx.lineStyle(.75, 0xffdf8f, .75); fx.strokeEllipse(sprite.x, sprite.y + 1, 15, 6); }
     if (affectionate) {
       const y = sprite.y - 33 - Math.sin(time / 350) * 3;
       fx.fillStyle(0xe5a19a); fx.fillCircle(sprite.x - 2, y, 2); fx.fillCircle(sprite.x + 2, y, 2); fx.fillTriangle(sprite.x - 4, y + 1, sprite.x + 4, y + 1, sprite.x, y + 6);
@@ -1826,7 +1927,7 @@ export class TownScene extends Phaser.Scene {
     thought.setVisible(showThought); thought.setAlpha(showThought ? this.activityLabelAlpha.get(actor.id) ?? 1 : 0); if (thought.text !== display) thought.setText(display); thought.setPosition(Phaser.Math.Clamp(sprite.x, camera.worldView.left + thought.displayWidth / 2 + 4, camera.worldView.right - thought.displayWidth / 2 - 4), bubbleBottom).setDepth(8501 + sprite.y / 10000);
     const speech = this.speeches.get(actor.id)!;
     const speechText = /seeti/i.test(actor.speech?.text || '') ? '' : actor.speech?.text || '';
-    speech.setVisible(!this.overview && !actor.vehicle && !!speechText && !!actor.speech && actor.speech.until > this.state!.minutes);
+    speech.setVisible(!this.overview && !ridingTwoWheeler && !!speechText && !!actor.speech && actor.speech.until > this.state!.minutes);
     if (speech.text !== speechText) speech.setText(speechText);
     speech.setPosition(sprite.x, showThought ? bubbleBottom - thought.displayHeight - 3 : bubbleBottom).setDepth(8600 + sprite.y / 10000);
   }

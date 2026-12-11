@@ -188,3 +188,43 @@ describe('Community Aid enrolment and midnight credit', () => {
     expect(sim.state.communityAid!.ledger.some((e: any) => e.reason === 'Loan for obligations')).toBe(true);
   });
 });
+
+import { findPath } from '../shared/pathfinding';
+
+describe('Community Aid dormitory doorway', () => {
+  it('entrance reaches every dormitory bed through the doorway gap', () => {
+    const b = building('community_aid')!;
+    const props = b.interior.props;
+    const walls = props.filter(p => p.id.includes('dorm-wall'));
+    expect(walls).toHaveLength(2);
+    // No wall covers the 2-tile doorway at x 11-13.
+    for (const wall of walls)
+      expect(wall.x + (wall.w || 1) <= 11 || wall.x >= 13).toBe(true);
+    expect(props.some(p => p.id === 'community_aid:dorm-stairs' && p.kind === 'stairs')).toBe(true);
+    for (const bed of props.filter(p => p.kind === 'bed')) {
+      const path = findPath('community_aid', b.interior.spawn, { x: bed.x + 1, y: bed.y + 3.6 }, props);
+      expect(path.length, bed.id).toBeGreaterThan(0);
+    }
+  });
+
+  it('legacy full-width dorm wall migrates to segments + stairs, custom items kept', () => {
+    const sim = new Simulation();
+    const props = sim.state.furniture.community_aid.filter(p => !/dorm-(wall|door|stairs)/.test(p.id));
+    props.push({ id: 'community_aid:dorm-wall', kind: 'wall', name: 'Dormitory partition', x: 1, y: 32.5, w: 22, h: .35 } as any);
+    props.push({ id: 'community_aid:dorm-door', kind: 'door', name: 'Dormitory doorway', x: 11, y: 32.5, w: 2, h: .35 } as any);
+    props.push({ id: 'custom-plant', kind: 'plant', name: 'My plant', x: 2, y: 34, w: 1, h: 1 } as any);
+    sim.state.furniture.community_aid = props;
+    expect(migrateLayouts(sim.state)).toBe(true);
+    const after = sim.state.furniture.community_aid;
+    expect(after.some(p => p.id === 'custom-plant')).toBe(true);
+    expect(after.filter(p => p.id.includes('dorm-wall'))).toHaveLength(2);
+    expect(after.some(p => p.id === 'community_aid:dorm-stairs')).toBe(true);
+    const b = building('community_aid')!;
+    const bed = after.find(p => p.kind === 'bed')!;
+    expect(findPath('community_aid', b.interior.spawn, { x: bed.x + 1, y: bed.y + 3.6 }, after).length).toBeGreaterThan(0);
+    // Idempotent: second run changes nothing for the dormitory.
+    const snapshot = JSON.stringify(sim.state.furniture.community_aid);
+    migrateLayouts(sim.state);
+    expect(JSON.stringify(sim.state.furniture.community_aid)).toBe(snapshot);
+  });
+});

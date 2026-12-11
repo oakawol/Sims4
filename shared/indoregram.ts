@@ -175,16 +175,24 @@ export function createGramPost(state: WorldState, author: Actor, input: GramPost
   const category = input.category || categoryFor(author, photo.kind);
   const { location, buildingId } = gramLocation(author);
   const npcIds = Object.keys(state.npcs).filter(id => id !== author.id);
-  const likeCount = state.players[author.id] ? 2 + Math.abs(hash(author.id + at)) % 5 : 3 + Math.abs(hash(author.id + at)) % 9;
-  const likes = npcIds.filter((_, i) => (i + Math.abs(hash(author.id)) ) % 7 === 0).slice(0, likeCount);
+  const fest = (state.townLife as any)?.festival;
+  const festivalActive = !!fest?.active;
+  const festivalTag = fest?.kind === 'garba' ? '#GarbaNight' : fest?.kind === 'diwali' ? '#IndoreDiwali' : fest?.kind === 'rangpanchami' ? '#RangpanchamiIndore' : fest?.kind ? `#${fest.kind}Indore` : '';
+  const outfitCharm = festivalActive && /festival-/.test(author.outfitId || '') ? 4 : 0;
+  const likeCount = (state.players[author.id] ? 2 + Math.abs(hash(author.id + at)) % 5 : 3 + Math.abs(hash(author.id + at)) % 9) + (festivalActive ? 6 + outfitCharm : 0);
+  const likes = npcIds.filter((_, i) => (i + Math.abs(hash(author.id)) ) % (festivalActive ? 3 : 7) === 0).slice(0, likeCount);
   const post: GramPost = {
     id, authorId: author.id, authorName: author.name,
     isNpc: !!state.npcs[author.id], handle: gramHandle(author), roleTag: gramRoleTag(author),
     location, buildingId: photo.buildingId || buildingId, photo,
-    caption: fixSelfGender(clampText(input.caption, GRAM_CAPTION_MAX) || captionFor(category, photo.kind, author.id + at), state.npcs[author.id] ? author.gender : undefined),
+    caption: fixSelfGender(clampText((clampText(input.caption, GRAM_CAPTION_MAX) || captionFor(category, photo.kind, author.id + at)) + (festivalActive && festivalTag && !(input.caption || '').includes(festivalTag) ? ` ${festivalTag}` : ''), GRAM_CAPTION_MAX), state.npcs[author.id] ? author.gender : undefined),
     likes, comments: [], at, category,
   };
   gram.posts.unshift(post);
+  if (festivalActive) {
+    const profile = gram.profiles?.[author.id];
+    if (profile) for (const id of npcIds.filter((_, i) => i % 9 === 0).slice(0, 3 + outfitCharm)) if (!profile.followers.includes(id)) profile.followers.push(id);
+  }
   pruneIndoreGram(state);
   return post;
 }
@@ -264,19 +272,27 @@ export function pruneIndoreGram(state: WorldState): void {
     }
   }
   gram.profiles ??= {}; gram.dms = (gram.dms || []).slice(-120); gram.activityLog = (gram.activityLog || []).slice(-50);
-  for (const prof of Object.values(gram.profiles)) { prof.followers=[...new Set(prof.followers||[])].slice(0,200); prof.following=[...new Set(prof.following||[])].slice(0,200); }
+  for (const prof of Object.values(gram.profiles)) { prof.followers=[...new Set(prof.followers||[])].slice(0,80); prof.following=[...new Set(prof.following||[])].slice(0,80); }
   gram.stories = (gram.stories || []).filter(s => state.minutes < s.expiresAt).slice(0, GRAM_MAX_STORIES);
   for (const story of gram.stories) { if (story.photo && !story.photo.seed) story.photo.seed = story.id; if (story.photo?.imageId && !GRAM_IMAGE_ID_RE.test(story.photo.imageId)) delete story.photo.imageId; }
   pruneGramSocial(state);
 }
 
 /** Lazy init for old SQLite saves; seeds a lively feed on fresh worlds. */
+const gramEnsuredFor = new WeakMap<WorldState, number>();
 export function ensureIndoreGram(state: WorldState, seed = true): IndoreGramState {
   if (state.indoreGram && Array.isArray(state.indoreGram.posts) && Array.isArray(state.indoreGram.stories)) {
     state.indoreGram.lastNpcPostAt ??= state.minutes;
     state.indoreGram.lastNpcStoryAt ??= state.minutes;
-    ensureGramSocial(state);
-    pruneIndoreGram(state);
+    // Profile backfill + prune scan every resident/profile; only redo
+    // them when the roster changed (load, join, birth, death). Post/story
+    // creation prunes explicitly at the mutation site.
+    const actorCount = Object.keys(state.npcs).length + Object.keys(state.players).length;
+    if (gramEnsuredFor.get(state) !== actorCount) {
+      gramEnsuredFor.set(state, actorCount);
+      ensureGramSocial(state);
+      pruneIndoreGram(state);
+    }
     return state.indoreGram;
   }
   state.indoreGram = { posts: [], stories: [], lastNpcPostAt: state.minutes, lastNpcStoryAt: state.minutes, profiles: {}, dms: [], activityLog: [] };
@@ -417,14 +433,14 @@ export function tickNpcIndoreGram(state: WorldState): boolean {
 }
 
 /** Compact context for optional background AI enrichment (Kilo Auto). */
-export function gramAiContext(state: WorldState) {
+export function gramAiContext(state: WorldState, nearNpcIds?: Set<string>) {
   return {
     minutes: state.minutes,
     weather: (state.townLife as any)?.weather || null,
     event: (state.townLife as any)?.event || null,
     news: (state.news || []).slice(0, 4).map(n => ({ title: n.title, at: n.at })),
     incidents: (state.incidents || []).slice(-4).map(i => ({ kind: i.kind, zone: i.zone, status: i.status, at: i.at })),
-    npcs: Object.values(state.npcs).slice(0, 24).map(n => ({
+    npcs: Object.values(state.npcs).filter(n => !nearNpcIds || nearNpcIds.has(n.id)).slice(0, 12).map(n => ({
       id: n.id, name: n.name, gender: n.gender, job: n.job, zone: n.zone, location: gramLocation(n).location, activity: n.activity,
     })),
     recentCaptions: (state.indoreGram?.posts || []).slice(0, 5).map(p => p.caption),
@@ -542,9 +558,17 @@ export function ensureGramSocial(state: WorldState): IndoreGramState {
   for (const actor of fresh) {
     if (!state.npcs[actor.id] || ids.length < 2) continue;
     const want = 4 + Math.abs(hash(`follow-count:${actor.id}`)) % 6;
-    const ranked = ids.filter(id => id !== actor.id)
-      .sort((a, b) => Math.abs(hash(`follow:${actor.id}:${a}`)) - Math.abs(hash(`follow:${actor.id}:${b}`)));
-    for (const targetId of ranked.slice(0, want)) {
+    // Deterministic stride picks instead of sorting the whole town by
+    // hash per new profile: at 450 residents the sort was O(n^2 log n)
+    // with a hash in the comparator and stalled the first gram tick.
+    const start = Math.abs(hash(`follow:${actor.id}`)) % ids.length;
+    const stride = 37 + Math.abs(hash(`follow-stride:${actor.id}`)) % 61;
+    const ranked: string[] = [];
+    for (let i = 0; ranked.length < want && i < ids.length; i++) {
+      const targetId = ids[(start + i * stride) % ids.length];
+      if (targetId !== actor.id && !ranked.includes(targetId)) ranked.push(targetId);
+    }
+    for (const targetId of ranked) {
       const mine = gram.profiles[actor.id], theirs = gram.profiles[targetId];
       if (!mine.following.includes(targetId)) mine.following.push(targetId);
       if (theirs && !theirs.followers.includes(actor.id)) theirs.followers.push(actor.id);
@@ -561,8 +585,8 @@ export function pruneGramSocial(state: WorldState): void {
   if (gram.profiles) {
     for (const [id, profile] of Object.entries(gram.profiles)) {
       if (!valid.has(id)) { delete gram.profiles[id]; continue; }
-      profile.followers = [...new Set(profile.followers || [])].filter(x => valid.has(x) && x !== id).slice(0, 200);
-      profile.following = [...new Set(profile.following || [])].filter(x => valid.has(x) && x !== id).slice(0, 200);
+      profile.followers = [...new Set(profile.followers || [])].filter(x => valid.has(x) && x !== id).slice(0, 80);
+      profile.following = [...new Set(profile.following || [])].filter(x => valid.has(x) && x !== id).slice(0, 80);
       profile.bio = clampText(profile.bio, 150);
     }
   }
@@ -730,6 +754,8 @@ export function sendGramDm(state: WorldState, fromArg: Actor | string, toId: str
     ...(opts.storyReplyText ? { storyReplyText: clampText(opts.storyReplyText, 140) } : {}),
     at: state.minutes, seen: false,
   };
+  const dup = gram.dms!.some(d => d.fromId===fromId && d.toId===toId && d.text===message.text && Math.abs(d.at-state.minutes)<=2);
+  if (dup) return { ok: true, text: '', message: gram.dms!.find(d=>d.fromId===fromId&&d.toId===toId&&d.text===message.text)!, reply: undefined };
   gram.dms!.push(message);
   logGramActivity(state, 'dm', fromId, toId, sharedPostId, clean);
   let reply: GramDmMessage | undefined;
@@ -811,9 +837,9 @@ export function resolveGramDmReply(state: WorldState, reply: GramDmMessage, resu
 }
 
 /** Compact context for Kilo autonomous tick + DM replies. */
-export function gramAutonomousContext(state: WorldState) {
+export function gramAutonomousContext(state: WorldState, nearNpcIds?: Set<string>) {
   const gram = ensureIndoreGram(state, false);
-  const actors = [...Object.values(state.players), ...Object.values(state.npcs).slice(0, 24)];
+  const actors = [...Object.values(state.players), ...Object.values(state.npcs).filter(n => !nearNpcIds || nearNpcIds.has(n.id)).slice(0, 12)];
   return {
     minutes: state.minutes,
     weather: (state.townLife as any)?.weather || null,
@@ -954,10 +980,12 @@ export function gramProfileFor(state: WorldState, actor: Actor): GramProfileMeta
     verified: /mayor|police|doctor/i.test(actor.job || '') || undefined, followers: [], following: [] };
 }
 export function gramFollowerCount(state: WorldState, actor: Actor): number {
-  return 18 + Math.abs(hash(actor.id + 'followers')) % 420 + (state.indoreGram?.profiles?.[actor.id]?.followers.length ?? 0);
+  const prof:any = state.indoreGram?.profiles?.[actor.id];
+  return 18 + Math.abs(hash(actor.id + 'followers')) % 420 + (prof?.followerCount ?? prof?.followers.length ?? 0);
 }
 export function gramFollowingCount(state: WorldState, actor: Actor): number {
-  const real = state.indoreGram?.profiles?.[actor.id]?.following.length ?? 0;
+  const prof:any = state.indoreGram?.profiles?.[actor.id];
+  const real = prof?.followingCount ?? prof?.following.length ?? 0;
   return state.players[actor.id] ? real : 12 + Math.abs(hash(actor.id + 'following')) % 180 + real;
 }
 export function gramIsFollowing(state: WorldState, followerId: string, targetId: string): boolean {

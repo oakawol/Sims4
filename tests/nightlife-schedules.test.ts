@@ -13,7 +13,7 @@ it('gives every resident five short workdays, keeps staffed venues and services,
   const state=createState();ensureGangWorld(state);applyNpcRosters(state);
   const residents=Object.values(state.npcs);
   // This fixture covers the base roster; Simulation also installs the life expansion.
-  expect(residents).toHaveLength(NPC_POPULATION_COUNT-52);expect(Object.keys(new Simulation().state.npcs)).toHaveLength(NPC_POPULATION_COUNT); // life expansion + unemployed share adds 52 in Simulation
+  expect(residents).toHaveLength(107);expect(Object.keys(new Simulation().state.npcs)).toHaveLength(NPC_POPULATION_COUNT); // Simulation expands the cast to the Phase 3 town of 450
   const counts:Record<string,number>={};
   const assignments=new Map<string,string>();
   for(const actor of residents) {
@@ -79,7 +79,7 @@ it('gives every resident five short workdays, keeps staffed venues and services,
   legacy.populationVersion=0;
   (legacy as typeof legacy&{interiorLayoutVersion?:number}).interiorLayoutVersion=14;
   migrateResidents(legacy);migrateLayouts(legacy);applyNpcRosters(legacy);
-  expect(Object.keys(legacy.npcs)).toHaveLength(NPC_POPULATION_COUNT-52);
+  expect(Object.keys(legacy.npcs)).toHaveLength(107);
   expect(player).toMatchObject({sleepBedId:'playerhome:flat101-bed1',cash:1234});
   expect(partner.sleepBedId).toBe('playerhome:flat108-bed1'); // spare flat, not the player's
   expect(legacy.npcs.aangan_grocer.sleepBedId).toBe('playerhome:flat105-bed1');

@@ -5,6 +5,7 @@ import * as delivery from '../shared/delivery-status';
 import { getActiveOrderTracking } from '../shared/restaurant';
 import type { FoodOrder, WorldSnapshot, WorldState } from '../shared/types';
 import { canSendSnapshot, createSnapshot, sendSnapshot } from './snapshot';
+import { furniturePropDelta } from '../shared/furniture-delta';
 
 const ai: WorldSnapshot['ai'] = { enabled: true, queued: 1, models: ['gemini-3.1-flash-lite'], status: 'connected' };
 
@@ -49,6 +50,7 @@ function fixture() {
 /** Preserve the wire format with the intended private case-history redaction. */
 function previousSnapshot(source: WorldState, playerId: string) {
   const state = JSON.parse(JSON.stringify(source)) as WorldState;
+  state.furniture = furniturePropDelta(source.furniture);
   state.invitations=state.invitations?.filter(v=>v.fromId===playerId||v.toId===playerId);
   state.dates=state.dates?.filter(v=>v.participantIds.includes(playerId));
   state.households=Object.fromEntries(Object.entries(state.households||{}).filter(([,v])=>v.memberIds.includes(playerId)));
@@ -59,15 +61,25 @@ function previousSnapshot(source: WorldState, playerId: string) {
   for(const npc of Object.values(state.npcs))if(npc.npcCareer)npc.careerSummary={title:npc.npcCareer.title,dailyRate:npc.npcCareer.dailyRate,recentPay:npc.npcCareer.recentPay};
   for(const player of Object.values(state.players))if(player.id!==playerId)delete player.careerSummary;
   for(const actor of [...Object.values(state.npcs),...Object.values(state.players).filter(v=>v.id!==playerId)]) {
-    for(const key of ['crimeMemory','approachNights','leaveBalance','jointAccountId','householdId','rental','rentDue','ownedHomes','bills','employment','previousEmployment','careerProgress','npcCareer','workplaceMessages','loan','creditScore','electricityDue','workplaceFinesAccounted','underworldAccess','gangRecruitment','discoveredGangs','gangQuota','gangMission','gangFleeUntil','dui','remoteWork','workLeave','emergencyCooldowns','lastSupportDay','npcFoodBudget','freelance','gangApp','lastHeistDay','lastHeistInviteDay','lastPrayerAt','lastCrime']) delete (actor as unknown as Record<string,unknown>)[key];
-    Object.assign(actor,{cash:0,bank:0,debt:0,earnedIncome:0,contacts:[],contactSources:{},inventory:{},x:Math.round(actor.x*100)/100,y:Math.round(actor.y*100)/100});
+    for(const key of ['crimeMemory','approachNights','leaveBalance','jointAccountId','householdId','rental','rentDue','ownedHomes','bills','employment','previousEmployment','careerProgress','npcCareer','workplaceMessages','loan','creditScore','electricityDue','workplaceFinesAccounted','underworldAccess','gangRecruitment','discoveredGangs','gangQuota','gangMission','gangFleeUntil','dui','remoteWork','workLeave','emergencyCooldowns','lastSupportDay','npcFoodBudget','freelance','gangApp','lastHeistDay','lastHeistInviteDay','lastPrayerAt','lastCrime','parkedVehicle','rainExposure','childrenIds','parentIds','parents','familySurname','rechargeUntilDay','npcRosterVersion','contactSources','hasUmbrella','spriteVersion','lastPaidDay','hasFever','earnedIncome']) delete (actor as unknown as Record<string,unknown>)[key];
+    Object.assign(actor,{cash:0,bank:0,debt:0,contacts:[],inventory:{},x:Math.round(actor.x*100)/100,y:Math.round(actor.y*100)/100,needs:Object.fromEntries(Object.entries(actor.needs).map(([k,v])=>[k,Math.round((v as number)*10)/10]))});
   }
   // Gang finances/stock and shop cash are robbery intel, not public state.
   if(state.gangs) state.gangs={factions:Object.fromEntries(Object.entries(state.gangs.factions??{}).map(([id,f]:[string,any])=>[id,{heat:f.heat??0}])),clashes:state.gangs.clashes??[]} as typeof state.gangs;
-  if(state.stock) for(const stock of Object.values(state.stock)) delete stock.cash;
+  if(state.stock) { const keep=new Set([source.players[playerId]?.zone,'cafe','dominos','wendys','restaurant']);
+    state.stock=Object.fromEntries(Object.entries(state.stock).filter(([k])=>keep.has(k)).map(([k,st])=>{const c={...st};delete c.cash;return [k,c];})); }
+  state.vehicles=state.vehicles.map(v=>({...v,x:Math.round(v.x*100)/100,y:Math.round(v.y*100)/100,fuel:Math.round(v.fuel*10)/10,health:Math.round(v.health*10)/10,...(v.parking?{parking:{...v.parking,x:Math.round(v.parking.x*100)/100,y:Math.round(v.parking.y*100)/100,road:v.parking.road?{x:Math.round(v.parking.road.x*100)/100,y:Math.round(v.parking.road.y*100)/100}:v.parking.road}}:{})}));
   delete state.businessRevenue;
   // IndoreGram: newest posts only, expired stories never leave the server.
-  if (state.indoreGram) state.indoreGram = { ...state.indoreGram, posts: state.indoreGram.posts.slice(0, 30), stories: state.indoreGram.stories.filter(story => state.minutes < story.expiresAt).slice(0, 15) };
+  if (state.indoreGram) state.indoreGram = { ...state.indoreGram, posts: state.indoreGram.posts.slice(0, 30), stories: state.indoreGram.stories.filter(story => state.minutes < story.expiresAt).slice(0, 15),
+    profiles: Object.fromEntries(Object.entries(state.indoreGram.profiles || {}).map(([id, profile]) => [id, {
+      actorId: profile.actorId, handle: profile.handle, bio: '', verified: profile.verified,
+      followers: (profile.followers || []).includes(playerId) ? [playerId] : [],
+      following: id === playerId ? (profile.following || []).slice(0, 80) : (profile.following || []).includes(playerId) ? [playerId] : [],
+      followerCount: (profile.followers || []).length, followingCount: (profile.following || []).length,
+    }])),
+    dms: (state.indoreGram.dms || []).filter(m => m.fromId === playerId || m.toId === playerId),
+    activityLog: (state.indoreGram.activityLog || []).filter(e => e.targetId === playerId).slice(-20) };
   // DilSe: deterministic NPC profiles are regenerated by the client, so
   // only relevant/opted-in/AI-refreshed profiles are sent, with other
   // players' blocks, reports and counters redacted; swipes/matches are
@@ -142,8 +154,8 @@ describe('player snapshot projection', () => {
     expect(Object.values(view.stock).every(stock => !('cash' in stock))).toBe(true);
     // Contact provenance is private: only the viewer's own is sent whole.
     expect(view.players.p1.contactSources).toEqual({ [resident.id]: 'DilSe' });
-    expect(view.players.p2.contactSources).toEqual({});
-    expect(view.npcs[resident.id].contactSources).toEqual({});
+    expect(view.players.p2).not.toHaveProperty('contactSources');
+    expect(view.npcs[resident.id]).not.toHaveProperty('contactSources');
     // Deterministic NPC DilSe profiles are regenerated client-side, not
     // shipped in every snapshot; expired IndoreGram stories are dropped.
     expect(Object.keys(view.dating?.profiles || {})).not.toContain(resident.id);

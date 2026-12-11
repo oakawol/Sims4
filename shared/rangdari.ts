@@ -37,7 +37,7 @@ export const RANGDARI_TARGETS: readonly RangdariTargetDef[] = [
   { id: 'grocer', name: 'Gupta Kirana', kind: 'business', buildingId: 'grocer', zone: 'grocer', point: door('grocer'), territory: 'sarafa', baseAmount: 900 },
   { id: 'bar', name: 'Sarafa Social bar', kind: 'business', buildingId: 'bar', zone: 'bar', point: door('bar'), territory: 'sarafa', baseAmount: 1500 },
   { id: 'garage', name: 'Patel Motors garage', kind: 'business', buildingId: 'garage', zone: 'garage', point: door('garage'), territory: 'malwa', baseAmount: 1300 },
-  { id: 'sarafa_vendors', name: 'Sarafa night vendors', kind: 'vendor', buildingId: 'sarafa', zone: 'town', point: { x: 119, y: 74 }, territory: 'sarafa', baseAmount: 1100 },
+  { id: 'sarafa_vendors', name: 'Sarafa night vendors', kind: 'vendor', buildingId: 'sarafa', zone: 'town', point: { x: 113, y: 74 }, territory: 'sarafa', baseAmount: 1100 },
 ];
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -501,7 +501,7 @@ export class RangdariService {
       const paid = this.collectMoney(resolved.record, resolved.def, resolved.victim, incident.rangdariAmount ?? rangdariAmount(state, resolved.record.id));
       if (paid >= RANGDARI_MIN) {
         this.settle(resolved.record, gang, collector, paid, 20, 'collected');
-        this.addHeat(gang, 8, resolved.record);
+        this.addHeat(gang, 4, resolved.record);
         if (collector) collector.activity = 'Collected rangdari hafta';
         this.hooks.news?.('Hafta collected', `${resolved.record.name} paid ₹${paid} rangdari to the ${gang} crew and is protected for 24 hours.`);
       } else {

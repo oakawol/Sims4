@@ -64,12 +64,25 @@ export function isMealJourney(activity:string):boolean {
   return /Buying food|Buying groceries|Cooking|breakfast|lunch|dinner|meal|Serving .* at the table|Taking a table food order/i.test(activity);
 }
 
-/** How a resident travels: own vehicle first, then taxi if they can pay,
- * otherwise walk. (The city bus was retired by town order.) */
-export type CommuteMode = 'walk' | 'taxi' | 'own-vehicle';
-export function commuteChoice(state: WorldState, actor: Actor, _destination?: unknown, distance = 0): CommuteMode {
+/**
+ * How a resident travels (Phase 3 vehicle-first blueprint):
+ * - East journeys (either end in the east strip): own vehicle, then
+ *   taxi, then iBus. Never walking between buildings.
+ * - Center journeys: own vehicle, then taxi for longer trips, walking
+ *   only as the last resort.
+ * - West colony short trips keep the old walk/taxi choice.
+ * The retired city bus stays retired; iBus is the east-corridor service.
+ */
+export type CommuteMode = 'walk' | 'taxi' | 'own-vehicle' | 'ibus';
+export function commuteChoice(state: WorldState, actor: Actor, destination?: string | { x: number; y: number }, distance = 0): CommuteMode {
   if (state.vehicles.some(v => v.zone === 'town' && v.fuel > 0 && v.health >= 5 && !v.driver && ((v.ownerId === actor.id && !v.companyId) || v.assignedTo === actor.id))) return 'own-vehicle';
+  const destX = typeof destination === 'string' ? building(destination)?.door.x
+    : destination && typeof destination === 'object' ? destination.x : undefined;
+  const originX = actor.zone === 'town' ? actor.x : building(actor.zone)?.door.x;
+  const east = (destX !== undefined && destX >= 170) || (originX !== undefined && originX >= 170);
+  const funds = Math.max(0, actor.cash) + Math.max(0, actor.bank);
+  if (east) return funds >= 60 ? 'taxi' : 'ibus';
   const wx = (state.townLife as any)?.weather?.kind; const threshold = wx === 'rain' ? 8 : wx === 'fog' || wx === 'heat' ? 12 : 18;
-  if (distance > threshold && actor.cash + actor.bank >= 60) return 'taxi';
+  if (distance > threshold && funds >= 60) return 'taxi';
   return 'walk';
 }

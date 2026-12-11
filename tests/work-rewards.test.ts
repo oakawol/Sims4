@@ -63,6 +63,9 @@ function shift(sim: Simulation, day: number, options: {tasks?:number; absentMinu
   return workRewardStatus(p,sim.state.minutes);
 }
 
+const netPay = (sim: Simulation, gross: number) =>
+  gross - Math.round(gross * sim.state.communityAid.salaryTaxRate) - Math.round(gross * .02);
+
 describe('workplace bonuses and hard earned promotions', () => {
   it.each(roles)('rewards uniform work and a perfect full shift for %s', role => {
     const sim = fixture(role), p = worker(sim), salary = p.salary!, before = p.cash;
@@ -160,7 +163,7 @@ describe('workplace bonuses and hard earned promotions', () => {
     expect(status.lastReview).toMatchObject({tasks:6,attendance:100,perfect:true,uniformBonus:Math.floor(p.salary!*.05),dayBonus:Math.floor(p.salary!*.15)});
     const lastBaseTask=p.salary!-Math.floor(p.salary!*5/6);
     const lastUniform=Math.floor(p.salary!*.05)-Math.floor(5*p.salary!*.05/6);
-    expect(p.cash-before).toBe(lastBaseTask+lastUniform+Math.floor(p.salary!*.15));
+    expect(p.cash-before).toBe(netPay(sim,lastBaseTask)+netPay(sim,lastUniform)+netPay(sim,Math.floor(p.salary!*.15)));
   });
 
   it('does not extend the exact-boundary allowance to a task completion after the shift has ended', () => {
@@ -210,7 +213,7 @@ describe('workplace bonuses and hard earned promotions', () => {
     sim.setOnline(p.id,false);
     sim.state.minutes=returnDay*1440+500;
     sim.setOnline(p.id,true);
-    expect(p.cash).toBe(before+bonus);
+    expect(p.cash).toBe(before+netPay(sim,bonus));
     expect(p.employment!.rewards!.lastReview).toMatchObject({day:0,tasks:6,attendance:98.33,perfect:true,dayBonus:bonus});
     expect(p.employment!.rewards!.week.perfectDays).toEqual([0]);
     expect(promotionStatus(p)).toMatchObject({qualifyingShifts:1,perfectShifts:1});
@@ -226,7 +229,7 @@ describe('workplace bonuses and hard earned promotions', () => {
     sim.setOnline(p.id,false);sim.setOnline(p.id,true);employmentTick(sim.state,1,hooks(sim));
     expect(p.cash).toBe(after.cash);expect(promotionStatus(p)).toEqual(after.promotion);
     expect(sim.state.ledger.filter(row=>row.actor===p.id)).toEqual(after.ledger);expect(p.employment!.rewards!.week).toEqual(after.week);
-    expect(sim.state.ledger.filter(row=>row.actor===p.id&&row.reason==='Perfect workday bonus')).toHaveLength(1);
+    expect(sim.state.ledger.filter(row=>row.actor===p.id&&row.reason.startsWith('Perfect workday bonus'))).toHaveLength(1);
   });
 
   it('applies the uniform bonus to actual paid work and counts neither a started nor cancelled task as completion', () => {
@@ -245,7 +248,7 @@ describe('workplace bonuses and hard earned promotions', () => {
     expect(sim.command(p.id,{type:'work'})).toContain('Task started');
     sim.tick(13);
     const baseTask=Math.floor(p.salary!/6), uniform=Math.floor(p.salary!*.05/6);
-    expect(p.employment!.tasks).toBe(1);expect(p.cash-before).toBe(baseTask+uniform);
+    expect(p.employment!.tasks).toBe(1);expect(p.cash-before).toBe(netPay(sim,baseTask)+netPay(sim,uniform));
     expect(workRewardStatus(p,sim.state.minutes).uniformBonusToday).toBe(uniform);
   });
 

@@ -9,7 +9,7 @@ import { building, TOWN } from '../shared/world';
 describe('expanded resident and service coverage', () => {
   it('keeps seven-day rider coverage and round-the-clock police and medical staffing', () => {
     const { state } = new Simulation(), residents = Object.values(state.npcs);
-    expect(residents).toHaveLength(159);
+    expect(residents).toHaveLength(450);
     const riders = residents.filter(n => n.job === 'Food delivery rider');
     const police = residents.filter(n => n.job === 'Police officer');
     const medics = residents.filter(n => n.job === 'Paramedic');
@@ -78,7 +78,7 @@ describe('expanded resident and service coverage', () => {
     const residents = Object.values(sim.state.npcs);
     for (const actor of residents) if (actor.inventory.pistol) actor.inventory.ammo = 0;
     const saved = structuredClone(sim.state), restored = new Simulation(structuredClone(saved));
-    expect(Object.keys(restored.state.npcs)).toHaveLength(159);
+    expect(Object.keys(restored.state.npcs)).toHaveLength(450);
     expect(restored.state.players[player.id]).toMatchObject({ cash: 123, bank: 456, sleepBedId: player.sleepBedId });
     expect(restored.state.furniture.home_craft).toEqual(saved.furniture.home_craft);
     expect(restored.state.vehicles).toEqual(saved.vehicles);

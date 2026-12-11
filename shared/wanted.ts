@@ -17,7 +17,7 @@ export function desiredOfficers(wanted: number, searching = false): number {
 export function searchOfficers(wanted: number): number { return desiredOfficers(wanted, true); }
 /** Unseen minutes needed to shed one star (hiding indoors counts double). */
 export function decayMinutes(wanted: number): number {
-  return [0, 25, 35, 50, 70, 95][Math.max(0, Math.min(5, Math.floor(wanted)))] || 25;
+  return [0, 50, 70, 100, 140, 190][Math.max(0, Math.min(5, Math.floor(wanted)))] || 25;
 }
 export function wantedFine(wanted: number): number { return 200 + Math.max(0, wanted - 1) * 300; }
 export function wantedSentence(wanted: number): number { return 90 + Math.max(0, wanted) * 40; }

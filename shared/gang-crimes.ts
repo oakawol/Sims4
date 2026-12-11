@@ -72,7 +72,7 @@ export class GangCrimeService {
       attacker.wantedState = { ...(attacker.wantedState || {}), lastSeenAt: this.state.minutes, lastKnown: { zone: attacker.zone, x: attacker.x, y: attacker.y, at: this.state.minutes }, radioAt: this.state.minutes, unseenMinutes: 0 };
       this.hooks.crime(attacker, 'murder', victim.id);
       attacker.wanted = 5;
-      this.hooks.heat(gang, 25);
+      this.hooks.heat(gang, 15);
       if (obituary) publishGangDeathNews(this.state, obituary);
       const calls = this.state.emergencyCalls ??= [];
       calls.push({ id: uid('call'), callerId: attacker.id, service: 'police', zone: victim.zone, point: { x: victim.x, y: victim.y }, at: this.state.minutes, status: 'queued', incidentId: incident.id, severity: 100 });
@@ -90,7 +90,7 @@ export class GangCrimeService {
     attacker.wantedState = { ...(attacker.wantedState || {}), lastSeenAt: this.state.minutes, lastKnown: { zone: attacker.zone, x: attacker.x, y: attacker.y, at: this.state.minutes }, radioAt: this.state.minutes, unseenMinutes: 0 };
     this.hooks.crime(attacker, 'attempted murder', victim.id);
     attacker.wanted = Math.max(attacker.wanted, 4);
-    this.hooks.heat(gang, 18);
+    this.hooks.heat(gang, 5);
     this.hooks.news('Critical gang attack — ambulance rushing', `${victim.name} was critically injured in a gang attack. An ambulance and police were dispatched; doctors are fighting to save ${victim.gender === 'female' ? 'her' : 'him'}.`, attacker.id);
     this.flee(attacker);
     return incident;
@@ -123,7 +123,7 @@ export class GangCrimeService {
     const incident = this.incident('crime', 'vandalism', vehicle, vehicle.ownerId, attacker.id, vehicle.id);
     this.hooks.crime(attacker, 'vehicle vandalism', vehicle.ownerId);
     attacker.wanted = Math.max(attacker.wanted, 2);
-    this.hooks.heat(gang, 12);
+    this.hooks.heat(gang, 5);
     this.hooks.news('Gang tod-fod: vehicle smashed', `A ${vehicle.name} was smashed in a gang rampage (condition ${Math.round(before)}% → ${Math.round(vehicle.health)}%, ${vehicle.damageState}). Police were alerted.`, attacker.id);
     this.flee(attacker, 'Tod-fod — fleeing after smashing vehicle');
     return incident;
@@ -192,8 +192,8 @@ export class GangCrimeService {
     const hour = (this.state.minutes % 1440) / 60;
     const night = hour >= 20 || hour < 5;
     const maxHeat = Math.max(0, ...Object.values(this.state.gangs?.factions || {}).map(f => f.heat || 0));
-    const chance = clamp(.25 + (night ? .35 : 0) + maxHeat / 200, 0, .9);
+    const chance = clamp(.12 + (night ? .18 : 0) + maxHeat / 300, 0, .75);
     if (rng() < chance) this.trigger(undefined, rng);
-    s.nextAt = this.state.minutes + 35 + Math.floor(rng() * 26); // 35–60 game-min
+    s.nextAt = this.state.minutes + 100 + Math.floor(rng() * 61); // ~2-3 checks/day, not hourly
   }
 }

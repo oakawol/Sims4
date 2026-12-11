@@ -25,8 +25,8 @@ describe('town-decision reviews', () => {
     sim.state.communityAid.balance = 100; sim.state.communityAid.debt = 5000;
     const record = applyTownDecision(sim.state)!;
     expect(record.source).toBe('fallback');
-    expect(sim.state.communityAid.salaryTaxRate).toBeCloseTo(beforeS+0.01);
-    expect(sim.state.communityAid.businessTaxRate).toBeCloseTo(beforeB+0.03);
+    expect(sim.state.communityAid.salaryTaxRate).toBeCloseTo(beforeS); // salary tax untouched
+    expect(sim.state.communityAid.businessTaxRate).toBeCloseTo(beforeB+0.02);
     expect(sim.state.communityAid.reviews.at(-1)).toMatchObject({ day: 0, source: 'fallback' });
     expect(sim.state.communityAid.ledger.some((e: any) => /Tax review/.test(e.reason))).toBe(true);
   });
@@ -37,8 +37,8 @@ describe('town-decision reviews', () => {
       salaryTaxRate: 0.99, businessTaxRate: -1,
       gangExport: { malwa: 99, sarafa: 1 }, venueKind: 'birthday', reason: 'AI bola',
     }, 'kilo-auto')!;
-    expect(record.salaryTaxRate).toBeCloseTo(beforeS+0.01); // +1% step max
-    expect(record.businessTaxRate).toBeCloseTo(beforeB-0.03); // -3% step max
+    expect(record.salaryTaxRate).toBeCloseTo(beforeS); // salary tax untouched
+    expect(record.businessTaxRate).toBeCloseTo(beforeB-0.02); // -2% step max
     expect(record.gangExport).toEqual({ malwa: 15, sarafa: 10 });
     const factions = (sim.state as any).gangs.factions;
     expect(factions.malwa.aiExportTarget).toBe(15);

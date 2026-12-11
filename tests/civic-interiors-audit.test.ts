@@ -90,7 +90,7 @@ describe('civic interiors audit (group D)', () => {
     expect(art).toContain("b.id === 'road_depot' ? 'NAGAR ROAD DEPOT' : 'PATEL MOTORS'");
 
     const hospital = propsOf('hospital');
-    expect(hospital.filter(p => p.kind === 'medical')).toHaveLength(5);
+    expect(hospital.filter(p => p.kind === 'medical')).toHaveLength(12); // Phase 2 ward expansion
     for (const id of ['counter', 'desk', 'doctor-chair', 'reception-chair', 'pharmacy', 'stretcher', 'ward-sink', 'bed1', 'bench', 'toilet', 'sink', 'shower'])
       expect(byId('hospital').has(`hospital:${id}`), id).toBe(true);
 

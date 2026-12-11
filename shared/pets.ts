@@ -32,7 +32,7 @@ export class PetService {
       pet.home=safePosition(pet.homeZone,pet.home||pet,this.props(pet.homeZone));
       Object.assign(pet,safePosition(pet.zone,pet,this.props(pet.zone)));
       this.updateHome(pet);
-      const interacting=(pet.interactionUntil||0)>state.minutes&&(pet.activity==='Eating'||pet.activity==='Playing');
+      const interacting=(pet.interactionUntil||0)>state.minutes&&['Eating','Playing','Vet checkup'].includes(pet.activity);
       if(pet.owner&&!interacting)pet.activity=this.homeActivity(pet);
     }
   }
@@ -43,7 +43,7 @@ export class PetService {
     if(room){pet.homeZone=room.id;pet.home=safePosition(room.id,room.interior.spawn,this.props(room.id));}
   }
   private homeActivity(pet:Animal){return pet.zone===pet.homeZone&&distance(pet,pet.home)<=1?'Waiting at home':'Going home';}
-  interact(player:Actor,id:string):string {
+  interact(player:Actor,id:string,mode?:string):string {
     const pet=this.state.animals.find(animal=>animal.id===id);
     if(!pet)return 'Choose a pet.';
     if(player.zone!==pet.zone||distance(player,pet)>3||!lineOfSight(player.zone,player,pet,this.props(player.zone)))return 'Move closer to the animal with a clear path between you.';
@@ -54,10 +54,27 @@ export class PetService {
       pet.owner=player.id;this.updateHome(pet);pet.activity=this.homeActivity(pet);
       return `${pet.name} is now your companion and will stay at home. Visit with pet food to feed them.`;
     }
+    if(mode==='vet'){
+      const door=building('hospital')?.door;
+      const atVet=player.zone==='hospital'||(player.zone==='town'&&!!door&&distance(player,door)<=6);
+      if(!atVet)return `Bring ${pet.name} beside Community Hospital for a vet checkup.`;
+      const fee=200;
+      if(player.cash+player.bank<fee)return `Vet checkup ke ₹${fee} lagenge — paise kam hain.`;
+      const paidCash=Math.min(Math.max(0,player.cash),fee);player.cash-=paidCash;player.bank-=fee-paidCash;
+      this.state.ledger.push({at:this.state.minutes,actor:player.id,amount:-fee,reason:`Vet checkup for ${pet.name} at Community Hospital`});
+      const day=Math.floor(this.state.minutes/1440);this.state.businessRevenue??={};
+      const key=day+':hospital';this.state.businessRevenue[key]=(this.state.businessRevenue[key]||0)+fee;
+      const stock=this.state.stock?.hospital;if(stock)stock.cash=(stock.cash||0)+fee;
+      pet.hunger=clamp(Math.max(pet.hunger,85));pet.activity='Vet checkup';pet.interactionUntil=this.state.minutes+10;
+      player.needs.social=clamp(player.needs.social+8);
+      return `Vet ne ${pet.name} ko check kiya — sab theek hai, khana bhi khila diya. ₹${fee} lage.`;
+    }
     pet.interactionUntil=this.state.minutes+2;
-    if(Number.isSafeInteger(player.inventory.petfood)&&player.inventory.petfood>=1){player.inventory.petfood--;pet.hunger=100;player.needs.social=clamp(player.needs.social+15);pet.activity='Eating';return `${pet.name} enjoyed the food.`;}
+    const hasFood=Number.isSafeInteger(player.inventory.petfood)&&player.inventory.petfood>=1;
+    if(mode==='feed'&&!hasFood)return `Bag me pet food nahi hai. Gupta Kirana se ${pet.name} ke liye khana lao.`;
+    if(mode!=='play'&&hasFood){player.inventory.petfood--;pet.hunger=100;player.needs.social=clamp(player.needs.social+15);pet.activity='Eating';return `${pet.name} enjoyed the food.`;}
     pet.activity='Playing';player.needs.social=clamp(player.needs.social+6);
-    return `You spend some time with ${pet.name}. Buy pet food at Gupta Kirana.`;
+    return mode==='play'?`You play with ${pet.name} — tail wagging, dil khush.`:`You spend some time with ${pet.name}. Buy pet food at Gupta Kirana.`;
   }
   tick(minutes:number){
     if(minutes<=0||this.state.speed<=0)return;

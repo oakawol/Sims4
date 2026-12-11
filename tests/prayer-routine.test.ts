@@ -50,7 +50,7 @@ describe('poojari stipend',()=>{
   expect(p).toBeTruthy();expect(p.salary).toBe(1000);expect(PUJARI_DAILY_PAY).toBe(1000);
   const aid=createCommunityAid();const before=aid.balance,cash=p.cash;
   expect(payPujariSalary(aid,1,p)).toBe(1000);
-  expect(aid.balance).toBe(before-1000);expect(p.cash).toBe(cash+1000);
+  expect(aid.balance).toBe(before-950);expect(p.cash).toBe(cash+950); // gross 1000, 5% salary tax retained
   expect(aid.ledger.some(e=>e.reason==='Poojari Daily Stipend — Mandir'&&e.amount===1000)).toBe(true);
  });
 });

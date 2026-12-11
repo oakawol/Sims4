@@ -81,6 +81,8 @@ describe('vehicle theft + parked persistence', () => {
     Object.assign(player, { zone: 'police', x: 12, y: 9 }); delete player.vehicle;
     expect(sim.command(player.id, { type: 'surrender' })).toMatch(/surrendered/i);
     expect(player.jailUntil).toBeGreaterThan(sim.state.minutes);
+    expect(player.activeCourtCase?.charges).toContain('Vehicle Theft');
+    expect(sim.command(player.id, { type: 'courtChoice', choice: 'guilty' })).toMatch(/Convicted/);
     expect(player.cash).toBeLessThan(cashBefore);
     expect(theftCase.status).toBe('recovered');
     expect(car).toMatchObject({ x: 66, y: 58 });

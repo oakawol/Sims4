@@ -21,6 +21,13 @@ import type { Point, Vehicle } from './types';
 
 const EMERGENCY = /police|ambulance|fire/i;
 
+/** Smoothstep 0 at/below `lo`, 1 at/above `hi`. Braking curves built on
+ *  this ease in/out instead of snapping between stepped speed factors. */
+export function smoothRamp(value: number, lo: number, hi: number): number {
+  const t = Math.max(0, Math.min(1, (value - lo) / Math.max(1e-6, hi - lo)));
+  return t * t * (3 - 2 * t);
+}
+
 /** Higher wins. Emergency vehicles first, then a stable id order so both
  *  drivers in a head-on pair agree on who yields. */
 export function trafficPriority(vehicle: Pick<Vehicle, 'id' | 'kind' | 'name' | 'pursuit'>): number {
@@ -87,25 +94,49 @@ export function separationSteering(
       blockerId = other.id;
       // Exactly one side yields: the lower-priority driver holds and
       // steers to its left; the winner eases off slightly and passes.
+      // Continuous ramps, not 0/0.25/0.55 steps: stepped factors made
+      // taxis lurch stop-start as the gap crossed each threshold.
       if (myPriority < trafficPriority(other)) {
-        speedFactor = Math.min(speedFactor, dist < 1.9 ? 0 : 0.25);
+        speedFactor = Math.min(speedFactor, smoothRamp(dist, 1.7, 3.2) * 0.45);
         const leftX = y; // left of (x, y) in screen coords (y down)
         const leftY = -x;
-        x += leftX * 0.8;
-        y += leftY * 0.8;
+        const steer = 0.8 * (1 - smoothRamp(dist, 1.7, 3.2) * 0.6);
+        x += leftX * steer;
+        y += leftY * steer;
       } else {
-        speedFactor = Math.min(speedFactor, 0.55);
+        speedFactor = Math.min(speedFactor, 0.6 + 0.4 * smoothRamp(dist, 1.6, 3.2));
       }
     } else if (dist < 2.4 && Math.abs(lateral) < 0.8) {
-      // Following (or a parked vehicle ahead): match the gap, never ram.
+      // Following: match the gap, never ram. A parked vehicle beside the
+      // lane (bay rows sit ~1.5 tiles off the carriageway) must not
+      // brake passing traffic to a crawl — only a parked vehicle
+      // squarely in the lane counts, and even then gently.
+      if (!other.driver && Math.abs(lateral) > 0.45) continue;
       blockerId = other.id;
-      const gapFactor = Math.max(0, Math.min(1, (dist - 1.15) / 1.25));
-      speedFactor = Math.min(speedFactor, other.driver ? Math.max(0.18, gapFactor) : Math.max(0.3, gapFactor));
+      const gapFactor = smoothRamp(dist, 1.15, 2.4);
+      speedFactor = Math.min(speedFactor, other.driver ? Math.max(0.18, gapFactor) : Math.max(0.65, gapFactor));
     }
   }
   if (chase) speedFactor = Math.max(speedFactor, 0.45); // pursuit never fully stops
   const outLen = Math.hypot(x, y) || 1;
   return { dirX: x / outLen, dirY: y / outLen, speedFactor, blockerId, headOn };
+}
+
+/**
+ * Lane discipline (Phase 3): two lanes each way on the 4-wide roads.
+ * Slow / large traffic (two-wheelers, autos, iBus, school bus, vans)
+ * keeps the outer lane; cars, SUVs, taxis and emergency vehicles use
+ * the inner lane. Offsets are left-of-centre distances in tiles, so
+ * eastbound and westbound each get two distinct lines (same north /
+ * south, mirrored) instead of one shared line per direction.
+ */
+export const LANE_OFFSETS = [1.0, 0.45] as const;
+const SLOW_LANE_KINDS = new Set(['scooter', 'motorcycle', 'bike', 'auto', 'ibus', 'schoolbus', 'bus', 'van', 'pickup']);
+export function laneIndexForVehicle(vehicle: Pick<Vehicle, 'kind'>): 0 | 1 {
+  return SLOW_LANE_KINDS.has(vehicle.kind) ? 0 : 1;
+}
+export function laneOffsetForVehicle(vehicle: Pick<Vehicle, 'kind'>): number {
+  return LANE_OFFSETS[laneIndexForVehicle(vehicle)];
 }
 
 /** Keep-left lane offset for a waypoint, so opposing traffic uses
@@ -186,10 +217,16 @@ export function pedestrianAvoidance(
     const lateral = (dx * -y + dy * x) / dist;
     if (ahead <= 0.45 || Math.abs(lateral) > 0.85) continue;
     blockerId = person.id;
-    // Hard brake close ahead; ease off and steer away from the person.
-    speedFactor = Math.min(speedFactor, dist < 1.7 ? 0 : dist < 2.4 ? 0.25 : 0.55);
+    // Continuous braking curve: full stop only within ~1.45 tiles, then
+    // easing back to full speed by 3.6. The old 0/0.25/0.55 steps made
+    // taxis freeze, lurch and freeze again beside every footpath crowd.
+    // A person near the edge of the lane brakes us less than one centred.
+    const centred = 1 - Math.abs(lateral) / 0.85;
+    const brake = smoothRamp(dist, 1.45, 3.6);
+    speedFactor = Math.min(speedFactor, dist < 1.45 ? 0 : 1 - (1 - brake) * (0.45 + 0.55 * centred));
     const side = lateral >= 0 ? -1 : 1; // steer to the opposite side
-    const px = -y, py = x; x += px * side * 0.7; y += py * side * 0.7;
+    const px = -y, py = x; const steer = 0.7 * (1 - brake);
+    x += px * side * steer; y += py * side * steer;
   }
   const out = Math.hypot(x, y) || 1;
   return { dirX: x / out, dirY: y / out, speedFactor, blockerId, headOn: false };

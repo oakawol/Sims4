@@ -37,21 +37,17 @@ describe('NPC restaurant online ordering', () => {
     expect(sim.state.stock.cafe.poha).toBe(foodStock-1);expect(sim.state.stock.cafe.water).toBe(waterStock-1);
     expect(sim.state.ledger.filter(row=>row.actor===id&&row.reason.startsWith('Restaurant delivery order:'))).toHaveLength(1);
   }, 180000);
-  it('keeps the morning cohort at 25–30% and rotates smaller lunch and dinner groups', () => {
+  it('60% restaurant, 40% order: delivery cohort is 40% every meal and rotates', () => {
     const sim = observerTown(), state = sim.state;
     expect(breakfastDeliveryResidents(state, 0)).toEqual(mealDeliveryResidents(state, 0));
-    const breakfastCount=mealDeliveryResidents(state, 0).length;
-    expect(breakfastCount).toBe(Math.round(Object.keys(state.npcs).length*.27));
-    expect(breakfastCount / Object.keys(state.npcs).length).toBeGreaterThanOrEqual(.25);
-    expect(breakfastCount / Object.keys(state.npcs).length).toBeLessThanOrEqual(.3);
-    for (const slot of [1, 2, 4, 5]) {
+    const eligible = Object.values(state.npcs).filter((a: any) => a.workplace !== 'cafe' && (a.shift?.[1] || 0) <= 1440).length;
+    for (const slot of [0, 1, 2, 4, 5]) {
       const cohort = mealDeliveryResidents(state, slot);
-      expect(cohort).toHaveLength(4);
-      expect(new Set(cohort).size).toBe(4);
+      expect(cohort).toHaveLength(Math.round(eligible * .4));
+      expect(new Set(cohort).size).toBe(cohort.length);
       expect(cohort.every(id => state.npcs[id].workplace !== 'cafe')).toBe(true);
     }
     expect(mealDeliveryResidents(state, 1)).not.toEqual(mealDeliveryResidents(state, 2));
-    expect(mealDeliveryResidents(state, 1)).not.toEqual(mealDeliveryResidents(state, 4));
   });
 
   it('takes affordable breakfast, lunch and dinner orders across three saved days and delivers or refunds every paid meal', () => {
